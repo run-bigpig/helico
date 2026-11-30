@@ -1,0 +1,93 @@
+name: Helico Windows native Pinyin
+
+on:
+  push:
+    branches: [ci/native-macos-check]
+    paths: [.github/workflows/native-windows-pinyin.yml]
+
+permissions:
+  contents: write # The installed-build inputs are held in a draft release.
+
+jobs:
+  ime:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Enable Microsoft Pinyin in the disposable Windows user profile
+        shell: powershell
+        run: |
+          Set-Location $env:RUNNER_TEMP
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or (Get-Process -Id $PID).SessionId -eq 0) {
+            throw 'This test needs an interactive GitHub-hosted VM'
+          }
+          $processor = '{81D4E9C9-1D3B-41BC-9E6C-4B40BF79E35E}'
+          $profile = '{FA550B04-5AD7-411F-A5AC-CA038EC515D7}'
+          $registration = "HKLM:\SOFTWARE\Microsoft\CTF\TIP\$processor\LanguageProfile\0x00000804\$profile"
+          if (!(Test-Path -LiteralPath $registration)) {
+            $capability = 'Language.Basic~~~zh-CN~0.0.1.0'
+            $language = Get-WindowsCapability -Online -Name $capability
+            "Windows Chinese language capability: $($language.State)" | Set-Content composer-ime.txt
+            if ($language.State -eq 'NotPresent') {
+              Add-WindowsCapability -Online -Name $capability | Out-String | Add-Content composer-ime.txt
+            }
+            if (!(Test-Path -LiteralPath $registration)) { throw 'Microsoft Pinyin is missing from this Windows image' }
+          }
+          'Microsoft Pinyin is registered on the runner.' | Add-Content composer-ime.txt
+          $languages = New-WinUserLanguageList 'zh-CN'
+          $languages.Add('en-US')
+          $tip = "0804:$processor$profile"
+          if (!$languages[0].InputMethodTips.Contains($tip)) { $languages[0].InputMethodTips.Add($tip) }
+          Set-WinUserLanguageList -LanguageList $languages -Force
+          Set-WinDefaultInputMethodOverride -InputTip $tip
+          if ((Get-WinDefaultInputMethodOverride).InputMethodTip -ne $tip) { throw 'The Pinyin default did not persist' }
+          'Microsoft Pinyin is registered and configured for the runner user.' | Add-Content composer-ime.txt
+
+      - name: Exercise installed Wails with native Pinyin candidates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Set-Location $env:RUNNER_TEMP
+          foreach ($inputName in @('helico-windows-installed-mcp', 'helico-windows-composer-ime-commit')) {
+            $archive = "$inputName.zip"
+            $checksum = "$inputName-sha256.txt"
+            gh release download ci-native-macos-check -R $env:GITHUB_REPOSITORY -p $archive -p $checksum
+            if ($LASTEXITCODE -ne 0) { throw "Could not download $archive" }
+            if ((Get-FileHash $archive).Hash -ne (Get-Content $checksum).Split(' ')[0]) {
+              throw "Acceptance input SHA256 mismatch for $archive"
+            }
+            Expand-Archive -LiteralPath $archive -DestinationPath $inputName
+          }
+          $inputs = Join-Path $PWD helico-windows-installed-mcp
+          $setup = Join-Path $inputs 'helico-0.22.0-beta.2-windows-x64-test.exe'
+          $key = (Get-Content (Join-Path $inputs 'test-key.txt') -Raw).Trim()
+          $registration = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$key"
+          $install = Join-Path $PWD ime-install
+          $testExit = 1
+          try {
+            $process = Start-Process -FilePath $setup -ArgumentList "/S /D=$install" -Wait -PassThru
+            if ($process.ExitCode -ne 0) { throw "Isolated NSIS installation returned $($process.ExitCode)" }
+            $version = Get-ItemPropertyValue -LiteralPath $registration -Name HelicoVersionDir
+            $env:HELICO_TEST_WINDOWS_IME_WAILS = Join-Path $version 'helico.exe'
+            & '.\helico-windows-composer-ime-commit\core.test.exe' '-test.run=^TestWailsWindowsComposerIME$' `
+              '-test.v' '-test.count=1' '-test.timeout=4m' 2>&1 | Tee-Object -Append composer-ime.txt
+            $testExit = $LASTEXITCODE
+            if ($testExit -eq 0 -and !(Select-String -Quiet -Path composer-ime.txt -Pattern '^--- PASS: TestWailsWindowsComposerIME')) {
+              throw 'The native Pinyin test did not pass'
+            }
+          } finally {
+            $uninstall = Join-Path $install 'Uninstall helico.exe'
+            if (Test-Path -LiteralPath $uninstall) { Start-Process -FilePath $uninstall -ArgumentList '/S' -Wait }
+          }
+          exit $testExit
+
+      - name: Retain native Pinyin evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-windows-composer-ime
+          path: ${{ runner.temp }}/composer-ime.txt
+          if-no-files-found: ignore
+          retention-days: 14
