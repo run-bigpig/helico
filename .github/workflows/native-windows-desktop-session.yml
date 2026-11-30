@@ -1,0 +1,50 @@
+name: Helico Windows native input preflight
+
+on:
+  push:
+    branches: [ci/native-macos-check]
+    paths: [.github/workflows/native-windows-desktop-session.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - name: Check the native desktop and Pinyin profile
+        shell: powershell
+        run: |
+          Add-Type -Namespace Acceptance -Name DesktopInput -MemberDefinition @'
+          [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+          [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+          [DllImport("user32.dll")] public static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+          [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool GetUserObjectInformation(IntPtr handle, int index, System.Text.StringBuilder text, int length, out int needed);
+          [DllImport("user32.dll")] public static extern bool CloseDesktop(IntPtr handle);
+          '@
+          $session = (Get-Process -Id $PID).SessionId
+          $windowsShell = @(Get-Process -Name explorer -ErrorAction SilentlyContinue |
+            Where-Object SessionId -eq $session)
+          [uint32]$foreground = 0
+          [void][Acceptance.DesktopInput]::GetWindowThreadProcessId([Acceptance.DesktopInput]::GetForegroundWindow(), [ref]$foreground)
+          $foregroundName = if ($foreground) { (Get-Process -Id $foreground -ErrorAction SilentlyContinue).ProcessName }
+          $inputDesktop = [Acceptance.DesktopInput]::OpenInputDesktop(0, $false, 1)
+          $desktopName = [Text.StringBuilder]::new(256)
+          if ($inputDesktop -ne [IntPtr]::Zero) {
+            try {
+              [int]$needed = 0
+              [void][Acceptance.DesktopInput]::GetUserObjectInformation($inputDesktop, 2, $desktopName, $desktopName.Capacity * 2, [ref]$needed)
+            } finally {
+              [void][Acceptance.DesktopInput]::CloseDesktop($inputDesktop)
+            }
+          }
+          $pinyin = @(Get-WinUserLanguageList | ForEach-Object InputMethodTips |
+            Where-Object { $_ -like '*{FA550B04-5AD7-411F-A5AC-CA038EC515D7}*' }).Count -gt 0
+          [pscustomobject]@{
+            session = $session
+            shellInSession = $windowsShell.Count -gt 0
+            inputDesktop = $desktopName.ToString()
+            foregroundProcess = $foregroundName
+            hasMicrosoftPinyin = $pinyin
+          } | ConvertTo-Json -Compress
