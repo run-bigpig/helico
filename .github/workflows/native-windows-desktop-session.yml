@@ -1,4 +1,4 @@
-name: Helico Windows native input preflight
+name: Helico Windows native notification click
 
 on:
   push:
@@ -6,12 +6,12 @@ on:
     paths: [.github/workflows/native-windows-desktop-session.yml]
 
 permissions:
-  contents: read
+  contents: write # The installed-build inputs are held in a draft release.
 
 jobs:
   desktop:
     runs-on: windows-2022
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - name: Check the native desktop and Pinyin profile
         shell: powershell
@@ -41,10 +41,86 @@ jobs:
           }
           $pinyin = @(Get-WinUserLanguageList | ForEach-Object InputMethodTips |
             Where-Object { $_ -like '*{FA550B04-5AD7-411F-A5AC-CA038EC515D7}*' }).Count -gt 0
-          [pscustomobject]@{
+          $desktop = [pscustomobject]@{
             session = $session
             shellInSession = $windowsShell.Count -gt 0
             inputDesktop = $desktopName.ToString()
             foregroundProcess = $foregroundName
             hasMicrosoftPinyin = $pinyin
-          } | ConvertTo-Json -Compress
+          }
+          $desktop | ConvertTo-Json -Compress
+          if ($session -eq 0 -or !$desktop.shellInSession -or $desktop.inputDesktop -ne 'Default' -or
+              $desktop.foregroundProcess -eq 'LockApp') {
+            throw 'The Windows runner has no interactive native desktop'
+          }
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+
+      - name: Fetch the current NSIS installer and native test inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          Set-Location $env:RUNNER_TEMP
+          $inputs = @('helico-windows-installed-mcp', 'helico-windows-native-notification-scripts')
+          foreach ($inputName in $inputs) {
+            $archive = "$inputName.zip"
+            $checksum = "$inputName-sha256.txt"
+            gh release download ci-native-macos-check -R $env:GITHUB_REPOSITORY -p $archive -p $checksum
+            if ($LASTEXITCODE -ne 0) { throw "Could not download $archive" }
+            if ((Get-FileHash $archive).Hash -ne (Get-Content $checksum).Split(' ')[0]) {
+              throw "Acceptance input SHA256 mismatch for $archive"
+            }
+            Expand-Archive -LiteralPath $archive -DestinationPath $inputName
+          }
+          $codex = 'codex-package-x86_64-pc-windows-msvc.tar.gz'
+          gh release download rust-v0.172.0 -R openai/codex -p $codex
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download the native Codex package' }
+          if ((Get-FileHash $codex).Hash -ne 'b723674d7caf26a3f55121a02d6cad8f3ac8ddf5860747a6edde1c904cf593af') {
+            throw 'Native Codex package SHA256 mismatch'
+          }
+          New-Item -ItemType Directory codex | Out-Null
+          tar -xzf $codex -C codex
+          if ($LASTEXITCODE -ne 0) { throw 'Could not unpack the native Codex package' }
+
+      - name: Click the real Windows notification and verify the destination
+        shell: pwsh
+        run: |
+          Set-Location $env:RUNNER_TEMP
+          $inputs = Join-Path $PWD helico-windows-installed-mcp
+          $setup = Join-Path $inputs 'helico-0.22.0-beta.2-windows-x64-test.exe'
+          $key = (Get-Content (Join-Path $inputs 'test-key.txt') -Raw).Trim()
+          $registration = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$key"
+          $install = Join-Path $PWD notification-install
+          $codex = @(Get-ChildItem -LiteralPath codex -Recurse -File -Filter codex.exe)
+          if ($codex.Count -ne 1) { throw 'The native package must contain exactly one codex.exe' }
+          $codexExe = $codex[0].FullName
+          $testExit = 1
+          try {
+            $process = Start-Process -FilePath $setup -ArgumentList "/S /D=$install" -Wait -PassThru
+            if ($process.ExitCode -ne 0) { throw "Isolated NSIS installation returned $($process.ExitCode)" }
+            $version = Get-ItemPropertyValue -LiteralPath $registration -Name HelicoVersionDir
+            if (!(Test-Path -LiteralPath (Join-Path $version 'helico.exe'))) { throw 'Installed Helico is missing' }
+            $script = 'helico-windows-native-notification-scripts/testdata/daemon/verify-codex-restart.mjs'
+            node $script $codexExe $version --wails --notification-click 2>&1 |
+              Tee-Object -FilePath notification.txt
+            $testExit = $LASTEXITCODE
+            if ($testExit -eq 0 -and !(Select-String -Quiet -Path notification.txt -Pattern '"clickedNativeNotification":true')) {
+              throw 'The native notification click was not verified'
+            }
+          } finally {
+            $uninstall = Join-Path $install 'Uninstall helico.exe'
+            if (Test-Path -LiteralPath $uninstall) { Start-Process -FilePath $uninstall -ArgumentList '/S' -Wait }
+          }
+          exit $testExit
+
+      - name: Retain Windows notification evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-windows-notification
+          path: ${{ runner.temp }}/notification.txt
+          if-no-files-found: ignore
+          retention-days: 14
