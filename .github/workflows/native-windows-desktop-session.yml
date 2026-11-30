@@ -64,7 +64,7 @@ jobs:
         shell: pwsh
         run: |
           Set-Location $env:RUNNER_TEMP
-          $inputs = @('helico-windows-installed-mcp', 'helico-windows-native-notification-diagnostics')
+          $inputs = @('helico-windows-installed-mcp', 'helico-windows-native-notification-diagnostics-v2')
           foreach ($inputName in $inputs) {
             $archive = "$inputName.zip"
             $checksum = "$inputName-sha256.txt"
@@ -103,7 +103,7 @@ jobs:
             if ($process.ExitCode -ne 0) { throw "Isolated NSIS installation returned $($process.ExitCode)" }
             $version = Get-ItemPropertyValue -LiteralPath $registration -Name HelicoVersionDir
             if (!(Test-Path -LiteralPath (Join-Path $version 'helico.exe'))) { throw 'Installed Helico is missing' }
-            $script = 'helico-windows-native-notification-diagnostics/testdata/daemon/verify-codex-restart.mjs'
+            $script = 'helico-windows-native-notification-diagnostics-v2/testdata/daemon/verify-codex-restart.mjs'
             node $script $codexExe $version --wails --notification-click 2>&1 |
               Tee-Object -FilePath notification.txt
             $testExit = $LASTEXITCODE
@@ -133,6 +133,7 @@ jobs:
         shell: pwsh
     steps:
       - name: Enable Microsoft Pinyin in the disposable Windows user profile
+        shell: powershell
         run: |
           Set-Location $env:RUNNER_TEMP
           if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or (Get-Process -Id $PID).SessionId -eq 0) {
@@ -150,6 +151,7 @@ jobs:
             }
             if (!(Test-Path -LiteralPath $registration)) { throw 'Microsoft Pinyin is missing from this Windows image' }
           }
+          'Microsoft Pinyin is registered on the runner.' | Add-Content composer-ime.txt
           $languages = New-WinUserLanguageList 'zh-CN'
           $languages.Add('en-US')
           $tip = "0804:$processor$profile"
