@@ -15,12 +15,12 @@ jobs:
     defaults:
       run:
         shell: pwsh
-        working-directory: ${{ runner.temp }}
     steps:
       - name: Download the current NSIS installer and Go test
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          Set-Location $env:RUNNER_TEMP
           $asset = 'helico-windows-installed-mcp.zip'
           gh release download ci-native-macos-check -R $env:GITHUB_REPOSITORY `
             -p $asset -p helico-windows-installed-mcp-sha256.txt
@@ -33,6 +33,7 @@ jobs:
 
       - name: Remove system Node from the disposable Windows image
         run: |
+          Set-Location $env:RUNNER_TEMP
           if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
             throw 'This step requires a disposable GitHub-hosted Windows VM'
           }
@@ -76,6 +77,7 @@ jobs:
 
       - name: Exercise the installed Wails MCP settings
         run: |
+          Set-Location $env:RUNNER_TEMP
           $inputDir = Join-Path $env:RUNNER_TEMP windows-mcp
           $env:HELICO_TEST_MCP_SETUP = Join-Path $inputDir 'helico-0.22.0-beta.2-windows-x64-test.exe'
           $env:HELICO_TEST_MCP_INSTALL_KEY = (Get-Content (Join-Path $inputDir 'test-key.txt') -Raw).Trim()
