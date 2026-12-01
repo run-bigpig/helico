@@ -156,4 +156,8 @@ jobs:
           sha256sum "${assets[@]}" > SHA256SUMS
           flags=()
           if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
-          gh release create "$TAG" --verify-tag --generate-notes "${flags[@]}" "${assets[@]}" SHA256SUMS
+          notes=(--generate-notes)
+          if [[ "$TAG" == v1.0.0-beta ]]; then
+            notes=(--notes '袖蝶 Helico 首个独立桌面预发行，提供 Windows NSIS、Linux DEB 和 AppImage，以及适用于 Intel 和 Apple 芯片的 macOS DMG。附件 SHA256SUMS 包含各安装包的 SHA-256 校验值。')
+          fi
+          gh release create "$TAG" --verify-tag "${notes[@]}" "${flags[@]}" "${assets[@]}" SHA256SUMS
