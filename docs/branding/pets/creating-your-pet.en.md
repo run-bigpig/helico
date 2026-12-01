@@ -2,7 +2,7 @@
 
 Turn a favorite character into a desktop companion, drawn by hand or with an image generation tool. A pet needs sprite sheets and registration data. Helico provides walking, jumping, blinking, and mouse interaction.
 
-Settings discovers and installs community pets from Helico's public catalog. A development build can preview packs from a local directory. Copy this guide to give an agent the requirements for preparing the artwork and configuration. [Public catalog](https://github.com/run-bigpig/helico/blob/main/catalog-v2.json)
+Settings discovers and installs community pets from Helico's public catalog. A development build can preview packs from a local directory. Copy this guide to give an agent the requirements for preparing the artwork and configuration. [Public catalog](https://github.com/run-bigpig/helico-pets/blob/main/catalog-v2.json)
 
 ## 1. Design the character and artwork
 
@@ -31,7 +31,7 @@ The optional typing pose requires both `typing.webp` and `typing-base.webp` (512
 
 ## 2. Register the head, eyes, and walk
 
-Extract the Helico Jade pack and use the `rig` in its `manifest.json` as a starting point. Measure and register the new artwork after replacing the sprites. [Helico Jade pack](https://github.com/run-bigpig/helico/releases/tag/helico-jade-v1.0.0)
+Extract the Helico Jade pack and use the `rig` in its `manifest.json` as a starting point. Measure and register the new artwork after replacing the sprites. [Helico Jade pack](https://github.com/run-bigpig/helico-pets/releases/tag/helico-jade-v1.0.0)
 
 Registration uses **256 × 256 cell coordinates**, with the origin at the top left, x increasing rightward, and y downward. The 512px typing images use the same coordinate basis.
 
@@ -50,7 +50,7 @@ Coordinates range from 0 to 256. Necks must be above the foot baseline, head rec
 
 ## 3. Build the resource pack
 
-Put the atlases and `manifest.json` in the same directory. Update the manifest with a new `id`, `version`, localized names and descriptions, and the `rig` for your artwork. Run Helico's packager with Python 3 and Pillow. [Packaging script](https://github.com/run-bigpig/helico/blob/main/build/pet-art/package_pet.py)
+Put the atlases and `manifest.json` in the same directory. Update the manifest with a new `id`, `version`, localized names and descriptions, and the `rig` for your artwork. Run Helico's packager with Python 3 and Pillow. [Packaging script](https://github.com/run-bigpig/helico-pets/blob/main/build/pet-art/package_pet.py)
 
 ```sh
 python3 -m pip install Pillow
@@ -81,4 +81,4 @@ Check idle, working, waiting, and failed states, then blinking, gaze, turning, w
 
 ## 5. Publish the pack
 
-Upload the ZIP to a release tagged `<id>-v<version>` in the same GitHub repository as the catalog. Verify the download digest, then merge the new entry into `catalog-v2.json` on `main`. To submit a pack for Helico's public catalog, include the preview and release URL. [Helico repository](https://github.com/run-bigpig/helico) · [Submit a pack](https://github.com/run-bigpig/helico/issues/new)
+Upload the ZIP to a release tagged `<id>-v<version>` in the same GitHub repository as the catalog. Verify the download digest, then merge the new entry into `catalog-v2.json` on `main`. To submit a pack for Helico's public catalog, include the preview and release URL. [Pet repository](https://github.com/run-bigpig/helico-pets) · [Submit a pack](https://github.com/run-bigpig/helico-pets/issues/new)

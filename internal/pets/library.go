@@ -18,7 +18,8 @@ import (
 	"helico/internal/protocol"
 )
 
-var Repository = protocol.DefaultRepository
+// Repository is the default GitHub repository for community pet packs.
+var Repository = "run-bigpig/helico-pets"
 
 const builtinID = "helico-butterfly"
 

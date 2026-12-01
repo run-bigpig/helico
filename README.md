@@ -6,4 +6,4 @@
 
 安装后可在应用的「帮助」中打开使用指南。[中文指南](docs/GETTING-STARTED.md) · [English guide](docs/GETTING-STARTED.en.md)
 
-桌面更新、已发布的 Go 插件安装包和袖蝶宠物资源见本仓库的发行列表。Go 插件源码和插件 SDK 位于 [Helico 插件仓库](https://github.com/run-bigpig/helico-plugins)。[发行列表](https://github.com/run-bigpig/helico/releases) · [袖蝶宠物目录](https://github.com/run-bigpig/helico/blob/main/catalog-v2.json) · [宠物创作指南](docs/branding/pets/creating-your-pet.md) · [Pet creation guide](docs/branding/pets/creating-your-pet.en.md) · [反馈问题](https://github.com/run-bigpig/helico/issues/new)
+桌面更新和已发布的 Go 插件安装包见 [发行列表](https://github.com/run-bigpig/helico/releases)。插件源码和 SDK 位于 [Helico 插件仓库](https://github.com/run-bigpig/helico-plugins)。宠物目录、社区资源包和创作工具位于 [Helico 宠物仓库](https://github.com/run-bigpig/helico-pets)。[中文创作指南](https://github.com/run-bigpig/helico-pets/blob/main/docs/branding/pets/creating-your-pet.md) · [Pet creation guide](https://github.com/run-bigpig/helico-pets/blob/main/docs/branding/pets/creating-your-pet.en.md) · [反馈问题](https://github.com/run-bigpig/helico/issues/new)

@@ -2,7 +2,7 @@
 
 把喜欢的角色做成陪你工作的宠物，可以自己绘制，也可以请图像生成工具协助。宠物需要一套动作图集和配准参数，走路、跳跃、眨眼及鼠标互动由袖蝶 Helico 提供。
 
-设置页从袖蝶 Helico 的公开目录发现和安装社区宠物。开发版可以从独立目录预览资源包。你可以复制这份指南，让智能体协助整理素材与配置。[公开目录](https://github.com/run-bigpig/helico/blob/main/catalog-v2.json)
+设置页从袖蝶 Helico 的公开目录发现和安装社区宠物。开发版可以从独立目录预览资源包。你可以复制这份指南，让智能体协助整理素材与配置。[公开目录](https://github.com/run-bigpig/helico-pets/blob/main/catalog-v2.json)
 
 ## 1. 设计角色与素材
 
@@ -31,7 +31,7 @@
 
 ## 2. 配准头部、眼睛和步态
 
-解压「袖蝶 · 青翎」资源包，以其中 `manifest.json` 的 `rig` 为参考。替换图集后，按新图片重新测量配准坐标。[青翎资源包](https://github.com/run-bigpig/helico/releases/tag/helico-jade-v1.0.0)
+解压「袖蝶 · 青翎」资源包，以其中 `manifest.json` 的 `rig` 为参考。替换图集后，按新图片重新测量配准坐标。[青翎资源包](https://github.com/run-bigpig/helico-pets/releases/tag/helico-jade-v1.0.0)
 
 配准坐标以 **256 × 256 单格**为基准，原点在左上，x 向右、y 向下；512px 的打字图也使用这一坐标基准。
 
@@ -50,7 +50,7 @@
 
 ## 3. 构建资源包
 
-把图集和 `manifest.json` 放在同一目录。在清单中填写新的 `id`、`version`、双语名称和描述，再更新 `rig`。使用 Python 3 和 Pillow 运行袖蝶打包脚本。[打包脚本](https://github.com/run-bigpig/helico/blob/main/build/pet-art/package_pet.py)
+把图集和 `manifest.json` 放在同一目录。在清单中填写新的 `id`、`version`、双语名称和描述，再更新 `rig`。使用 Python 3 和 Pillow 运行袖蝶打包脚本。[打包脚本](https://github.com/run-bigpig/helico-pets/blob/main/build/pet-art/package_pet.py)
 
 ```sh
 python3 -m pip install Pillow
@@ -81,4 +81,4 @@ HELICO_HOME=~/.helico-demo HELICO_PET_DIRECTORY=/path/to/pet-release task run TA
 
 ## 5. 发布资源包
 
-在宠物目录所在的 GitHub 仓库以 `<id>-v<version>` 为标签上传 ZIP，核对下载文件的摘要，再把新条目合并进 `main` 分支的 `catalog-v2.json`。要向袖蝶公开目录提交资源，可附上预览与发行包地址。[袖蝶仓库](https://github.com/run-bigpig/helico) · [提交资源](https://github.com/run-bigpig/helico/issues/new)
+在宠物目录所在的 GitHub 仓库以 `<id>-v<version>` 为标签上传 ZIP，核对下载文件的摘要，再把新条目合并进 `main` 分支的 `catalog-v2.json`。要向袖蝶公开目录提交资源，可附上预览与发行包地址。[宠物仓库](https://github.com/run-bigpig/helico-pets) · [提交资源](https://github.com/run-bigpig/helico-pets/issues/new)
