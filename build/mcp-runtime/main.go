@@ -21,14 +21,13 @@ import (
 	"time"
 
 	"helico/internal/mcp"
+	"helico/internal/nodedist"
 )
 
 // Published at https://nodejs.org/dist/v24.19.0/SHASUMS256.txt.
 var checksums = map[string]string{
 	"darwin-arm64":  "8294b7aa9b03997481c06babf1e8b270c859358f27da57a11509afe537ac381d",
 	"darwin-amd64":  "d1b5e999db158c62fe8f7267a4476b035d8bd93b1a605bac24a3f0dd166e3316",
-	"linux-arm64":   "d28c8a5bf0a808f0ed434a1dce8c54ae98f0371c0bd86ac58abc613f73e6643f",
-	"linux-amd64":   "f625d97cd707df4ff96254916fbc5ff014f09c09effe5a1e0ca8f6d41a8789d4",
 	"windows-amd64": "57f71ab3652e797d84acddc79c81cc9ff1c6ddb2a1974cdb83f00fee9bff4c73",
 }
 
@@ -39,6 +38,10 @@ func main() {
 	flag.Parse()
 	target := *system + "-" + *arch
 	checksum := checksums[target]
+	if *system == "linux" {
+		archive, _ := nodedist.Linux(*arch)
+		checksum = archive.SHA256
+	}
 	if checksum == "" || flag.NArg() != 0 {
 		log.Fatal("unsupported MCP runtime target ", target)
 	}

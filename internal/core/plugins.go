@@ -4,12 +4,36 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 
 	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 	"helico/internal/browser"
 	"helico/internal/plugins"
 	"helico/internal/protocol"
 )
+
+func (s *Server) startDefaultPluginInstallation() {
+	// Queue the default installation ahead of user changes while the core starts serving requests.
+	s.pluginWrites.Lock()
+	s.sourceWorkers.Go(func() {
+		defer s.pluginWrites.Unlock()
+		installed, err := s.plugins.InstallDefault(s.ctx)
+		if err != nil && s.ctx.Err() == nil {
+			log.Printf("Install bundled GitHub plugin: %v", err)
+		}
+		if installed {
+			s.pluginChanged(plugins.DefaultPluginID)
+		}
+	})
+}
+
+func (s *Server) pluginChanged(id string) {
+	s.sources.PluginChanged(id)
+	if installed, err := s.plugins.List(); err == nil {
+		s.broadcast("plugins.changed", map[string]any{"plugins": installed})
+	}
+	s.sourcesChanged()
+}
 
 func (s *Server) pluginCall(ctx context.Context, client *client, method string, params json.RawMessage) (any, error) {
 	var input struct {
@@ -58,7 +82,7 @@ func (s *Server) pluginCall(ctx context.Context, client *client, method string, 
 	case "plugins.list":
 		result, err = s.plugins.List()
 	case "plugins.recommended":
-		result, err = plugins.Recommendations()
+		result, err = s.plugins.AvailableRecommendations()
 	case "plugins.installRecommended":
 		result, err = s.plugins.InstallRecommended(ctx, input.ID)
 	case "plugins.githubPackages":
@@ -117,15 +141,11 @@ func (s *Server) pluginCall(ctx context.Context, client *client, method string, 
 		return nil, protocol.Reject("plugin-failed", err.Error())
 	}
 	if mutates {
+		id := input.ID
 		if info, found := result.(plugins.Info); found {
-			s.sources.PluginChanged(info.ID)
-		} else if method == "plugins.uninstall" {
-			s.sources.PluginChanged(input.ID)
+			id = info.ID
 		}
-		if installed, err := s.plugins.List(); err == nil {
-			s.broadcast("plugins.changed", map[string]any{"plugins": installed})
-		}
-		s.sourcesChanged()
+		s.pluginChanged(id)
 	}
 	return result, nil
 }

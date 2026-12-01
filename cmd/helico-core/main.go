@@ -16,12 +16,16 @@ import (
 
 	"github.com/gofrs/flock"
 
+	"helico/internal/agents/claude"
 	"helico/internal/backend"
 	"helico/internal/core"
 	"helico/internal/store"
 )
 
 func main() {
+	if err := claude.NormalizeGitBashPath(); err != nil {
+		log.Printf("Configure Claude Code Git Bash path: %v", err)
+	}
 	home := flag.String("home", "", "helico data directory")
 	port := flag.Int("port", 0, "loopback port (zero chooses an available port)")
 	flag.Parse()

@@ -38,7 +38,7 @@ func pack(source, output string) error {
 	defer os.Remove(temporary.Name())
 	defer temporary.Close()
 
-	compressed, err := gzip.NewWriterLevel(temporary, gzip.BestSpeed)
+	compressed, err := gzip.NewWriterLevel(temporary, gzip.BestCompression)
 	if err != nil {
 		return err
 	}

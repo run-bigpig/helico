@@ -177,6 +177,7 @@ func NewServer(ctx context.Context, db *store.Store, token, home, dataHome strin
 			}
 			server.broadcast("sources.autoInvestigationChanged", notification)
 		})
+	server.startDefaultPluginInstallation()
 	server.sourceWorkers.Go(server.sources.Poll)
 	server.sourceWorkers.Go(server.sourceUpdates.Run)
 	server.sourceWorkers.Go(server.automatic.Run)

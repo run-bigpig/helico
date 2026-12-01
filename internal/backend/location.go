@@ -50,29 +50,35 @@ type LocationAccess struct {
 }
 
 type DesktopBackend struct {
-	local      *Launcher
-	lifetime   context.Context
-	stop       context.CancelFunc
-	decide     sync.Once
-	remoteMu   sync.Mutex
-	changeMu   sync.Mutex
-	remote     *remoteBackend
-	chosen     Location
-	problem    *LocationProblem
-	bundles    string
-	configFile string
+	local        *Launcher
+	lifetime     context.Context
+	stop         context.CancelFunc
+	decide       sync.Once
+	remoteMu     sync.Mutex
+	changeMu     sync.Mutex
+	remote       *remoteBackend
+	chosen       Location
+	problem      *LocationProblem
+	bundles      string
+	nativeBundle string
+	configFile   string
 }
 
 func NewDesktopBackend(home string) *DesktopBackend {
 	ctx, cancel := context.WithCancel(context.Background())
 	bundles := os.Getenv("HELICO_LINUX_BACKEND")
+	var nativeBundle string
 	if bundles == "" {
 		if executable, err := os.Executable(); err == nil {
-			bundles = filepath.Join(protocol.ResourceDirectory(filepath.Dir(executable)), "remote")
+			resources := protocol.ResourceDirectory(filepath.Dir(executable))
+			bundles = filepath.Join(resources, "remote")
+			if runtime.GOOS == "linux" {
+				nativeBundle = resources
+			}
 		}
 	}
 	return &DesktopBackend{
-		local: NewLauncher(home), lifetime: ctx, stop: cancel, bundles: bundles, configFile: filepath.Join(home, "backend.json"),
+		local: NewLauncher(home), lifetime: ctx, stop: cancel, bundles: bundles, nativeBundle: nativeBundle, configFile: filepath.Join(home, "backend.json"),
 	}
 }
 
@@ -99,11 +105,20 @@ func (b *DesktopBackend) available() (wsl, ssh bool) {
 	return wsl, hasBundle && sshAvailable()
 }
 
+// Linux desktop packages use their installed companions when deploying to the same CPU.
+func (b *DesktopBackend) bundleSource(arch string) string {
+	dir := filepath.Join(b.bundles, "linux-"+arch)
+	if b.nativeBundle != "" && arch == runtime.GOARCH && !remotebundle.Available(dir) {
+		return b.nativeBundle
+	}
+	return dir
+}
+
 func (b *DesktopBackend) hasBundle(arch string) bool {
 	if b.bundles == "" {
 		return false
 	}
-	return remotebundle.Available(filepath.Join(b.bundles, "linux-"+arch))
+	return remotebundle.Available(b.bundleSource(arch))
 }
 
 func (b *DesktopBackend) initialize() {
@@ -127,7 +142,7 @@ func (b *DesktopBackend) initialize() {
 			return
 		}
 		r := &remoteBackend{location: chosen, sshConfig: os.Getenv("HELICO_SSH_CONFIG")}
-		b.problem = r.prepare(b.lifetime, b.bundles, os.Getenv("HELICO_REMOTE_HOME"))
+		b.problem = r.prepare(b.lifetime, b.bundleSource, os.Getenv("HELICO_REMOTE_HOME"))
 		if b.problem == nil {
 			ctx, cancel := context.WithTimeout(b.lifetime, 25*time.Second)
 			defer cancel()

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"runtime"
 
-	"helico/internal/plugins"
 	"helico/internal/protocol"
 )
 
@@ -67,7 +66,7 @@ func (s *Server) systemHello(ctx context.Context, c *client, raw map[string]json
 	if s.pullRequestStarted.Load() {
 		features = append(features, "pull-requests", "pull-request-base-branches")
 	}
-	if s.plugins.HasBundledRecommendations() || plugins.RecommendationRepository() != "" {
+	if entries, err := s.plugins.AvailableRecommendations(); err == nil && len(entries) > 0 {
 		features = append(features, "plugin-recommendations")
 	}
 	return map[string]any{

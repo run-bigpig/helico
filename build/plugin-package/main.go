@@ -28,7 +28,7 @@ func main() {
 	goarch := flag.String("goarch", runtime.GOARCH, "target GOARCH")
 	output := flag.String("out", "bin/plugins", "output directory")
 	source := flag.String("source", "", "local checkout of "+pluginModule)
-	bundled := flag.Bool("bundled", false, "build the recommendation catalog under the target payload")
+	bundled := flag.Bool("bundled", false, "build the default plugin under the target payload")
 	flag.Parse()
 	if (*goos != "linux" && *goos != "windows" && *goos != "darwin") ||
 		(*goarch != "amd64" && *goarch != "arm64") {
@@ -37,19 +37,9 @@ func main() {
 	names := flag.Args()
 	if *bundled {
 		if len(names) != 0 {
-			log.Fatal("bundled mode builds the entire recommendation catalog")
+			log.Fatal("bundled mode builds the default plugin without a plugin argument")
 		}
-		catalog, err := plugins.Recommendations()
-		if err != nil {
-			log.Fatal(err)
-		}
-		for _, entry := range catalog {
-			name, found := strings.CutPrefix(entry.ID, "helico.")
-			if !found || !pluginName.MatchString(name) {
-				log.Fatalf("invalid recommended plugin ID %q", entry.ID)
-			}
-			names = append(names, name)
-		}
+		names = []string{strings.TrimPrefix(plugins.DefaultPluginID, "helico.")}
 	} else if len(names) != 1 || !pluginName.MatchString(names[0]) {
 		log.Fatal("usage: plugin-package [-goos OS] [-goarch ARCH] [-out DIR] [-source DIR] (-bundled | plugin)")
 	}

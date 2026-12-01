@@ -16,6 +16,7 @@ import (
 	"github.com/Masterminds/semver/v3"
 
 	"helico/internal/protocol"
+	"helico/internal/remotebundle"
 )
 
 var backendPrograms = []string{
@@ -200,12 +201,16 @@ func notarize(artifact, profile string) error {
 
 func validatePayload(payload string) error {
 	node := "mcp-runtime/node-v" + protocol.MCPNodeVersion
-	required := append([]string{"helico", "LICENSE", node + "/bin/node", node + "/bin/npm", node + "/bin/npx",
-		"remote/linux-amd64.tar.gz", "remote/linux-arm64.tar.gz"}, backendPrograms...)
+	required := append([]string{"helico", "LICENSE", node + "/bin/node", node + "/bin/npm", node + "/bin/npx"}, backendPrograms...)
 	for _, file := range required {
 		info, err := os.Stat(filepath.Join(payload, file))
 		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
 			return fmt.Errorf("missing macOS release file %s", file)
+		}
+	}
+	for _, arch := range []string{"amd64", "arm64"} {
+		if err := remotebundle.ValidateArchive(filepath.Join(payload, "remote", "linux-"+arch+".tar.gz")); err != nil {
+			return err
 		}
 	}
 	return nil

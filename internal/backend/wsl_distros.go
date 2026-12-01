@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf16"
+
+	"helico/internal/process"
 )
 
 type WSLDistro struct {
@@ -54,6 +56,7 @@ func ListWSLDistros(ctx context.Context) ([]WSLDistro, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	command := exec.CommandContext(ctx, windowsSystemCommand("wsl.exe"), "--list", "--verbose")
+	process.HideConsole(command)
 	command.WaitDelay = time.Second
 	raw, err := command.Output()
 	if err != nil {

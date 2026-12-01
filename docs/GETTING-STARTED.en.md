@@ -12,11 +12,11 @@ Open [**Settings → External agents**](helico:settings/agents) to check install
 - Listed under **Available to install**: click **Install in terminal**, or run the install command yourself, then click **Scan again**.
 - To use a model provider: configure a compatible provider as described below. If it is already configured in the agent itself, follow the setup check's confirmation prompt.
 
-### Projects and agents live in WSL (Windows)
+### Projects and agents on an SSH server or WSL 2
 
-If you work inside WSL and your agents are installed only in the distro, run helico's backend there too: open **Settings → Backend location** (there only in the installed app on Windows), choose that distro under Run on, and helico restarts. From then on, choosing a project shows the distro's folders, and helico uses the git and agents inside it.
+Open **Settings → Backend location** and choose a Linux server you can reach with noninteractive SSH. On Windows you can also choose a WSL 2 distro. Helico restarts after the switch, then uses the target environment's project directories, Git, and agents.
 
-- Use an x64 or arm64 WSL 2 distro. helico deploys its Go backend along with Node.js, npm, and npx exclusively for Node MCP. If deployment fails, helico uses the local backend and shows the reason in Backend location settings.
+- Helico automatically deploys the backend for x64 or arm64 Linux. On first connection, it uses Node 24 or later with npm and npx from the target when available. Otherwise it downloads and verifies a pinned distribution on the target. If the target cannot download it, the desktop supplies the same archive from its cache or the network. If deployment fails, Helico uses the local backend and shows the reason in Backend location settings.
 - Each place has its own tasks, conversations and settings, separate from the other's; switching back brings the earlier ones back.
 - Keep Awake requires the local backend.
 
@@ -44,9 +44,9 @@ In [**Settings → Accounts**](helico:settings/accounts), click **Add Claude Cod
 
 ## Task sources
 
-Install a source plugin to sync external work items to your inbox.
+Helico installs the GitHub source plugin on first launch. Install other source plugins as needed to sync work items to your inbox.
 
-1. In [**Settings → Plugins**](helico:settings/plugins), click **Install plugin**.
+1. In [**Settings → Plugins**](helico:settings/plugins), open **Recommended** and click **Install plugin** for the source you want.
 2. Open **Settings → Integrations → the source's name**, fill in the site and filters, click **Sign in** with your token, and turn on **Sync to inbox**.
 3. In **Inbox** in the sidebar, click **Sync now**, then **Import task** on an issue.
 
@@ -60,7 +60,7 @@ Install a source plugin to sync external work items to your inbox.
 | ZenTao | RESTful API v1 URL (such as `https://zentao.company.com/zentao/api.php/v1`), token and product ID |
 | PingCode | Project ID and personal access token with the `pcp:read:pjm:workitem` scope |
 
-Use the default API URL for PingCode Cloud. For self-hosted PingCode, enter `https://your-domain/open/v2`. If you know a work item number, fetch that work item through the API and copy its `project.id`. Each source instance syncs one project and can filter by assignee, type, and state. [PingCode REST API](https://open.pingcode.com/)
+For PingCode Cloud, enter your team site. Helico sends API requests to `https://open.pingcode.com/v2`. For self-hosted PingCode, enter `https://your-domain/open`. Create a token in PingCode personal settings, set its expiration, grant the `pcp:read:pjm:workitem` scope, and paste the token into Helico's sign-in prompt. Sync also respects the token owner's project permissions. If you know a work item number, fetch that work item through the API and copy its `project.id`. Each source instance syncs one project and can filter by assignee, type, and state. [Using personal access tokens](https://open.pingcode.com/#api-%E4%BD%BF%E7%94%A8%E4%B8%AA%E4%BA%BA%E8%AE%BF%E9%97%AE%E4%BB%A4%E7%89%8C)
 
 For a platform outside the recommendations, use **Install from another source** with a GitHub repository or a local ZIP. To write your own, see the Go plugin SDK.
 

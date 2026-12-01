@@ -6,7 +6,7 @@
 
 安装后可在应用的「帮助」中打开使用指南。[中文指南](docs/GETTING-STARTED.md) · [English guide](docs/GETTING-STARTED.en.md)
 
-桌面安装包见 [发行列表](https://github.com/run-bigpig/helico/releases)。插件源码、SDK 和新安装包位于 [Helico 插件仓库](https://github.com/run-bigpig/helico-plugins)。宠物目录、社区资源包和创作工具位于 [Helico 宠物仓库](https://github.com/run-bigpig/helico-pets)。[中文创作指南](https://github.com/run-bigpig/helico-pets/blob/main/docs/branding/pets/creating-your-pet.md) · [Pet creation guide](https://github.com/run-bigpig/helico-pets/blob/main/docs/branding/pets/creating-your-pet.en.md) · [反馈问题](https://github.com/run-bigpig/helico/issues/new)
+桌面安装包见 [发行列表](https://github.com/run-bigpig/helico/releases)。插件源码、SDK 和新安装包位于 [Helico 插件仓库](https://github.com/run-bigpig/helico-plugins)。宠物目录、社区资源包和创作工具位于 [Helico 宠物仓库](https://github.com/run-bigpig/helico-pets)。[中文创作指南](https://github.com/run-bigpig/helico-pets/blob/main/docs/branding/pets/creating-your-pet.md) · [Pet creation guide](https://github.com/run-bigpig/helico-pets/blob/main/docs/branding/pets/creating-your-pet.en.md) · [Go 插件发行列表](https://github.com/run-bigpig/helico-plugins/releases) · [袖蝶宠物目录](https://github.com/run-bigpig/helico-pets/blob/main/catalog-v2.json) · [反馈问题](https://github.com/run-bigpig/helico/issues/new)
 
 ## 发布桌面应用
 

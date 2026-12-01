@@ -1,8 +1,6 @@
 package main
 
 import (
-	"archive/tar"
-	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -13,7 +11,6 @@ import (
 	"log"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -22,6 +19,7 @@ import (
 	"github.com/google/uuid"
 
 	"helico/internal/protocol"
+	"helico/internal/remotebundle"
 )
 
 // Derive a stable uninstall key from the desktop bundle identifier.
@@ -113,68 +111,8 @@ func validateWindowsPayload(payload string) error {
 	}
 	for _, arch := range []string{"linux-amd64", "linux-arm64"} {
 		name := filepath.Join(payload, "remote", arch+".tar.gz")
-		if err := validateRemoteArchive(name, node); err != nil {
+		if err := remotebundle.ValidateArchive(name); err != nil {
 			return fmt.Errorf("invalid %s remote release: %w", arch, err)
-		}
-	}
-	return nil
-}
-
-func validateRemoteArchive(name, node string) error {
-	file, err := os.Open(name)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	compressed, err := gzip.NewReader(file)
-	if err != nil {
-		return err
-	}
-	defer compressed.Close()
-	archive := tar.NewReader(compressed)
-	entries := map[string]byte{}
-	for {
-		header, err := archive.Next()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return err
-		}
-		entry := path.Clean(header.Name)
-		if path.IsAbs(entry) || entry == ".." || strings.HasPrefix(entry, "../") ||
-			strings.ContainsAny(entry, "\\\x00") {
-			return fmt.Errorf("invalid archive path %q", header.Name)
-		}
-		switch header.Typeflag {
-		case tar.TypeDir:
-		case tar.TypeReg:
-			if header.Size != 0 {
-				entries[entry] = tar.TypeReg
-			}
-		case tar.TypeSymlink:
-			link := path.Clean(path.Join(path.Dir(entry), header.Linkname))
-			if path.IsAbs(header.Linkname) || !strings.HasPrefix(entry, node+"/") || !strings.HasPrefix(link, node+"/") {
-				return fmt.Errorf("invalid archive link %q", header.Name)
-			}
-			entries[entry] = tar.TypeSymlink
-		default:
-			return fmt.Errorf("unsupported archive entry %q", header.Name)
-		}
-	}
-	if _, err := io.Copy(io.Discard, compressed); err != nil {
-		return err
-	}
-	for _, entry := range []string{"helico-core", "helico-daemon", "helico-helper",
-		"helico-channel-gateway", "helico-mcp", node + "/bin/node", node + "/.distribution-sha256",
-		node + "/lib/node_modules/npm/bin/npm-cli.js", node + "/lib/node_modules/npm/bin/npx-cli.js"} {
-		if entries[entry] != tar.TypeReg {
-			return fmt.Errorf("missing remote release file %s", entry)
-		}
-	}
-	for _, executable := range []string{"npm", "npx"} {
-		if entries[node+"/bin/"+executable] != tar.TypeSymlink {
-			return fmt.Errorf("missing remote runtime link bin/%s", executable)
 		}
 	}
 	return nil

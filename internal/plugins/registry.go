@@ -53,6 +53,8 @@ type state struct {
 	Owners  map[string]string `json:"owners"`
 }
 
+const registryFilename = "active.json"
+
 type Registry struct {
 	root, appVersion string
 	bundledRoot      string
@@ -77,8 +79,8 @@ func (r *Registry) SetSettingsLookup(lookup func(string) ([]map[string]string, e
 }
 
 func (r *Registry) read() (state, error) {
-	saved := state{Version: 1, Plugins: []json.RawMessage{}, Owners: map[string]string{"jira": "builtin", "github": "helico.github"}}
-	body, err := os.ReadFile(filepath.Join(r.root, "active.json"))
+	saved := state{Version: 1, Plugins: []json.RawMessage{}, Owners: map[string]string{"jira": "builtin", "github": DefaultPluginID}}
+	body, err := os.ReadFile(filepath.Join(r.root, registryFilename))
 	if errors.Is(err, os.ErrNotExist) {
 		return saved, nil
 	}
@@ -95,7 +97,7 @@ func (r *Registry) save(next state) error {
 	if err := os.MkdirAll(r.root, 0700); err != nil {
 		return err
 	}
-	return privatejson.Write(filepath.Join(r.root, "active.json"), next)
+	return privatejson.Write(filepath.Join(r.root, registryFilename), next)
 }
 
 func findPlugin(saved state, id string) (int, installed, manifest) {

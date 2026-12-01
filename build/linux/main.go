@@ -10,7 +10,9 @@ import (
 	"path/filepath"
 
 	"github.com/Masterminds/semver/v3"
+
 	"helico/internal/protocol"
+	"helico/internal/remotebundle"
 )
 
 func main() {
@@ -99,7 +101,7 @@ Description: helico desktop
 		return "", err
 	}
 	defer os.Remove(work.Name())
-	if err := run("dpkg-deb", "--root-owner-group", "-Zgzip", "-z1", "--build", stage, work.Name()); err != nil {
+	if err := run("dpkg-deb", "--root-owner-group", "--threads-max=4", "-Zxz", "-z6", "--build", stage, work.Name()); err != nil {
 		return "", err
 	}
 	if err := os.Chmod(work.Name(), 0644); err != nil {
@@ -115,14 +117,12 @@ func archivePayload(payload, archive string) error {
 
 func validatePayload(payload string) error {
 	root := "mcp-runtime/node-v" + protocol.MCPNodeVersion + "/"
-	required := []string{"helico"}
-	for _, dir := range []string{"", "remote/linux-amd64/", "remote/linux-arm64/"} {
-		for _, exe := range []string{"core", "daemon", "helper", "channel-gateway", "mcp"} {
-			required = append(required, dir+"helico-"+exe)
-		}
-		for _, file := range []string{"bin/node", "bin/npm", "bin/npx"} {
-			required = append(required, dir+root+file)
-		}
+	required := []string{
+		"helico", "helico-core", "helico-daemon", "helico-helper", "helico-channel-gateway", "helico-mcp",
+		root + "bin/node", root + "bin/npm", root + "bin/npx",
+	}
+	if err := remotebundle.ValidateArchive(filepath.Join(payload, "remote", "linux-arm64.tar.gz")); err != nil {
+		return err
 	}
 	for _, file := range required {
 		info, err := os.Stat(filepath.Join(payload, filepath.FromSlash(file)))

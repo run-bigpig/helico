@@ -7,12 +7,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 
 	"helico/internal/protocol"
 )
 
-const BundledDirectory = "recommended-plugins"
+const (
+	BundledDirectory = "recommended-plugins"
+	DefaultPluginID  = "helico.github"
+)
 
 //go:embed recommended.json
 var recommendationCatalog []byte
@@ -27,22 +29,18 @@ type Recommendation struct {
 	Asset         string `json:"asset,omitempty"`
 }
 
-func Recommendations() ([]Recommendation, error) {
+func recommendations() ([]Recommendation, error) {
 	var entries []Recommendation
 	err := json.Unmarshal(recommendationCatalog, &entries)
-	repository := RecommendationRepository()
+	repository := protocol.ConfiguredGitHubRepository("HELICO_PLUGIN_REPOSITORY", protocol.PluginRepository)
 	for i := range entries {
 		entries[i].Repository = repository
 	}
 	return entries, err
 }
 
-func RecommendationRepository() string {
-	return protocol.ConfiguredGitHubRepository("HELICO_PLUGIN_REPOSITORY", protocol.PluginRepository)
-}
-
 func recommendation(id string) (Recommendation, bool) {
-	entries, err := Recommendations()
+	entries, err := recommendations()
 	if err == nil {
 		for _, entry := range entries {
 			if entry.ID == id {
@@ -61,12 +59,50 @@ func BundledPackage(root, id string) string {
 	return filepath.Join(root, BundledDirectory, id+".zip")
 }
 
-func (r *Registry) HasBundledRecommendations() bool {
-	entries, err := Recommendations()
-	return r.bundledRoot != "" && err == nil && len(entries) > 0 && !slices.ContainsFunc(entries, func(entry Recommendation) bool {
-		info, err := os.Lstat(BundledPackage(r.bundledRoot, entry.ID))
-		return err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > maxPackageBytes
-	})
+func (r *Registry) AvailableRecommendations() ([]Recommendation, error) {
+	entries, err := recommendations()
+	if err != nil {
+		return nil, err
+	}
+	available := make([]Recommendation, 0, len(entries))
+	for _, entry := range entries {
+		if entry.Repository != "" || r.hasBundledPackage(entry.ID) {
+			available = append(available, entry)
+		}
+	}
+	return available, nil
+}
+
+func (r *Registry) hasBundledPackage(id string) bool {
+	if r.bundledRoot == "" {
+		return false
+	}
+	info, err := os.Lstat(BundledPackage(r.bundledRoot, id))
+	return err == nil && info.Mode().IsRegular() && info.Size() > 0 && info.Size() <= maxPackageBytes
+}
+
+// InstallDefault installs the bundled plugin for a new registry.
+func (r *Registry) InstallDefault(ctx context.Context) (bool, error) {
+	if r.bundledRoot == "" {
+		return false, nil
+	}
+	// An existing registry records the user's choices, including a removed default plugin.
+	if _, err := os.Lstat(filepath.Join(r.root, registryFilename)); !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	filename := BundledPackage(r.bundledRoot, DefaultPluginID)
+	info, err := os.Lstat(filename)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > maxPackageBytes {
+		return false, errors.New("随附的 GitHub 插件 ZIP 无效或过大")
+	}
+	_, err = r.install(ctx, Origin{Kind: "bundled"}, DefaultPluginID, false)
+	return err == nil, err
 }
 
 func (r *Registry) InstallRecommended(ctx context.Context, id string) (Info, error) {

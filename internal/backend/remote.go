@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -18,8 +18,6 @@ import (
 	"helico/internal/protocol"
 	"helico/internal/remotebundle"
 )
-
-const remoteNode = remotebundle.NodePath
 
 type remoteBackend struct {
 	location    Location
@@ -65,7 +63,7 @@ func remoteFailure(kind string, err error) *LocationProblem {
 	return &LocationProblem{Kind: kind, Detail: detail}
 }
 
-func (r *remoteBackend) prepare(ctx context.Context, bundles, dataHome string) *LocationProblem {
+func (r *remoteBackend) prepare(ctx context.Context, source func(string) string, dataHome string) *LocationProblem {
 	probe, stopProbe := context.WithTimeout(ctx, 25*time.Second)
 	defer stopProbe()
 	if r.location.Kind == "wsl" {
@@ -132,7 +130,7 @@ func (r *remoteBackend) prepare(ctx context.Context, bundles, dataHome string) *
 		}
 		r.dataHome = path.Clean(dataHome)
 	}
-	local := filepath.Join(bundles, "linux-"+cpu)
+	local := source(cpu)
 	if info, err := os.Stat(local + ".tar.gz"); err == nil && info.Mode().IsRegular() && info.Size() != 0 {
 		local += ".tar.gz"
 	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -148,15 +146,18 @@ func (r *remoteBackend) prepare(ctx context.Context, bundles, dataHome string) *
 	if err := r.install(install, local, remote); err != nil {
 		return remoteFailure("install", err)
 	}
+	nodeCtx, stopNode := context.WithTimeout(ctx, 18*time.Minute)
+	defer stopNode()
+	if err := r.prepareNode(nodeCtx, remote, cpu); err != nil {
+		return remoteFailure("node-download", err)
+	}
 	r.helper = path.Join(remote, "helico-helper")
 	return nil
 }
 
 func (r *remoteBackend) install(ctx context.Context, local, remote string) error {
 	const hasBundle = `[ -x "$1/helico-core" ] && [ -x "$1/helico-daemon" ] && [ -x "$1/helico-helper" ] &&
-		[ -x "$1/helico-channel-gateway" ] && [ -x "$1/helico-mcp" ] &&
-		[ -x "$1/` + remoteNode + `/bin/node" ] && [ -f "$1/` + remoteNode + `/lib/node_modules/npm/bin/npm-cli.js" ] &&
-		[ -f "$1/` + remoteNode + `/lib/node_modules/npm/bin/npx-cli.js" ] && [ -f "$1/` + remoteNode + `/.distribution-sha256" ]`
+		[ -x "$1/helico-channel-gateway" ] && [ -x "$1/helico-mcp" ]`
 	if _, err := r.output(ctx, "/bin/sh", "-c", hasBundle, "bundle", remote); err == nil {
 		return nil
 	}
@@ -166,7 +167,7 @@ func (r *remoteBackend) install(ctx context.Context, local, remote string) error
 		mkdir -p "$base"
 		stage=$(mktemp -d "$base/.stage.XXXXXX")
 		trap 'rm -rf -- "$stage"' EXIT
-		tar "$2" --file - --directory "$stage" --no-same-owner --no-same-permissions
+		tar -xz --file - --directory "$stage" --no-same-owner --no-same-permissions
 		check() { ` + hasBundle + `; }
 		if ! check "$stage"; then
 			printf '%s\n' 'Helico runtime bundle is incomplete' >&2
@@ -175,17 +176,12 @@ func (r *remoteBackend) install(ctx context.Context, local, remote string) error
 		if ! mv -T "$stage" "$1" 2>/dev/null; then
 			check "$1"
 		fi`
-	compressed := strings.HasSuffix(local, ".tar.gz")
-	extract := "-x"
-	if compressed {
-		extract = "-xz"
-	}
-	command, err := r.command(ctx, "/bin/sh", "-c", installBundle, "bundle", remote, extract)
+	command, err := r.command(ctx, "/bin/sh", "-c", installBundle, "bundle", remote)
 	if err != nil {
 		return err
 	}
 	command.WaitDelay = 3 * time.Second
-	if compressed {
+	if strings.HasSuffix(local, ".tar.gz") {
 		archive, err := os.Open(local)
 		if err != nil {
 			return err
@@ -196,7 +192,11 @@ func (r *remoteBackend) install(ctx context.Context, local, remote string) error
 		input, writer := io.Pipe()
 		defer input.Close()
 		command.Stdin = input
-		go func() { _ = writer.CloseWithError(remotebundle.WriteTar(local, writer)) }()
+		go func() {
+			compressed := gzip.NewWriter(writer)
+			err := remotebundle.WriteTar(local, compressed)
+			_ = writer.CloseWithError(errors.Join(err, compressed.Close()))
+		}()
 	}
 	_, err = command.Output()
 	if err != nil && ctx.Err() != nil {
