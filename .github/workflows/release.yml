@@ -1,0 +1,159 @@
+name: Desktop release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Version tag to build without publishing'
+        type: string
+        default: v1.0.0-beta
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: version
+        shell: bash
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+        run: |
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[A-Za-z0-9]+([.-][A-Za-z0-9]+)*)?$ ]]; then
+            echo "Expected vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-prerelease" >&2
+            exit 1
+          fi
+          printf 'tag=%s\nversion=%s\n' "$TAG" "${TAG#v}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux, arch: amd64, runner: ubuntu-24.04 }
+          - { platform: windows, arch: amd64, runner: ubuntu-24.04 }
+          - { platform: macos, arch: amd64, runner: macos-15-intel }
+          - { platform: macos, arch: arm64, runner: macos-15 }
+    env:
+      RELEASE_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.19.0'
+          cache: pnpm
+
+      - name: Install Task
+        run: go install github.com/go-task/task/v3/cmd/task@v3.45.4
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev pkg-config rsync
+      - name: Install NSIS
+        if: matrix.platform == 'windows'
+        run: sudo apt-get install -y nsis
+      - name: Install AppImage tools
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get install -y libfuse2t64 squashfs-tools
+          dir="$RUNNER_TEMP/appimage"
+          mkdir -p "$dir"
+          curl --fail --location --retry 3 https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage -o "$dir/appimagetool"
+          curl --fail --location --retry 3 https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64 -o "$dir/runtime-x86_64"
+          (
+            cd "$dir"
+            sha256sum -c <<'SUMS'
+          ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool
+          2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime-x86_64
+          SUMS
+          )
+          chmod +x "$dir/appimagetool"
+          printf '%s\n' "$dir" >> "$GITHUB_PATH"
+          printf 'APPIMAGE_RUNTIME_FILE=%s\n' "$dir/runtime-x86_64" >> "$GITHUB_ENV"
+
+      - name: Set frontend version from the tag
+        run: npm pkg set "version=$RELEASE_VERSION" --prefix frontend
+      - name: Build installers
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          case "$PLATFORM" in
+            linux)
+              task PNPM=pnpm RELEASE_VERSION="$RELEASE_VERSION" build:linux-payload
+              go run ./build/linux -version "$RELEASE_VERSION"
+              go run ./build/linux -format AppImage -version "$RELEASE_VERSION"
+              ;;
+            windows)
+              task PNPM=pnpm RELEASE_VERSION="$RELEASE_VERSION" package:windows
+              ;;
+            macos)
+              task PNPM=pnpm GOARCH="$ARCH" RELEASE_VERSION="$RELEASE_VERSION" package:macos
+              ;;
+          esac
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            bin/release/*.deb
+            bin/release/*.AppImage
+            bin/release/*.exe
+            bin/release/*.dmg
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    if: github.event_name == 'push'
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.version.outputs.tag }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: release
+      - name: Publish GitHub Release
+        shell: bash
+        run: |
+          assets=(
+            "helico-$VERSION-linux-amd64.deb"
+            "helico-$VERSION-linux-x86_64.AppImage"
+            "helico-$VERSION-windows-x64.exe"
+            "helico-$VERSION-macos-x64.dmg"
+            "helico-$VERSION-macos-arm64.dmg"
+          )
+          cd release
+          sha256sum "${assets[@]}" > SHA256SUMS
+          flags=()
+          if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" --verify-tag --generate-notes "${flags[@]}" "${assets[@]}" SHA256SUMS

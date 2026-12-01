@@ -93,7 +93,17 @@ func (r *Registry) InstallRecommended(ctx context.Context, id string) (Info, err
 	if entry.Repository == "" {
 		return Info{}, errors.New("未配置推荐插件的下载源")
 	}
-	return r.install(ctx, entry.origin(), id, index >= 0)
+	return r.installRecommendedRelease(ctx, entry.origin(), id, index >= 0)
+}
+
+func (r *Registry) installRecommendedRelease(ctx context.Context, origin Origin, id string, update bool) (Info, error) {
+	info, err := r.install(ctx, origin, id, update)
+	entry, found := recommendation(id)
+	if errors.Is(err, noNativeRelease) && found && origin == entry.origin() && origin.Repository == protocol.PluginReleaseRepository {
+		origin.Repository = protocol.DefaultRepository
+		return r.install(ctx, origin, id, update)
+	}
+	return info, err
 }
 
 func updateOrigin(record installed, id string) (Origin, error) {
@@ -102,8 +112,12 @@ func updateOrigin(record installed, id string) (Origin, error) {
 		return origin, nil
 	}
 	entry, found := recommendation(id)
-	if found && entry.Repository != "" && (origin.Kind == "bundled" || origin.Repository == entry.Repository && origin.TagPrefix == "") {
-		return entry.origin(), nil
+	if found && entry.Repository != "" {
+		legacy := entry.Repository == protocol.PluginReleaseRepository && origin.Repository == protocol.DefaultRepository &&
+			(origin.TagPrefix == "" || origin.TagPrefix == entry.TagPrefix)
+		if origin.Kind == "bundled" || legacy || origin.Repository == entry.Repository && origin.TagPrefix == "" {
+			return entry.origin(), nil
+		}
 	}
 	if origin.Kind != "github" {
 		return Origin{}, errors.New("无可用的插件更新源")

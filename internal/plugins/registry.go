@@ -312,7 +312,7 @@ func (r *Registry) Update(ctx context.Context, id string) (Info, error) {
 			return Info{}, err
 		}
 	}
-	info, err := r.install(ctx, origin, id, true)
+	info, err := r.installRecommendedRelease(ctx, origin, id, true)
 	if bundled.ID != "" && (errors.Is(err, noNativeRelease) || errors.Is(err, errOlderPluginVersion)) {
 		return bundled, nil
 	}
