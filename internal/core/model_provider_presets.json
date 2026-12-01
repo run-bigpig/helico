@@ -1,0 +1,499 @@
+{
+  "volcengine-agent-plan": {
+    "anthropic": {
+      "baseUrl": "https://ark.cn-beijing.volces.com/api/plan",
+      "auth": "auth_token",
+      "env": {}
+    },
+    "openai": {
+      "chatUrl": "https://ark.cn-beijing.volces.com/api/plan/v3",
+      "responsesUrl": "https://ark.cn-beijing.volces.com/api/plan/v3"
+    },
+    "models": [
+      {
+        "id": "ark-code-latest",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": []
+      },
+      {
+        "id": "doubao-seed-2.1-pro",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "doubao-seed-evolving",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "doubao-seed-2.1-lite",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "doubao-seed-2.0-mini",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "glm-5.3",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "glm-5.3-flash",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "deepseek-v4-pro",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "deepseek-v4-flash",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "deepseek-v4.1-flash",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "minimax-m3",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "kimi-k3",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "kimi-k2.8-preview",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "kimi-k2.7-code",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": false
+      }
+    ],
+    "defaultModel": "ark-code-latest",
+    "smallModel": "ark-code-latest"
+  },
+  "volcengine-coding-plan": {
+    "anthropic": {
+      "baseUrl": "https://ark.cn-beijing.volces.com/api/coding",
+      "auth": "auth_token",
+      "env": {}
+    },
+    "openai": {
+      "chatUrl": "https://ark.cn-beijing.volces.com/api/coding/v3",
+      "responsesUrl": "https://ark.cn-beijing.volces.com/api/coding/v3"
+    },
+    "models": [
+      {
+        "id": "ark-code-latest",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": []
+      },
+      {
+        "id": "doubao-seed-2.1-pro",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "doubao-seed-evolving",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "doubao-seed-2.1-lite",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "doubao-seed-2.0-mini",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "glm-5.3",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "glm-5.3-flash",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "deepseek-v4-pro",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "deepseek-v4-flash",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "deepseek-v4.1-flash",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "minimax-m3",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "kimi-k3",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "kimi-k2.8-preview",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "kimi-k2.7-code",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": false
+      }
+    ],
+    "defaultModel": "ark-code-latest",
+    "smallModel": "ark-code-latest"
+  },
+  "zhipu-glm-coding": {
+    "anthropic": {
+      "baseUrl": "https://open.bigmodel.cn/api/anthropic",
+      "auth": "auth_token",
+      "env": {
+        "API_TIMEOUT_MS": "3000000"
+      }
+    },
+    "openai": {
+      "chatUrl": "https://open.bigmodel.cn/api/coding/paas/v4",
+      "responsesUrl": "https://open.bigmodel.cn/api/v1"
+    },
+    "models": [
+      {
+        "id": "glm-5.3",
+        "label": null,
+        "contextWindow": 1000000,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "glm-5.3-flash",
+        "label": null,
+        "contextWindow": 1000000,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      }
+    ],
+    "defaultModel": "glm-5.3",
+    "smallModel": "glm-5.3-flash"
+  },
+  "zai-glm-coding": {
+    "anthropic": {
+      "baseUrl": "https://api.z.ai/api/anthropic",
+      "auth": "auth_token",
+      "env": {
+        "API_TIMEOUT_MS": "3000000"
+      }
+    },
+    "openai": {
+      "chatUrl": "https://api.z.ai/api/coding/paas/v4",
+      "responsesUrl": "https://api.z.ai/api/v1"
+    },
+    "models": [
+      {
+        "id": "glm-5.3",
+        "label": null,
+        "contextWindow": 1000000,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      },
+      {
+        "id": "glm-5.3-flash",
+        "label": null,
+        "contextWindow": 1000000,
+        "maxOutput": null,
+        "efforts": [],
+        "reasoningSummaries": true
+      }
+    ],
+    "defaultModel": "glm-5.3",
+    "smallModel": "glm-5.3-flash"
+  },
+  "kimi-code": {
+    "anthropic": {
+      "baseUrl": "https://api.kimi.com/coding/",
+      "auth": "api_key",
+      "env": {
+        "ENABLE_TOOL_SEARCH": "false"
+      }
+    },
+    "openai": null,
+    "models": [
+      {
+        "id": "kimi-for-coding",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": []
+      }
+    ],
+    "defaultModel": "kimi-for-coding",
+    "smallModel": "kimi-for-coding"
+  },
+  "minimax-cn": {
+    "anthropic": {
+      "baseUrl": "https://api.minimaxi.com/anthropic",
+      "auth": "auth_token",
+      "env": {
+        "API_TIMEOUT_MS": "3000000"
+      }
+    },
+    "openai": null,
+    "models": [
+      {
+        "id": "MiniMax-M2.7",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": []
+      }
+    ],
+    "defaultModel": "MiniMax-M2.7",
+    "smallModel": "MiniMax-M2.7"
+  },
+  "minimax": {
+    "anthropic": {
+      "baseUrl": "https://api.minimax.io/anthropic",
+      "auth": "auth_token",
+      "env": {
+        "API_TIMEOUT_MS": "3000000"
+      }
+    },
+    "openai": null,
+    "models": [
+      {
+        "id": "MiniMax-M2.7",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": []
+      }
+    ],
+    "defaultModel": "MiniMax-M2.7",
+    "smallModel": "MiniMax-M2.7"
+  },
+  "bailian-token-plan": {
+    "anthropic": {
+      "baseUrl": "https://token-plan.cn-beijing.maas.aliyuncs.com/apps/anthropic",
+      "auth": "auth_token",
+      "env": {}
+    },
+    "openai": {
+      "chatUrl": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+      "responsesUrl": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"
+    },
+    "models": [
+      {
+        "id": "auto",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": []
+      },
+      {
+        "id": "qwen3.8-max",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": []
+      },
+      {
+        "id": "qwen3.8-flash",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": []
+      },
+      {
+        "id": "qwen3.7-max",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": []
+      },
+      {
+        "id": "qwen3.7-plus",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": []
+      },
+      {
+        "id": "qwen3.6-flash",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": []
+      },
+      {
+        "id": "deepseek-v4.1-flash",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": []
+      },
+      {
+        "id": "deepseek-v4-pro",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": []
+      },
+      {
+        "id": "glm-5.3",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": []
+      },
+      {
+        "id": "glm-5.2",
+        "label": null,
+        "contextWindow": null,
+        "maxOutput": null,
+        "efforts": []
+      }
+    ],
+    "defaultModel": "qwen3.8-max",
+    "smallModel": "qwen3.6-flash"
+  },
+  "deepseek": {
+    "anthropic": {
+      "baseUrl": "https://api.deepseek.com/anthropic",
+      "auth": "auth_token",
+      "env": {
+        "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "786432"
+      }
+    },
+    "openai": {
+      "chatUrl": "https://api.deepseek.com",
+      "responsesUrl": "https://api.deepseek.com"
+    },
+    "models": [
+      {
+        "id": "deepseek-flash",
+        "label": null,
+        "contextWindow": 1000000,
+        "maxOutput": null,
+        "efforts": []
+      },
+      {
+        "id": "deepseek-v4-pro",
+        "label": null,
+        "contextWindow": 1000000,
+        "maxOutput": null,
+        "efforts": []
+      }
+    ],
+    "defaultModel": "deepseek-flash",
+    "smallModel": "deepseek-flash"
+  }
+}

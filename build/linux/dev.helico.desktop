@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Helico
+Name[zh_CN]=袖蝶 Helico
+Comment=Task-first multi-agent manager
+Exec=helico %U
+Icon=helico
+Type=Application
+Categories=Development;
+Terminal=false
+StartupWMClass=helico

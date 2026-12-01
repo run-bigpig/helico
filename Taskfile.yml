@@ -1,0 +1,175 @@
+version: '3'
+
+vars:
+  GOOS: '{{.GOOS | default OS}}'
+  GOARCH: '{{.GOARCH | default ARCH}}'
+  EXE: '{{if eq .GOOS "windows"}}.exe{{end}}'
+  TAGS: '{{.TAGS | default ""}}'
+  PNPM: '{{.PNPM | default "corepack pnpm"}}'
+  WAILS_VERSION: v3.1.0
+  WAILS3: '{{.ROOT_DIR}}/bin/tools/wails3{{if eq OS "windows"}}.exe{{end}}'
+  DESKTOP_LDFLAGS: '{{if eq .GOOS "windows"}}-H windowsgui{{end}}'
+
+tasks:
+  install:frontend:
+    cmds:
+      - '{{.PNPM}} install --frozen-lockfile'
+
+  install:wails:
+    env:
+      GOBIN: '{{.ROOT_DIR}}/bin/tools'
+    status:
+      - 'test "$("{{.WAILS3}}" version)" = "{{.WAILS_VERSION}}"'
+    cmds:
+      - 'go install -tags "{{.TAGS}}" github.com/wailsapp/wails/v3/cmd/wails3@{{.WAILS_VERSION}}'
+
+  bindings:
+    deps: [install:wails]
+    cmds:
+      - mkdir -p frontend/dist
+      - touch frontend/dist/.gitkeep
+      - '"{{.WAILS3}}" generate bindings -ts -i -f "-tags={{.TAGS}}" .'
+
+  build:frontend:
+    deps: [install:frontend, bindings]
+    cmds:
+      - '{{.PNPM}} --filter helico build'
+
+  build:core:
+    env:
+      GOOS: '{{.GOOS}}'
+      CGO_ENABLED: '0'
+    cmds:
+      - go build -trimpath -o bin/helico-core{{.EXE}} ./cmd/helico-core
+
+  build:daemon:
+    env:
+      GOOS: '{{.GOOS}}'
+      CGO_ENABLED: '0'
+    cmds:
+      - go build -trimpath -o bin/helico-daemon{{.EXE}} ./cmd/helico-daemon
+
+  build:helper:
+    env:
+      GOOS: '{{.GOOS}}'
+      CGO_ENABLED: '0'
+    cmds:
+      - go build -trimpath -o bin/helico-helper{{.EXE}} ./cmd/helico-helper
+
+  build:channel-gateway:
+    env:
+      GOOS: '{{.GOOS}}'
+      CGO_ENABLED: '0'
+    cmds:
+      - go build -trimpath -o bin/helico-channel-gateway{{.EXE}} ./cmd/helico-channel-gateway
+
+  build:mcp:
+    env:
+      GOOS: '{{.GOOS}}'
+      CGO_ENABLED: '0'
+    cmds:
+      - go build -trimpath -o bin/helico-mcp{{.EXE}} ./cmd/helico-mcp
+
+  build:mcp-runtime:
+    cmds:
+      - go run ./build/mcp-runtime -goos {{.GOOS}} -goarch {{.GOARCH}} -out bin
+
+  build:plugins:
+    cmds:
+      - for: [github, jira, linear, zentao, meegle, pingcode]
+        cmd: 'go run ./build/plugin-package -goos {{.GOOS}} -goarch {{.GOARCH}} {{.ITEM}}'
+
+  build:bundled-plugins:
+    cmds:
+      - 'go run ./build/plugin-package -bundled -goos {{.GOOS}} -goarch {{.GOARCH}} -out bin'
+
+  build:remote:
+    cmds:
+      - for: [amd64, arm64]
+        cmd: GOOS=linux GOARCH={{.ITEM}} CGO_ENABLED=0 go build -trimpath -o bin/helico-remote/linux-{{.ITEM}}/ ./cmd/helico-core ./cmd/helico-daemon ./cmd/helico-helper ./cmd/helico-channel-gateway ./cmd/helico-mcp
+      - for: [amd64, arm64]
+        cmd: go run ./build/mcp-runtime -goos linux -goarch {{.ITEM}} -out bin/helico-remote/linux-{{.ITEM}}
+      - for: [amd64, arm64]
+        cmd: go run ./build/plugin-package -bundled -goos linux -goarch {{.ITEM}} -out bin/helico-remote/linux-{{.ITEM}}
+
+  build:remote-archives:
+    deps: [build:remote]
+    cmds:
+      - for: [amd64, arm64]
+        cmd: go run ./build/remote-archive bin/helico-remote/linux-{{.ITEM}} bin/helico-remote-archives/linux-{{.ITEM}}.tar.gz
+
+  build:
+    deps: [build:frontend, build:core, build:daemon, build:helper, build:channel-gateway, build:mcp, build:bundled-plugins]
+    env:
+      GOOS: '{{.GOOS}}'
+    cmds:
+      - 'go build -tags "{{.TAGS}} production" -ldflags "{{.DESKTOP_LDFLAGS}}" -trimpath -o bin/helico{{.EXE}} .'
+
+  build:windows-payload:
+    deps: [build:frontend, build:remote-archives]
+    vars:
+      PAYLOAD: bin/release/helico-windows-amd64/packed
+    cmds:
+      - mkdir -p "{{.PAYLOAD}}/remote"
+      - GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o "{{.PAYLOAD}}/" ./cmd/helico-core ./cmd/helico-daemon ./cmd/helico-helper ./cmd/helico-channel-gateway ./cmd/helico-mcp
+      - GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags production -ldflags "-H windowsgui" -trimpath -o "{{.PAYLOAD}}/helico.exe" .
+      - go run ./build/mcp-runtime -goos windows -goarch amd64 -out "{{.PAYLOAD}}"
+      - go run ./build/plugin-package -bundled -goos windows -goarch amd64 -out "{{.PAYLOAD}}"
+      - cp bin/helico-remote-archives/linux-amd64.tar.gz bin/helico-remote-archives/linux-arm64.tar.gz "{{.PAYLOAD}}/remote/"
+      - cp LICENSE "{{.PAYLOAD}}/LICENSE"
+
+  package:windows:
+    deps: [build:windows-payload]
+    cmds:
+      - go run ./build/windows
+
+  build:linux-payload:
+    deps: [build:frontend, build:remote]
+    vars:
+      PAYLOAD: bin/release/helico-linux-amd64/payload
+    cmds:
+      - mkdir -p "{{.PAYLOAD}}/remote"
+      - GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -tags "production purego" -trimpath -o "{{.PAYLOAD}}/helico" .
+      - rsync -rl bin/helico-remote/linux-amd64/ "{{.PAYLOAD}}/"
+      - rsync -rl --delete bin/helico-remote/linux-amd64/recommended-plugins/ "{{.PAYLOAD}}/recommended-plugins/"
+      - rsync -rl --delete bin/helico-remote/ "{{.PAYLOAD}}/remote/"
+      - cp LICENSE "{{.PAYLOAD}}/LICENSE"
+
+  package:linux-deb:
+    deps: [build:linux-payload]
+    cmds:
+      - go run ./build/linux
+
+  package:linux-appimage:
+    deps: [build:linux-payload]
+    cmds:
+      - go run ./build/linux -format AppImage
+
+  build:macos-payload:
+    deps: [build:frontend, build:remote-archives]
+    vars:
+      PAYLOAD: bin/release/helico-macos-{{.GOARCH}}/payload
+    cmds:
+      - mkdir -p "{{.PAYLOAD}}/remote"
+      - GOOS=darwin GOARCH={{.GOARCH}} CGO_ENABLED=0 go build -trimpath -o "{{.PAYLOAD}}/" ./cmd/helico-core ./cmd/helico-daemon ./cmd/helico-helper ./cmd/helico-channel-gateway ./cmd/helico-mcp
+      - GOOS=darwin GOARCH={{.GOARCH}} CGO_ENABLED=0 go build -tags "production purego" -trimpath -o "{{.PAYLOAD}}/helico" .
+      - go run ./build/mcp-runtime -goos darwin -goarch {{.GOARCH}} -out "{{.PAYLOAD}}"
+      - go run ./build/plugin-package -bundled -goos darwin -goarch {{.GOARCH}} -out "{{.PAYLOAD}}"
+      - cp bin/helico-remote-archives/linux-amd64.tar.gz bin/helico-remote-archives/linux-arm64.tar.gz "{{.PAYLOAD}}/remote/"
+      - cp LICENSE "{{.PAYLOAD}}/LICENSE"
+
+  package:macos:
+    deps: [build:macos-payload]
+    cmds:
+      - go run ./build/macos -arch {{.GOARCH}} -payload "bin/release/helico-macos-{{.GOARCH}}/payload"
+
+  run:
+    deps: [build]
+    cmds:
+      - ./bin/helico{{.EXE}}
+
+  test:
+    deps: [build:frontend]
+    cmds:
+      - 'go test -tags "{{.TAGS}}" ./...'
+      - '{{.PNPM}} --filter helico test'

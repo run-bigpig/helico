@@ -1,0 +1,7 @@
+version: '3'
+
+info:
+  productName: 袖蝶 Helico
+  productIdentifier: dev.helico.desktop
+  description: 袖蝶 Helico
+  version: 1.0.0-beta

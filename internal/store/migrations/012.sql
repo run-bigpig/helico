@@ -1,0 +1,2 @@
+ALTER TABLE tasks ADD COLUMN last_exit TEXT;
+   ALTER TABLE tasks ADD COLUMN awaiting_input INTEGER NOT NULL DEFAULT 0;

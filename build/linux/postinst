@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+
+if [ "$1" != configure ]; then
+  exit 0
+fi
+
+base=/opt/helico
+archive=/usr/lib/helico/payload.tar
+id=$(sha256sum "$archive")
+id=${id%% *}
+release="$base/versions/$id"
+
+install -d -m 0755 "$base/versions"
+stage=$(mktemp -d "$base/.stage.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+trap 'exit 1' HUP INT TERM
+
+if [ ! -d "$release" ]; then
+  mkdir "$stage/payload"
+  tar --extract --file="$archive" --directory="$stage/payload" --no-same-owner
+  test -x "$stage/payload/helico"
+  test -x "$stage/payload/helico-core"
+  mv -T "$stage/payload" "$release"
+fi
+ln -s "versions/$id" "$stage/current"
+mv -Tf "$stage/current" "$base/current"

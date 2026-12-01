@@ -40,6 +40,7 @@
 | `layout.head` | 站姿中含触角的头部矩形：left、top、right、bottom |
 | `layout.idleNeck` / `idleFloor` | 站姿的颈部连接点与脚底高度 |
 | `layout.walkNecks` / `walkFloor` | 12 个步态帧各自的颈部连接点，以及步态的共同脚底高度 |
+| `layout.walkFullFrame` | 可选。设为 `true` 时播放完整的右向步态帧，保留图集里的侧脸和翅膀 |
 | `faces` | 至少提供 idle 的颈部位置；按各姿势填写眼睛中心、半径、角度及局部材质明暗修正；闭眼姿势可不提供眼睛 |
 | `eyes` | 眼睛样式 textured（保留原虹膜）、stitched（绣眼）或 ink（漫画），以及配色、面部材质列号和取样偏移 |
 | `armEdge` | 手臂裁切边界，0–100 的百分比 |

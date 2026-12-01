@@ -1,0 +1,28 @@
+/bin/
+node_modules/
+/frontend/dist/
+*.log
+*.test
+*.test.exe
+coverage/
+
+# Local tests, fixtures, and acceptance builds
+*_test.go
+*.test.*
+*.spec.*
+testdata/
+__tests__/
+__snapshots__/
+/acceptance_build.go
+/webview_acceptance_*.go
+!/webview_acceptance_off.go
+/.github/workflows/native-macos-*.yml
+/.github/workflows/native-windows-*.yml
+
+# Local development notes and captures
+/AGENTS.md
+/20261127-173820.jpg
+/docs/*
+!/docs/GETTING-STARTED*.md
+!/docs/assets/
+!/docs/branding/

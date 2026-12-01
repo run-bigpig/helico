@@ -40,6 +40,7 @@ Registration uses **256 × 256 cell coordinates**, with the origin at the top le
 | `layout.head` | Idle head rectangle including antennae: left, top, right, bottom |
 | `layout.idleNeck` / `idleFloor` | Idle neck connection point and foot baseline |
 | `layout.walkNecks` / `walkFloor` | One neck connection point for each of the 12 walking frames and a shared walking foot baseline |
+| `layout.walkFullFrame` | Optional. Set to `true` to display complete right-facing walk frames with their own profile and wings |
 | `faces` | At least the idle neck position; eye centers, radii, angles, and local material tone adjustments for each pose as needed; closed-eye poses may omit eyes |
 | `eyes` | Style: textured (original iris), stitched, or ink; colors, facial material column, and sampling offsets |
 | `armEdge` | Arm clipping boundary as a percentage from 0 to 100 |

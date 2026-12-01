@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+
+case "$1" in
+  remove)
+    rm -f /opt/helico/current
+    ;;
+  purge)
+    rm -rf /opt/helico
+    ;;
+esac

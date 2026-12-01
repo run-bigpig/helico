@@ -1,0 +1,31 @@
+.files-panel-header { gap: 4px; }
+.files-panel-where { display: flex; flex: 1; min-width: 0; align-items: center; gap: 4px; }
+.files-panel-name { padding: 4px 8px; font-size: 12px; font-weight: 500; color: var(--text); }
+/* Which checkout: the same project in two worktrees differs only here. */
+.files-panel-branch { min-width: 0; padding: 0 6px; border-radius: var(--radius-xs); background: var(--fill); color: var(--text-muted); font-size: 11px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-panel-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.files-panel-body > .inspector-empty { padding: 16px; }
+
+.file-selection-comment { gap: 8px; padding-left: 12px; box-shadow: var(--shadow-float); }
+.file-selection-comment .selection-comment-input { font-size: var(--chat-font-small); }
+.file-selection-send { flex-shrink: 0; padding: 4px 8px; border: 0; border-radius: var(--radius-sm); background: var(--fill); color: var(--text); font: inherit; font-size: var(--chat-font-small); cursor: pointer; }
+.file-selection-send:hover { background: var(--fill-2); }
+.file-selection-send:focus-visible { outline: 2px solid var(--focus); }
+.file-selection-send:disabled { opacity: 0.5; cursor: default; }
+
+
+/* 文件, then Git, before the browser in the right-hand group. The first of the group
+   takes the auto margin, and each one after it gives that up. */
+.statusbar .statusbar-files { display: inline-flex; align-items: center; gap: 4px; width: auto; height: 24px; margin-left: auto; padding: 0 6px; }
+.statusbar .statusbar-files svg { width: 15px; height: 15px; }
+.statusbar .statusbar-schedules + .statusbar-files,
+.statusbar .statusbar-worktrees + .statusbar-files,
+.statusbar .statusbar-files + .statusbar-browser,
+.statusbar .statusbar-files + .statusbar-terminal,
+.statusbar .statusbar-files + .statusbar-git { margin-left: 0; }
+.statusbar .statusbar-files[aria-pressed='true'] { background: var(--fill); color: var(--text); }
+.statusbar .statusbar-git { display: inline-flex; align-items: center; gap: 4px; width: auto; height: 24px; margin-left: auto; padding: 0 6px; }
+.statusbar .statusbar-git svg { width: 15px; height: 15px; }
+.statusbar .statusbar-git + .statusbar-browser,
+.statusbar .statusbar-git + .statusbar-terminal { margin-left: 0; }
+.statusbar .statusbar-git[aria-pressed='true'] { background: var(--fill); color: var(--text); }
