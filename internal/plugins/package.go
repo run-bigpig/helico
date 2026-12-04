@@ -221,12 +221,16 @@ func declarations(root string, parsed manifest) (plugin.Identity, error) {
 				Key, Type, Label string
 				Required         *bool
 			}
-			CommentSync *int
+			CommentSync  *int
+			InboxFilters *protocol.SourceInboxFilters
 		}
 		if json.Unmarshal(data, &source) != nil || !contributionID.MatchString(source.ID) || sources[source.ID] ||
 			source.Name == "" || len([]rune(source.Name)) > 64 || source.Settings == nil || len(source.Settings) > 32 ||
 			source.CommentSync != nil && *source.CommentSync != 1 {
 			return identity, errors.New("插件来源声明无效或重名")
+		}
+		if source.InboxFilters != nil && !source.InboxFilters.Valid() {
+			return identity, errors.New("插件收件箱筛选声明无效")
 		}
 		fields := map[string]bool{}
 		for _, field := range source.Settings {

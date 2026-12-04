@@ -48,10 +48,11 @@ type sourceInstance struct {
 }
 
 type Descriptor struct {
-	Provider  string            `json:"provider"`
-	Name      string            `json:"name"`
-	Settings  []json.RawMessage `json:"settings"`
-	Instances []sourceInstance  `json:"instances"`
+	Provider     string                       `json:"provider"`
+	Name         string                       `json:"name"`
+	Settings     []json.RawMessage            `json:"settings"`
+	Instances    []sourceInstance             `json:"instances"`
+	InboxFilters *protocol.SourceInboxFilters `json:"inboxFilters,omitempty"`
 }
 
 type settingField struct {
@@ -192,7 +193,7 @@ func (s *Service) CredentialsFor(ctx context.Context, id string) []InstanceCrede
 }
 
 func (s *Service) describe(ctx context.Context, provider plugins.Source, config configFile) Descriptor {
-	result := Descriptor{Provider: provider.ID, Name: provider.Name, Settings: provider.Settings, Instances: []sourceInstance{}}
+	result := Descriptor{Provider: provider.ID, Name: provider.Name, InboxFilters: provider.InboxFilters, Settings: provider.Settings, Instances: []sourceInstance{}}
 	instances := []instanceConfig{}
 	if _, found := config.find(provider.ID, defaultInstance); !found {
 		instances = append(instances, instanceConfig{

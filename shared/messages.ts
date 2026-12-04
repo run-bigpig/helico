@@ -8676,6 +8676,7 @@ export const MESSAGES = {
   "SourceInboxView.allStatuses": { "zh": "全部状态", "en": "All statuses" },
   "SourceInboxView.statusTodo": { "zh": "待处理", "en": "To do" },
   "SourceInboxView.statusDoing": { "zh": "进行中", "en": "In progress" },
+  "SourceInboxView.statusUnknown": { "zh": "未知", "en": "Unknown" },
   "SourceInboxView.assignee": { "zh": "负责人", "en": "Assignee" },
   "SourceInboxView.unassigned": { "zh": "未分配", "en": "Unassigned" },
   "SourceInboxView.unknownAssignee": { "zh": "未知负责人", "en": "Unknown assignee" },

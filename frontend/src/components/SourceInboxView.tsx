@@ -2,7 +2,7 @@ import { AutoInvestigationSummary, AutoInvestigationHistory, autoInvestigationSt
 import { SourceCommentBadge } from './SourceUpdatesPanel'
 import { getLocale, t, tr } from '../i18n'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import type { SourceInbox, SourceIssue, Task } from '@helico/protocol'
+import type { SourceInbox, SourceInboxFilters, SourceIssue, Task } from '@helico/protocol'
 import { openConversationDraft, perform, selectConversation, selectTask, setInboxOpen, setInboxTab, setSettingsOpen, useCore, useSourceInvestigateSupported } from '../core-store'
 import { defaultAgent } from '../default-agent'
 import { sourceProblemText } from '../labels'
@@ -24,6 +24,12 @@ export const settingsSectionOf = (provider: string) => `source-${provider}`
 
 type InboxFilters = { project: string; status: string; priority: string }
 const defaultFilters: InboxFilters = { project: '', status: '', priority: '' }
+const statusLabels = {
+  todo: 'SourceInboxView.statusTodo',
+  doing: 'SourceInboxView.statusDoing',
+  done: 'ChatTodos.completed',
+  unknown: 'SourceInboxView.statusUnknown'
+} as const satisfies Record<SourceIssue['statusCategory'], string>
 
 function assigneeLabel(assignee: NonNullable<SourceIssue['assignee']>): string {
   return assignee.name || t(assignee.id ? 'SourceInboxView.unknownAssignee' : 'SourceInboxView.unassigned')
@@ -35,7 +41,8 @@ function matchesFilters(issue: SourceIssue, filters: InboxFilters): boolean {
     (!filters.priority || filters.priority === issue.priority)
 }
 
-function PingCodeInboxFilters({ issues, configuredProjects, filters, onChange, count }: {
+function InboxFilterBar({ issues, configuredProjects, available, filters, onChange, count }: {
+  available: SourceInboxFilters
   issues: SourceIssue[]
   configuredProjects: SourceInbox['projects']
   filters: InboxFilters
@@ -52,27 +59,25 @@ function PingCodeInboxFilters({ issues, configuredProjects, filters, onChange, c
   for (const label of projects.values()) projectLabelCounts.set(label, (projectLabelCounts.get(label) ?? 0) + 1)
   const fields = [
     {
-      key: 'project', label: t('SourceInboxView.filterProject'), all: t('SourceInboxView.allProjects'),
+      key: 'project', enabled: available.project, label: t('SourceInboxView.filterProject'), all: t('SourceInboxView.allProjects'),
       options: projectOptions.map(([value, label]) => ({ value, label: projectLabelCounts.get(label) === 1 ? label : `${label} (${value})` })),
       missing: t('SourceInboxView.previousProject'),
       search: projectOptions.length > 8 ? { label: t('SourceInboxView.searchProjects'), empty: t('SourceLoginDialog.noOptions') } : undefined
     },
     {
-      key: 'status', label: t('SourceInboxView.filterStatus'), all: t('SourceInboxView.allStatuses'),
-      options: [
-        { value: 'todo', label: t('SourceInboxView.statusTodo') },
-        { value: 'doing', label: t('SourceInboxView.statusDoing') }
-      ],
+      key: 'status', enabled: available.status?.length, label: t('SourceInboxView.filterStatus'), all: t('SourceInboxView.allStatuses'),
+      options: (available.status ?? []).map((value) => ({ value, label: t(statusLabels[value]) })),
       missing: filters.status
     },
     {
-      key: 'priority', label: t('SourceInboxView.filterPriority'), all: t('SourceInboxView.allPriorities'),
+      key: 'priority', enabled: available.priority, label: t('SourceInboxView.filterPriority'), all: t('SourceInboxView.allPriorities'),
       options: priorities.map((value) => ({ value, label: value })), missing: filters.priority
     }
   ] as const
   return (
     <div className="inbox-filters">
-      {fields.map(({ key, label, all, options, missing, ...settings }) => {
+      {fields.map(({ key, enabled, label, all, options, missing, ...settings }) => {
+        if (!enabled) return null
         const value = filters[key]
         const choices = [{ value: '', label: all }, ...options]
         if (value && !options.some((option) => option.value === value)) choices.push({ value, label: missing })
@@ -142,11 +147,13 @@ function InboxTabs({ active, selected }: { active: readonly ActiveInbox[]; selec
 function InboxSection({
   inbox,
   name,
+  availableFilters,
   tabs,
   onImported
 }: {
   inbox: SourceInbox
   name: string
+  availableFilters?: SourceInboxFilters
   tabs?: ReactNode
   onImported: (task: Task) => void
 }) {
@@ -157,13 +164,18 @@ function InboxSection({
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [history, setHistory] = useState(false)
   const [showDismissed, setShowDismissed] = useState(false)
-  const [filters, setFilters] = useState(defaultFilters)
+  const [selectedFilters, setFilters] = useState(defaultFilters)
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [modal, setModal] = useState(false)
   const layout = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
   const panelId = useId()
-  const filterable = inbox.provider === 'pingcode'
+  const filterable = Boolean(availableFilters?.project || availableFilters?.priority || availableFilters?.status?.length)
+  const filters = {
+    project: availableFilters?.project ? selectedFilters.project : '',
+    status: availableFilters?.status?.some((category) => category === selectedFilters.status) ? selectedFilters.status : '',
+    priority: availableFilters?.priority ? selectedFilters.priority : ''
+  }
   const filterIssues = filterable ? [...inbox.items, ...inbox.dismissed] : []
   const items = filterable ? inbox.items.filter((issue) => matchesFilters(issue, filters)) : inbox.items
   const dismissed = filterable ? inbox.dismissed.filter((issue) => matchesFilters(issue, filters)) : inbox.dismissed
@@ -235,7 +247,7 @@ function InboxSection({
               </button>
             </div>
           </header>
-          {filterable && <PingCodeInboxFilters issues={filterIssues} configuredProjects={inbox.projects} filters={filters} onChange={setFilters} count={items.length} />}
+          {filterable && availableFilters && <InboxFilterBar available={availableFilters} issues={filterIssues} configuredProjects={inbox.projects} filters={filters} onChange={setFilters} count={items.length} />}
 
           <div className="inbox-section-body" role={tabs ? 'tabpanel' : undefined}>
             {inbox.autoInvestigation?.config.enabled && <div className="inbox-auto-summary"><AutoInvestigationSummary info={inbox.autoInvestigation} /><button type="button" className="link-button" onClick={() => setHistory(true)}>{t('AutoInvestigation.history')}</button></div>}
@@ -365,11 +377,12 @@ export function SourceInboxView() {
       )}
       {active
         .filter((entry) => !tabbed || entry.key === selected)
-        .map(({ key, inbox, name }) => (
+        .map(({ key, inbox, name, inboxFilters }) => (
           <InboxSection
             key={key}
             inbox={inbox}
             name={name}
+            availableFilters={inboxFilters}
             tabs={selected !== null ? <InboxTabs active={active} selected={selected} /> : undefined}
             onImported={setImported}
           />

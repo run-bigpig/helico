@@ -8,6 +8,8 @@ import (
 	"maps"
 	"slices"
 
+	"helico/internal/protocol"
+
 	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 	pluginv1 "github.com/run-bigpig/helico-plugins/sdk/plugin/v1"
 )
@@ -66,13 +68,14 @@ func (r *Registry) verifyPackage(ctx context.Context, pkg packagedPlugin) error 
 }
 
 type Source struct {
-	ID          string            `json:"id"`
-	Name        string            `json:"name"`
-	Settings    []json.RawMessage `json:"settings"`
-	CommentSync int               `json:"commentSync"`
-	PluginID    string            `json:"-"`
-	Version     string            `json:"-"`
-	Environment bool              `json:"-"`
+	InboxFilters *protocol.SourceInboxFilters `json:"inboxFilters,omitempty"`
+	ID           string                       `json:"id"`
+	Name         string                       `json:"name"`
+	Settings     []json.RawMessage            `json:"settings"`
+	CommentSync  int                          `json:"commentSync"`
+	PluginID     string                       `json:"-"`
+	Version      string                       `json:"-"`
+	Environment  bool                         `json:"-"`
 }
 
 func (r *Registry) Sources() ([]Source, error) {

@@ -138,15 +138,23 @@ export const SourceInstanceInfo = z.object({
 })
 export type SourceInstanceInfo = z.infer<typeof SourceInstanceInfo>
 
+export const ISSUE_STATUS_CATEGORIES = ['todo', 'doing', 'done', 'unknown'] as const
+
+export const SourceInboxFilters = z.object({
+  project: z.boolean().optional(),
+  status: z.array(z.enum(ISSUE_STATUS_CATEGORIES)).max(4).optional(),
+  priority: z.boolean().optional()
+})
+export type SourceInboxFilters = z.infer<typeof SourceInboxFilters>
+
 export const SourceDescriptor = z.object({
   provider: SourceId,
   name: z.string(),
+  inboxFilters: SourceInboxFilters.optional(),
   settings: z.array(SettingField),
   instances: z.array(SourceInstanceInfo)
 })
 export type SourceDescriptor = z.infer<typeof SourceDescriptor>
-
-export const ISSUE_STATUS_CATEGORIES = ['todo', 'doing', 'done', 'unknown'] as const
 
 const SourceProject = z.object({ id: z.string().min(1).max(160), name: z.string().max(200).optional() })
 

@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { agentDescriptor, DEFAULT_INSTANCE, type AgentKind, type ChatPermissionMode, type SourceDescriptor, type SourceInbox } from '@helico/protocol'
+import { agentDescriptor, DEFAULT_INSTANCE, type AgentKind, type ChatPermissionMode, type SourceDescriptor, type SourceInbox, type SourceInboxFilters } from '@helico/protocol'
 
 export const inboxKey = (inbox: Pick<SourceInbox, 'provider' | 'instance'>) => `${inbox.provider}/${inbox.instance}`
 
-export type ActiveInbox = { key: string; inbox: SourceInbox; name: string }
+export type ActiveInbox = { key: string; inbox: SourceInbox; name: string; inboxFilters?: SourceInboxFilters }
 
 // The inboxes that are set up and signed in, in the order their sources are listed.
 export function activeInboxes(sources: readonly SourceDescriptor[] | null, inboxes: Readonly<Record<string, SourceInbox>>): ActiveInbox[] {
@@ -12,7 +12,7 @@ export function activeInboxes(sources: readonly SourceDescriptor[] | null, inbox
       const key = inboxKey({ provider: source.provider, instance: entry.instance })
       const inbox = inboxes[key]
       const name = entry.instance === DEFAULT_INSTANCE ? source.name : `${source.name} · ${entry.instance}`
-      return inbox?.active ? [{ key, inbox, name }] : []
+      return inbox?.active ? [{ key, inbox, name, inboxFilters: source.inboxFilters }] : []
     })
   )
 }
