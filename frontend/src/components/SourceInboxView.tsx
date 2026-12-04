@@ -9,6 +9,7 @@ import { sourceProblemText } from '../labels'
 import { activeInboxes, inboxKey, inboxTab, investigationProjects, type ActiveInbox } from '../source-inboxes'
 import { CloseIcon, GearIcon, InboxIcon, RefreshIcon } from './icons'
 import { InboxIssueDetail } from './InboxIssueDetail'
+import { ChatPicker } from './ChatPicker'
 
 const clock = (ms: number) =>
   new Date(ms).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit', hour12: false })
@@ -21,6 +22,74 @@ function updatedOn(ms: number): string {
 
 export const settingsSectionOf = (provider: string) => `source-${provider}`
 
+type InboxFilters = { project: string; status: string; priority: string }
+const defaultFilters: InboxFilters = { project: '', status: '', priority: '' }
+
+function assigneeLabel(assignee: NonNullable<SourceIssue['assignee']>): string {
+  return assignee.name || t(assignee.id ? 'SourceInboxView.unknownAssignee' : 'SourceInboxView.unassigned')
+}
+
+function matchesFilters(issue: SourceIssue, filters: InboxFilters): boolean {
+  return (!filters.status || filters.status === issue.statusCategory) &&
+    (!filters.project || filters.project === issue.project?.id) &&
+    (!filters.priority || filters.priority === issue.priority)
+}
+
+function PingCodeInboxFilters({ issues, configuredProjects, filters, onChange, count }: {
+  issues: SourceIssue[]
+  configuredProjects: SourceInbox['projects']
+  filters: InboxFilters
+  onChange: (filters: InboxFilters) => void
+  count: number
+}) {
+  const priorities = [...new Set(issues.flatMap(({ priority }) => priority ? [priority] : []))].sort((a, b) => a.localeCompare(b, getLocale(), { numeric: true }))
+  const projects = new Map<string, string>()
+  for (const project of configuredProjects ?? issues.flatMap(({ project }) => project ? [project] : [])) {
+    if (project.name || !projects.has(project.id)) projects.set(project.id, project.name || project.id)
+  }
+  const projectOptions = [...projects].sort(([idA, a], [idB, b]) => a.localeCompare(b, getLocale()) || idA.localeCompare(idB))
+  const projectLabelCounts = new Map<string, number>()
+  for (const label of projects.values()) projectLabelCounts.set(label, (projectLabelCounts.get(label) ?? 0) + 1)
+  const fields = [
+    {
+      key: 'project', label: t('SourceInboxView.filterProject'), all: t('SourceInboxView.allProjects'),
+      options: projectOptions.map(([value, label]) => ({ value, label: projectLabelCounts.get(label) === 1 ? label : `${label} (${value})` })),
+      missing: t('SourceInboxView.previousProject'),
+      search: projectOptions.length > 8 ? { label: t('SourceInboxView.searchProjects'), empty: t('SourceLoginDialog.noOptions') } : undefined
+    },
+    {
+      key: 'status', label: t('SourceInboxView.filterStatus'), all: t('SourceInboxView.allStatuses'),
+      options: [
+        { value: 'todo', label: t('SourceInboxView.statusTodo') },
+        { value: 'doing', label: t('SourceInboxView.statusDoing') }
+      ],
+      missing: filters.status
+    },
+    {
+      key: 'priority', label: t('SourceInboxView.filterPriority'), all: t('SourceInboxView.allPriorities'),
+      options: priorities.map((value) => ({ value, label: value })), missing: filters.priority
+    }
+  ] as const
+  return (
+    <div className="inbox-filters">
+      {fields.map(({ key, label, all, options, missing, ...settings }) => {
+        const value = filters[key]
+        const choices = [{ value: '', label: all }, ...options]
+        if (value && !options.some((option) => option.value === value)) choices.push({ value, label: missing })
+        return (
+          <div key={key} className="inbox-filter-field">
+            <span>{label}</span>
+            <ChatPicker label={label} value={value} placeholder={all} options={choices}
+              disabled={choices.length === 1} size="field" menuMinWidth={216} placement="below" title={choices.find((option) => option.value === value)?.label} {...settings}
+              onChange={(next) => onChange({ ...filters, [key]: next })} />
+          </div>
+        )
+      })}
+      <span className="inbox-filter-count muted" role="status">{t('SourceInboxView.filteredCount', { count })}</span>
+    </div>
+  )
+}
+
 function IssueRow({ issue, name, busy, investigating = false, selected = false, panelId, onView, children }: { issue: SourceIssue; name: string; busy: boolean; investigating?: boolean; selected?: boolean; panelId?: string; onView?: (trigger: HTMLButtonElement) => void; children: ReactNode }) {
   return (
     <li className="inbox-row" aria-busy={busy || undefined} data-selected={selected || undefined}>
@@ -29,11 +98,14 @@ function IssueRow({ issue, name, busy, investigating = false, selected = false, 
           <a className="inbox-key" href={issue.url} target="_blank" rel="noreferrer" data-tooltip={t('SourceInboxView.openIn', { name: name })} data-tooltip-align="start">
             {issue.key}
           </a>
+          {issue.project?.name && <span>{issue.project.name}</span>}
           {issue.priority && <span className="inbox-priority">{issue.priority}</span>}
           {issue.type && <span>{issue.type}</span>}
           <span className="inbox-status" data-category={issue.statusCategory}>
             {issue.status}
           </span>
+          {issue.assignee && <span className="inbox-assignee">{t('SourceInboxView.assignee')} <strong>{assigneeLabel(issue.assignee)}</strong></span>}
+          {issue.dueAt !== undefined && <span>{t('SourceInboxView.dueOn', { date: updatedOn(issue.dueAt) })}</span>}
           {issue.updatedAt !== null && <span>{tr('SourceInboxView.updated', { value1: updatedOn(issue.updatedAt) })}</span>}
           {issue.conversationId && <SourceCommentBadge target={{ kind: 'conversation', id: issue.conversationId }} />}
           {issue.autoInvestigation && <span className="inbox-investigating" data-auto-state={issue.autoInvestigation.status} title={autoInvestigationReason(issue.autoInvestigation.reason, issue.autoInvestigation.message) ?? undefined}>{autoInvestigationStatus(issue.autoInvestigation.status)}</span>}
@@ -85,12 +157,17 @@ function InboxSection({
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [history, setHistory] = useState(false)
   const [showDismissed, setShowDismissed] = useState(false)
+  const [filters, setFilters] = useState(defaultFilters)
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [modal, setModal] = useState(false)
   const layout = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
   const panelId = useId()
-  const visibleIssues = [...inbox.items, ...(showDismissed ? inbox.dismissed : [])]
+  const filterable = inbox.provider === 'pingcode'
+  const filterIssues = filterable ? [...inbox.items, ...inbox.dismissed] : []
+  const items = filterable ? inbox.items.filter((issue) => matchesFilters(issue, filters)) : inbox.items
+  const dismissed = filterable ? inbox.dismissed.filter((issue) => matchesFilters(issue, filters)) : inbox.dismissed
+  const visibleIssues = [...items, ...(showDismissed ? dismissed : [])]
   const selectedIndex = visibleIssues.findIndex((issue) => issue.key === selectedKey)
   const selectedIssue = visibleIssues[selectedIndex]
   useEffect(() => {
@@ -143,7 +220,7 @@ function InboxSection({
             {tabs ?? (
               <>
                 <h3>{name}</h3>
-                <span className="muted">{tr('SourceInboxView.pending', { value1: inbox.items.length })}</span>
+                {!filterable && <span className="muted">{tr('SourceInboxView.pending', { value1: inbox.items.length })}</span>}
               </>
             )}
             <div className="toolbar">
@@ -158,6 +235,7 @@ function InboxSection({
               </button>
             </div>
           </header>
+          {filterable && <PingCodeInboxFilters issues={filterIssues} configuredProjects={inbox.projects} filters={filters} onChange={setFilters} count={items.length} />}
 
           <div className="inbox-section-body" role={tabs ? 'tabpanel' : undefined}>
             {inbox.autoInvestigation?.config.enabled && <div className="inbox-auto-summary"><AutoInvestigationSummary info={inbox.autoInvestigation} /><button type="button" className="link-button" onClick={() => setHistory(true)}>{t('AutoInvestigation.history')}</button></div>}
@@ -165,9 +243,9 @@ function InboxSection({
               <p className="inbox-error" role="alert">{tr('SourceInboxView.syncFailed_1794', { value1: sourceProblemText(inbox.problem), value2: <button type="button" className="link-button" onClick={openSettings}>{t('SourceInboxView.checkSettings')}</button> })}</p>
             )}
 
-            {inbox.items.length > 0 ? (
+            {items.length > 0 ? (
               <ul className="inbox-list">
-                {inbox.items.map((issue) => {
+                {items.map((issue) => {
                   const conversationId = lookedInto(issue)
                   return (
                     <IssueRow key={issue.key} issue={issue} name={name} busy={busyKey === issue.key} investigating={conversationId !== null} selected={selectedKey === issue.key} panelId={panelId} onView={previewSupported ? (button) => view(issue, button) : undefined}>
@@ -185,7 +263,9 @@ function InboxSection({
               </ul>
             ) : (
               <p className="inbox-empty">
-                {inbox.refreshedAt !== null
+                {inbox.items.length > 0
+                  ? t('SourceInboxView.noMatchingIssues')
+                  : inbox.refreshedAt !== null
                   ? t('SourceInboxView.noNewIssuesAllMatchingIssuesHaveBeen')
                   : inbox.problem
                     ? t('SourceInboxView.issuesAppearHereAfterASuccessfulSync')
@@ -193,12 +273,12 @@ function InboxSection({
               </p>
             )}
 
-            {inbox.dismissed.length > 0 && (
+            {dismissed.length > 0 && (
               <div className="inbox-dismissed">
-                <button type="button" className="link-button" aria-expanded={showDismissed} onClick={() => setShowDismissed(!showDismissed)}>{tr('SourceInboxView.dismissed', { value1: showDismissed ? t('ChatPlan.collapse') : t('EnvironmentNotice.view'), value2: inbox.dismissed.length })}</button>
+                <button type="button" className="link-button" aria-expanded={showDismissed} onClick={() => setShowDismissed(!showDismissed)}>{tr('SourceInboxView.dismissed', { value1: showDismissed ? t('ChatPlan.collapse') : t('EnvironmentNotice.view'), value2: dismissed.length })}</button>
                 {showDismissed && (
                   <ul className="inbox-list">
-                    {inbox.dismissed.map((issue) => (
+                    {dismissed.map((issue) => (
                       <IssueRow key={issue.key} issue={issue} name={name} busy={busyKey === issue.key} selected={selectedKey === issue.key} panelId={panelId} onView={previewSupported ? (button) => view(issue, button) : undefined}>
                         <button type="button" className="button" disabled={busyKey !== null} onClick={() => void restore(issue.key)}>{t('SourceInboxView.restore')}</button>
                       </IssueRow>

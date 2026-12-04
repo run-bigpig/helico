@@ -18,7 +18,7 @@ export function modelMeta(model: Pick<ChatModel, 'contextWindow' | 'costRate'>):
 // A choice in the composer's toolbar: its value as a small button as wide as its words, and a menu
 // above it. A native select is as wide as its longest option, which left most values far from their
 // arrow.
-function PickerShell({ label, spoken, tone, disabled, title, align, placement = 'above', size, iconOnly = false, value, onClose, children }: {
+function PickerShell({ label, spoken, tone, disabled, title, align, placement = 'above', size, menuMinWidth = 0, iconOnly = false, value, onClose, children }: {
   label: string
   // The button's name for a screen reader, which cannot see the value's colour or suffix.
   spoken: string
@@ -31,6 +31,7 @@ function PickerShell({ label, spoken, tone, disabled, title, align, placement = 
   // Large: as tall as a button, for a row of buttons rather than the composer's toolbar. Field: as
   // large, and as wide as its form, for a labelled field in a dialog or editor.
   size?: PickerSize
+  menuMinWidth?: number
   // A toolbar button showing only the value's icon, named by its tooltip.
   iconOnly?: boolean
   value: ReactNode
@@ -66,7 +67,7 @@ function PickerShell({ label, spoken, tone, disabled, title, align, placement = 
         {iconOnly ? value : <><span className="chat-picker-value">{value}</span><ChevronDownIcon /></>}
       </button>
       {at && (
-        <ContextMenu at={at} align={align} above={placement === 'above'} trigger={button.current} width={size === 'field' ? button.current?.getBoundingClientRect().width : undefined} label={label} onClose={close}>
+        <ContextMenu at={at} align={align} above={placement === 'above'} trigger={button.current} width={size === 'field' && button.current ? Math.min(Math.max(menuMinWidth, button.current.getBoundingClientRect().width), document.documentElement.clientWidth - 16) : undefined} label={label} onClose={close}>
           {children(close)}
         </ContextMenu>
       )}
@@ -98,7 +99,7 @@ export function PickerItem({ option, checked, onSelect }: { option: PickerOption
 }
 
 // One setting: its options listed with what each means, the current one checked.
-export function ChatPicker({ label, value, placeholder, options, onChange, disabled = false, title, tone, align = 'start', placement, size, iconOnly = false, search, footer }: {
+export function ChatPicker({ label, value, placeholder, options, onChange, disabled = false, title, tone, align = 'start', placement, size, menuMinWidth, iconOnly = false, search, footer }: {
   label: string
   value: string | null
   placeholder: string
@@ -111,6 +112,7 @@ export function ChatPicker({ label, value, placeholder, options, onChange, disab
   align?: 'start' | 'end'
   placement?: 'above' | 'below'
   size?: PickerSize
+  menuMinWidth?: number
   // Only the picked option's icon on the button; every option then needs one.
   iconOnly?: boolean
   search?: { label: string; empty: string }
@@ -121,7 +123,7 @@ export function ChatPicker({ label, value, placeholder, options, onChange, disab
   const current = picked?.label ?? placeholder
   const shown = iconOnly ? picked?.icon : picked?.icon ? <><span className="chat-picker-icon" aria-hidden="true">{picked.icon}</span>{current}</> : current
   return (
-    <PickerShell label={label} spoken={`${label}：${current}`} tone={tone} disabled={disabled} title={title} align={align} placement={placement} size={size} iconOnly={iconOnly} value={shown}>
+    <PickerShell label={label} spoken={`${label}：${current}`} tone={tone} disabled={disabled} title={title} align={align} placement={placement} size={size} menuMinWidth={menuMinWidth} iconOnly={iconOnly} value={shown}>
       {(close) => (
         <>
           <div className="chat-picker-heading">{label}</div>

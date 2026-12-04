@@ -148,6 +148,8 @@ export type SourceDescriptor = z.infer<typeof SourceDescriptor>
 
 export const ISSUE_STATUS_CATEGORIES = ['todo', 'doing', 'done', 'unknown'] as const
 
+const SourceProject = z.object({ id: z.string().min(1).max(160), name: z.string().max(200).optional() })
+
 export const SourceIssue = z.object({
   key: SourceKey,
   title: z.string().max(MAX_ISSUE_TITLE_LENGTH),
@@ -156,6 +158,9 @@ export const SourceIssue = z.object({
   statusCategory: z.enum(ISSUE_STATUS_CATEGORIES),
   type: z.string().max(100),
   priority: z.string().max(100).nullable(),
+  project: SourceProject.optional(),
+  assignee: z.object({ id: z.string().max(160).optional(), name: z.string().max(100).optional() }).optional(),
+  dueAt: z.number().optional(),
   updatedAt: z.number().nullable(),
   // The latest conversation opened to look into it, while that conversation is kept. Older cores
   // leave it out.
@@ -199,6 +204,7 @@ export const SourceInbox = z.object({
   // Matching issues no task was imported from and the user has not dismissed.
   items: z.array(SourceIssue),
   dismissed: z.array(SourceIssue),
+  projects: z.array(SourceProject).optional(),
   refreshedAt: z.number().nullable(),
   refreshing: z.boolean(),
   // The last refresh failed; `items` keeps what the one before it found.

@@ -54,7 +54,7 @@ require (
 	github.com/ncruces/go-strftime v1.0.0 // indirect
 	github.com/oklog/run v1.1.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
-	github.com/run-bigpig/helico-plugins v0.0.0-20261201075013-de9d2f090ae1
+	github.com/run-bigpig/helico-plugins v0.0.0-20261202081616-13820069b1d0
 	github.com/segmentio/asm v1.1.3 // indirect
 	github.com/segmentio/encoding v0.5.4 // indirect
 	github.com/u-root/u-root v0.16.0 // indirect

@@ -8667,6 +8667,23 @@ export const MESSAGES = {
     "zh": "{name} 收件箱",
     "en": "{name} inbox"
   },
+  "SourceInboxView.filterProject": { "zh": "项目", "en": "Project" },
+  "SourceInboxView.allProjects": { "zh": "全部项目", "en": "All projects" },
+  "SourceLoginDialog.noOptions": { "zh": "没有匹配的选项", "en": "No matching options" },
+  "SourceInboxView.searchProjects": { "zh": "搜索项目", "en": "Search projects" },
+  "SourceInboxView.previousProject": { "zh": "所选项目", "en": "Selected project" },
+  "SourceInboxView.filterStatus": { "zh": "状态", "en": "Status" },
+  "SourceInboxView.allStatuses": { "zh": "全部状态", "en": "All statuses" },
+  "SourceInboxView.statusTodo": { "zh": "待处理", "en": "To do" },
+  "SourceInboxView.statusDoing": { "zh": "进行中", "en": "In progress" },
+  "SourceInboxView.assignee": { "zh": "负责人", "en": "Assignee" },
+  "SourceInboxView.unassigned": { "zh": "未分配", "en": "Unassigned" },
+  "SourceInboxView.unknownAssignee": { "zh": "未知负责人", "en": "Unknown assignee" },
+  "SourceInboxView.filterPriority": { "zh": "优先级", "en": "Priority" },
+  "SourceInboxView.allPriorities": { "zh": "全部优先级", "en": "All priorities" },
+  "SourceInboxView.dueOn": { "zh": "截止 {date}", "en": "Due {date}" },
+  "SourceInboxView.filteredCount": { "zh": "显示 {count} 项", "en": "{count} shown" },
+  "SourceInboxView.noMatchingIssues": { "zh": "没有符合当前筛选的工作项", "en": "No work items match these filters" },
   "SourceInboxView.pending": {
     "zh": "{value1} 个待处理",
     "en": "{value1} pending"

@@ -13,6 +13,7 @@ var (
 )
 
 type SourceIssue = source.Issue
+type SourceProject = source.Project
 
 func WebURL(value string, limit int) bool { return source.WebURL(value, limit) }
 

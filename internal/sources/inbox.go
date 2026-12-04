@@ -15,13 +15,14 @@ import (
 
 type Inbox struct {
 	Ref
-	Active            bool                   `json:"active"`
-	Items             []protocol.SourceIssue `json:"items"`
-	Dismissed         []protocol.SourceIssue `json:"dismissed"`
-	RefreshedAt       *int64                 `json:"refreshedAt"`
-	Refreshing        bool                   `json:"refreshing"`
-	Problem           *plugin.Problem        `json:"problem"`
-	AutoInvestigation *AutoInvestigationInfo `json:"autoInvestigation,omitempty"`
+	Active            bool                     `json:"active"`
+	Items             []protocol.SourceIssue   `json:"items"`
+	Projects          []protocol.SourceProject `json:"projects,omitempty"`
+	Dismissed         []protocol.SourceIssue   `json:"dismissed"`
+	RefreshedAt       *int64                   `json:"refreshedAt"`
+	Refreshing        bool                     `json:"refreshing"`
+	Problem           *plugin.Problem          `json:"problem"`
+	AutoInvestigation *AutoInvestigationInfo   `json:"autoInvestigation,omitempty"`
 }
 
 type inboxState struct {
@@ -30,6 +31,7 @@ type inboxState struct {
 	pluginID    string
 	version     string
 	found       []protocol.SourceIssue
+	projects    []protocol.SourceProject
 	refreshedAt *int64
 	lastRefresh time.Time
 	problem     *plugin.Problem
@@ -84,7 +86,7 @@ func (s *Service) inboxSnapshot(ctx context.Context, ref Ref, active bool) (Inbo
 	var found []protocol.SourceIssue
 	if state := s.inboxes[ref]; state != nil {
 		inbox.RefreshedAt, inbox.Refreshing, inbox.Problem = state.refreshedAt, state.done != nil, state.problem
-		found = state.found
+		found, inbox.Projects = state.found, state.projects
 	}
 	s.mu.Unlock()
 	if s.automatic != nil {
@@ -217,31 +219,12 @@ func (s *Service) runRefresh(ref Ref, provider plugins.Source, instance instance
 	ctx, cancel := context.WithTimeout(state.ctx, 20*time.Second)
 	defer cancel()
 	raw, err := s.registry.SourceCall(ctx, provider, pluginv1.Operation_OPERATION_LIST, map[string]any{
-		"source": ref.Provider, "settings": instance.Settings, "credential": credential,
+		"source": ref.Provider, "settings": instance.Settings, "credential": credential, "supportsListProjects": true,
 	}, nil)
 	var issues []protocol.SourceIssue
+	var projects []protocol.SourceProject
 	if err == nil {
-		var rows []json.RawMessage
-		if json.Unmarshal(raw, &rows) != nil || rows == nil {
-			err = errors.New("invalid source issue list")
-		} else {
-			seen := map[string]bool{}
-			for _, row := range rows {
-				var issue protocol.SourceIssue
-				if json.Unmarshal(row, &issue) != nil || seen[issue.Key] {
-					continue
-				}
-				issue.Title = protocol.ClipText(issue.Title, 200)
-				issue.AutoInvestigation = nil
-				if issue.Valid() {
-					issues = append(issues, issue)
-					seen[issue.Key] = true
-				}
-				if len(issues) == 200 {
-					break
-				}
-			}
-		}
+		issues, projects, err = decodeInboxList(raw)
 	}
 	s.mu.Lock()
 	if state.ctx.Err() != nil {
@@ -251,7 +234,7 @@ func (s *Service) runRefresh(ref Ref, provider plugins.Source, instance instance
 	state.done = nil
 	if err == nil {
 		now := time.Now().UnixMilli()
-		state.found, state.refreshedAt, state.problem = issues, &now, nil
+		state.found, state.projects, state.refreshedAt, state.problem = issues, projects, &now, nil
 	} else if !errors.As(err, &state.problem) {
 		state.problem = &plugin.Problem{Code: "request-failed", Message: err.Error()}
 	}
@@ -260,6 +243,57 @@ func (s *Service) runRefresh(ref Ref, provider plugins.Source, instance instance
 		s.automatic.Accept(s.ctx, ref)
 	}
 	s.publishInbox(ref, state, true)
+}
+
+// Older plugins return an array. Plugins that know their configured projects can include
+// those separately so projects stay visible even when they have no work items in the inbox.
+func decodeInboxList(raw json.RawMessage) ([]protocol.SourceIssue, []protocol.SourceProject, error) {
+	var result struct {
+		Items    []json.RawMessage
+		Projects []protocol.SourceProject
+	}
+	if err := json.Unmarshal(raw, &result.Items); err != nil {
+		if err := json.Unmarshal(raw, &result); err != nil {
+			return nil, nil, errors.New("invalid source issue list")
+		}
+	}
+	if result.Items == nil {
+		return nil, nil, errors.New("invalid source issue list")
+	}
+	projects := make([]protocol.SourceProject, 0, len(result.Projects))
+	seenProjects := make(map[string]bool, len(result.Projects))
+	addProject := func(project protocol.SourceProject) {
+		if project.ID == "" || protocol.ClipText(project.ID, 160) != project.ID || seenProjects[project.ID] {
+			return
+		}
+		project.Name = protocol.ClipText(project.Name, 200)
+		projects = append(projects, project)
+		seenProjects[project.ID] = true
+	}
+	for _, project := range result.Projects {
+		addProject(project)
+	}
+	var issues []protocol.SourceIssue
+	seenIssues := map[string]bool{}
+	for _, row := range result.Items {
+		if len(issues) == 200 {
+			break
+		}
+		var issue protocol.SourceIssue
+		if json.Unmarshal(row, &issue) != nil || seenIssues[issue.Key] {
+			continue
+		}
+		issue.Title = protocol.ClipText(issue.Title, 200)
+		issue.AutoInvestigation = nil
+		if issue.Valid() {
+			issues = append(issues, issue)
+			seenIssues[issue.Key] = true
+			if result.Projects == nil && issue.Project != nil {
+				addProject(*issue.Project)
+			}
+		}
+	}
+	return issues, projects, nil
 }
 
 func (s *Service) SetDismissed(ctx context.Context, ref Ref, key string, dismissed bool) (Inbox, error) {
