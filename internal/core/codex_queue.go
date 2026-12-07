@@ -84,6 +84,7 @@ func (c *chatDriver) dropQueued(ref string) {
 }
 
 func (c *chatDriver) recordUserMessage(entry chatQueued, at int64, references []json.RawMessage) chatItem {
+	c.resumeHistory = ""
 	if entry.Images == nil {
 		entry.Images = []chatImage{}
 	}

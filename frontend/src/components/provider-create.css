@@ -1,0 +1,63 @@
+.provider-section-body, .provider-custom-endpoints { display: contents; }
+.provider-settings-form[data-creating] .provider-custom-endpoints { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.provider-custom-endpoints h4 { grid-column: 1 / -1; margin: 0; font-size: 13px; font-weight: 600; }
+.provider-custom-endpoints .provider-openai-url { grid-column: 1; }
+.provider-custom-endpoints .segmented { align-self: start; flex-wrap: wrap; }
+.provider-preset-info > summary { cursor: pointer; font-size: 13px; }
+.provider-preset-info > .chat-command-field { margin-top: 8px; }
+.provider-key-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.provider-key-title a { font-size: 12px; font-weight: 450; }
+
+.settings-inner[data-section='model-providers'] > section:has(.provider-settings-form[data-creating]) > .settings-section-header { display: none; }
+.provider-settings-form[data-creating] { container: provider-create / inline-size; min-width: 0; gap: 0; padding: 0; }
+.provider-settings-form[data-creating] .provider-form-body { gap: 0; }
+.provider-settings-form[data-creating] .provider-form-heading { align-items: end; gap: 16px 24px; margin: 0; padding: 0 2px 22px; }
+.provider-form-heading h2 { margin: 12px 0 0; font-size: 24px; font-weight: 650; line-height: 1.25; letter-spacing: -0.025em; }
+.provider-settings-form[data-creating] .provider-plan-switcher { flex: 1 1 225px; max-width: 315px; }
+.provider-plan-switcher > span { color: var(--text-muted); font-size: 12px; }
+.provider-setup-tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--border); }
+.provider-setup-tabs button { display: inline-flex; align-items: center; gap: 7px; margin-bottom: -1px; padding: 9px 4px; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; font-size: 13px; color: var(--text-muted); cursor: pointer; }
+.provider-setup-tabs button:hover { color: var(--text); }
+.provider-setup-tabs button[aria-selected='true'] { border-bottom-color: var(--accent); color: var(--text); font-weight: 600; }
+.provider-setup-tabs button > span, .provider-catalog summary > span { padding: 1px 5px; border-radius: var(--radius-xs); background: var(--fill); color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.provider-settings-form[data-creating] .provider-section-body { display: block; min-width: 0; padding: 20px 2px; }
+.provider-settings-form[data-creating] .settings-subsection { margin: 0; }
+.provider-settings-form[data-creating] .settings-subsection-title { margin: 0; padding: 16px 20px 0; font-size: 15px; }
+.provider-settings-form[data-creating] .settings-subsection { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg); }
+.provider-settings-form[data-creating] .settings-card { padding: 0 20px; border: 0; background: transparent; }
+.provider-settings-form[data-creating] .provider-identity-fields { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); }
+.provider-settings-form[data-creating] .input { background: var(--surface); }
+.provider-key-hint svg { width: 12px; height: 12px; margin-inline-end: 4px; vertical-align: -1px; }
+.provider-settings-form[data-creating] .provider-form-advanced { margin-top: 14px; }
+.provider-settings-form[data-creating] .provider-preset-info, .provider-catalog { padding-top: 12px; border-top: 1px solid var(--border); }
+.provider-preset-info summary > span { margin-inline-start: 10px; color: var(--text-muted); font: 12px var(--mono); overflow-wrap: anywhere; }
+.provider-catalog summary, .provider-compatibility summary { cursor: pointer; font-size: 13px; }
+.provider-catalog summary > span { margin-inline-start: 6px; }
+.provider-catalog[open] summary, .provider-compatibility[open] summary { margin-bottom: 12px; }
+.provider-settings-form[data-creating] .mcp-agents { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 150px),1fr)); gap: 8px; }
+.provider-settings-form[data-creating] .mcp-agent { padding: 9px 12px; gap: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
+.provider-settings-form[data-creating] .mcp-agent:has(:checked) { border-color: var(--border-2); }
+.provider-compatibility { margin-top: 8px; color: var(--text-muted); }
+.provider-settings-form[data-creating] .provider-form-footer { position: static; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.provider-missing, .provider-save-summary { margin-inline-end: auto; max-width: 100%; padding: 4px 0; border: 0; color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
+.provider-missing { display: flex; align-items: center; gap: 4px; background: none; cursor: pointer; }
+.provider-missing:hover { color: var(--accent); }
+.provider-missing svg { width: 12px; height: 12px; flex: none; }
+.provider-save-summary { flex: 1 1 100px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.provider-settings-form[data-creating] .input[aria-invalid='true'] { border-color: var(--warning); }
+@container provider-create (max-width: 530px) {
+  .provider-settings-form[data-creating] .provider-form-heading { align-items: stretch; flex-direction: column; gap: 12px; padding-bottom: 12px; }
+  .provider-settings-form[data-creating] .provider-plan-switcher { flex: none; max-width: none; }
+  .provider-settings-form[data-creating] .provider-custom-endpoints,
+  .provider-settings-form[data-creating] .provider-identity-fields { grid-template-columns: minmax(0, 1fr); }
+  .provider-settings-form[data-creating] .settings-subsection-title { padding: 14px 12px 0; }
+  .provider-settings-form[data-creating] .settings-card { padding-inline: 12px; }
+  .provider-setup-tabs { gap: 12px; }
+}
+@media (min-height: 540px) {
+  .settings .settings-inner[data-section='model-providers']:has(.provider-settings-form[data-creating]) { height: 100%; padding-bottom: 0; }
+  .settings-inner > section:has(.provider-settings-form[data-creating]), .provider-settings-form[data-creating] { height: 100%; }
+  .provider-settings-form[data-creating] .provider-form-body { flex: 1; min-height: 0; }
+  .provider-settings-form[data-creating] .provider-section-body { flex: 1; overflow: auto; }
+  .provider-settings-form[data-creating] .provider-form-footer { flex: none; }
+}

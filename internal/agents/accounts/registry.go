@@ -43,17 +43,25 @@ type AccountView struct {
 
 // View lists accounts and current selections for the account RPC.
 type View struct {
-	Accounts   []AccountView     `json:"accounts"`
-	Active     map[string]string `json:"active"`
-	AutoSwitch bool              `json:"autoSwitch"`
+	Accounts      []AccountView           `json:"accounts"`
+	Active        map[string]string       `json:"active"`
+	AutoSwitch    bool                    `json:"autoSwitch"`
+	DefaultModels map[string]ModelBinding `json:"defaultModels,omitempty"`
+}
+
+type ModelBinding struct {
+	Model         string  `json:"model"`
+	ModelProvider *string `json:"modelProvider"`
+	Effort        *string `json:"effort"`
 }
 
 // File holds the persisted account metadata and selection state.
 type File struct {
-	Version    int               `json:"version"`
-	Accounts   []Account         `json:"accounts"`
-	Active     map[string]string `json:"active"`
-	AutoSwitch bool              `json:"autoSwitch"`
+	Version       int                     `json:"version"`
+	Accounts      []Account               `json:"accounts"`
+	Active        map[string]string       `json:"active"`
+	AutoSwitch    bool                    `json:"autoSwitch"`
+	DefaultModels map[string]ModelBinding `json:"defaultModels,omitempty"`
 }
 
 // Ref identifies an account within an Agent.
@@ -142,7 +150,7 @@ func (file *File) Upsert(account Account) {
 
 // View combines persisted accounts with their observed sign-in state.
 func (file *File) View(signedIn map[Ref]bool) View {
-	view := View{Accounts: []AccountView{}, Active: make(map[string]string), AutoSwitch: file.AutoSwitch}
+	view := View{Accounts: []AccountView{}, Active: make(map[string]string), AutoSwitch: file.AutoSwitch, DefaultModels: file.DefaultModels}
 	for _, agent := range accountAgents {
 		ref := Ref{agent, "default"}
 		account, _ := file.Find(ref)

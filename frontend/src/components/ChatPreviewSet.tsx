@@ -1,3 +1,4 @@
+import { ImageViewer } from './ImageViewer'
 import { t, tr } from '../i18n'
 import { useContext, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { isPreviewPage, previewLayout, type ChatImage, type ChatToolStatus, type PreviewFile, type PreviewLayout } from '@helico/protocol'
@@ -19,8 +20,12 @@ export type PreviewSetFile = PreviewFile & { status: ChatToolStatus; output: str
 // A picture whose file is gone, from the copy core kept when it was shown.
 export function StoredPicture({ image, path }: { image: ChatImage | null | undefined; path: string }) {
   const url = useImageUrl(image?.id ?? '')
+  const [viewing, setViewing] = useState(false)
   if (!image) return <p className="chat-preview-note muted">{tr('ChatBrowserCard.imageIsNoLongerAvailable', { path })}</p>
-  return url ? <div className="chat-preview-shot"><img src={url} alt="" draggable={false} /></div> : null
+  return url ? <>
+    <button type="button" className="chat-preview-shot" data-image-id={image.id} aria-label={t('ChatPreviewCard.viewImage', { label: path })} onClick={() => setViewing(true)}><img src={url} alt="" draggable={false} /></button>
+    {viewing && <ImageViewer images={[{ ...image, name: '', path }]} index={0} onIndex={() => {}} onClose={() => setViewing(false)} />}
+  </> : null
 }
 
 // Past two rows of thumbnails the rest wait behind the last one, in the viewer.
@@ -50,7 +55,7 @@ function FileBody({ file, src, awake, onView }: { file: PreviewSetFile; src: str
   if (isPreviewPage(file.path)) return src ? <iframe className="chat-preview-frame" title={labelOf(file)} src={src} sandbox="allow-scripts" referrerPolicy="no-referrer" inert={!awake} /> : null
   if (missing) return <StoredPicture image={file.stored} path={file.path} />
   return (
-    <button type="button" className="chat-preview-shot" aria-label={t('ChatPreviewCard.viewImage', { label: labelOf(file) })} onClick={onView}>
+    <button type="button" className="chat-preview-shot" data-file-path={file.path} aria-label={t('ChatPreviewCard.viewImage', { label: labelOf(file) })} onClick={onView}>
       <img src={src} alt="" draggable={false} onError={() => setMissing(true)} />
     </button>
   )

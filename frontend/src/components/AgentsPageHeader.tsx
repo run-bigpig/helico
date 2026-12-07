@@ -9,7 +9,7 @@ export function AgentsPageHeader({ title, description, back, actions }: {
   back?: { label: string; onClick(): void }
   actions?: ReactNode
 }) {
-  return <header className="worktrees-header agents-page-header">
+  return <header className="workspace-page-header worktrees-header agents-page-header">
     {back && <button type="button" className="tool-button" aria-label={back.label} data-tooltip={back.label} onClick={back.onClick}><ArrowLeftIcon /></button>}
     <div className="worktrees-heading"><h2>{title}</h2>{description && <p className="muted">{description}</p>}</div>
     {actions}

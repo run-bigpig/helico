@@ -43,7 +43,9 @@ export function createTerminalSurface(element: HTMLElement, sessionId: string, o
     fontSize: preferences.terminalFontSize,
     fontFamily: codeFontStack(preferences.codeFontFamily, preferences.codeCjkFontFamily),
     lineHeight: preferences.terminalLineHeight,
-    cursorBlink: true, theme: terminalTheme()
+    cursorBlink: true,
+    allowTransparency: true,
+    theme: terminalTheme()
   })
   const fit = new FitAddon()
   term.loadAddon(fit)

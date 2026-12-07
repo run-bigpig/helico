@@ -9,7 +9,7 @@ import { isShortcut } from '../keyboard-shortcuts'
 import { imageFilesOf } from '../attachment-images'
 import { pathForFile } from '../desktop-bridge'
 import { isNativeFileDrag, useNativeFileDrop } from '../desktop-files'
-import { livePreview } from './markdown-live-preview'
+import { livePreview, sourceImageDisplay, type SourceImageDisplay } from './markdown-live-preview'
 
 const SAVE_DELAY_MS = 600
 
@@ -57,10 +57,11 @@ type Props = {
   // Renders `value` with the same live preview but accepts no input, for showing a proposal.
   readOnly?: boolean
   className?: string
+  sourceImages?: SourceImageDisplay
 }
 
 // Uncontrolled: `value` only seeds the editor, so a remote update never clobbers typing.
-export function MarkdownEditor({ value, onSave, onChange, onSubmit, label, hint, readOnly = false, className }: Props) {
+export function MarkdownEditor({ value, onSave, onChange, onSubmit, label, hint, readOnly = false, className, sourceImages }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const editor = useRef<EditorView | null>(null)
   const wording = useRef(new Compartment())
@@ -108,6 +109,7 @@ export function MarkdownEditor({ value, onSave, onChange, onSubmit, label, hint,
           markdown({ base: markdownLanguage }),
           syntaxHighlighting(highlight),
           livePreview,
+          sourceImages ? sourceImageDisplay.of(sourceImages) : [],
           EditorView.lineWrapping,
           wording.current.of([EditorView.contentAttributes.of({ 'aria-label': label }), placeholder(hint)]),
           theme,

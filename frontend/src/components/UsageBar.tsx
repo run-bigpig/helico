@@ -1,5 +1,5 @@
 import { getLocale, t, tr } from '../i18n'
-import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import {
   AGENT_KINDS,
@@ -24,13 +24,13 @@ import {
   type UsageWindow
 } from '@helico/protocol'
 import { activateAccount, openUsageCard, refreshUsage, setSettingsOpen, spendResetCredit, useCore } from '../core-store'
-import { accountName, accountsOf } from '../agent-accounts'
+import { accountName, accountsOf, agentSignedIn } from '../agent-accounts'
 import { useInstalledAgents } from '../installed-agents'
 import { agentLabel } from '../labels'
 import { usePreferences, type Preferences } from '../preferences'
 import { adviceText, alternativeAgent, lighterWorkStep, paceText, spacedText } from '../quota-advice-text'
 import { clearsText, elapsedPercent, formatClock, formatDuration, globalResetText, percentText, resetText, shownPercent, SPEND_OUTCOME_TEXT, spendNote, useNow, windowLabel } from '../usage-format'
-import { AgentIcon, CheckIcon, InfoIcon, WarningIcon } from './icons'
+import { CheckIcon, InfoIcon, WarningIcon } from './icons'
 import { Spinner } from './Spinner'
 import { forecastRunsOut, useQuotaForecasts } from '../quota-forecast'
 
@@ -322,8 +322,7 @@ const CARD_WIDTH = 340
 const CARD_DELAY_MS = 300
 const CARD_HIDE_DELAY_MS = 200
 
-// Every window in full, above the segment. Rendered into <body> at a fixed position: inside the
-// status bar it would be clipped, and a button may not contain it.
+// Every window in full, beside its agent's badge. A portal keeps it outside scrolling settings.
 function UsageCard({ usage, accounts, accountLabel, now, advice, alternative, showPace, anchor, id, cardRef, onEnter, onLeave, onRefresh, refreshing, spending, onSpend, onSpendingChange }: {
   usage: AgentUsage
   // The agent's accounts, where it has more than one to switch between; the shown one's name.
@@ -345,12 +344,28 @@ function UsageCard({ usage, accounts, accountLabel, now, advice, alternative, sh
   onSpend: (requestId: string, creditId?: string) => void
   onSpendingChange: (spending: Spending | null) => void
 }) {
-  const left = Math.max(8, Math.min(anchor.left, window.innerWidth - CARD_WIDTH - 8))
+  const width = Math.min(CARD_WIDTH, window.innerWidth - 16)
+  const left = Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8))
+  useLayoutEffect(() => {
+    const element = cardRef.current
+    if (!element) return
+    const place = () => {
+      const height = element.getBoundingClientRect().height
+      const below = anchor.bottom + 6
+      const above = anchor.top - height - 6
+      const fitsBelow = below + height <= window.innerHeight - 8
+      const top = fitsBelow || above < 8 ? below : above
+      element.style.top = `${Math.max(8, Math.min(top, window.innerHeight - height - 8))}px`
+    }
+    place()
+    const observer = new ResizeObserver(place)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [anchor, cardRef])
   const display = usePreferences((s) => s.usageDisplay)
   // Read against its time mark, a meter's fill shows the pace at a glance.
   const timed = usage.windows.some((window) => elapsedPercent(window, now) !== null)
   const forecasts = useQuotaForecasts().filter((entry) => entry.agent === usage.agent && entry.account === usageAccount(usage))
-  const bottom = window.innerHeight - anchor.top + 6
   const footer =
     usage.status === 'error'
       ? `${errorText(usage)}${usage.windows.length > 0 ? t('UsageBar.dataAsOf', { value1: formatClock(usage.updatedAt, now) }) : ''}`
@@ -362,7 +377,7 @@ function UsageCard({ usage, accounts, accountLabel, now, advice, alternative, sh
       role="dialog"
       aria-label={t('UsageBar.usageQuota', { value1: agentLabel(usage.agent) })}
       className="usage-card"
-      style={{ left, bottom, width: CARD_WIDTH }}
+      style={{ left, top: anchor.bottom + 6, width, maxHeight: 'calc(100dvh - 16px)', overflowY: 'auto' }}
       onMouseEnter={onEnter}
       onMouseLeave={onLeave}
       onFocusCapture={onEnter}
@@ -404,7 +419,7 @@ function UsageCard({ usage, accounts, accountLabel, now, advice, alternative, sh
   )
 }
 
-// Model-specific caps only take footer space once they are the ones about to bite.
+// Show model-specific caps in the badge only when they are close to their limit.
 function inlineWindows(windows: readonly UsageWindow[]): UsageWindow[] {
   return windows.filter((window) => window.model === null || usageLevel(window.usedPercent) !== 'normal')
 }
@@ -422,7 +437,7 @@ function UsageSegment({ usage, now }: { usage: AgentUsage; now: number }) {
   const advice = adviceOn ? agentAdvice(usage, now) : []
   const usages = AGENT_KINDS.map((agent) => allUsage?.[agent]).filter((entry) => entry !== undefined)
   const alternative = advice.length > 0 ? alternativeAgent(usage.agent, usages, installed, now) : null
-  // Worth a mark on the status bar: quota about to go unused, or running out early.
+  // Worth a mark beside the agent: quota about to go unused, or running out early.
   const nudge = advice.find((item) => item.kind === 'use-more' || item.kind === 'slow-down')
   const windows = inlineWindows(usage.windows)
   // The meter follows the numbers beside it, so a model's cap moves it once it is shown.
@@ -441,7 +456,8 @@ function UsageSegment({ usage, now }: { usage: AgentUsage; now: number }) {
     clearTimeout(timer.current)
     setPinned(false)
     setAnchor(null)
-  }, [])
+    if (useCore.getState().usageCardAgent === usage.agent) openUsageCard(null)
+  }, [usage.agent])
   const show = (element: HTMLElement, delay: number) => {
     if (pinned) return
     clearTimeout(timer.current)
@@ -487,9 +503,17 @@ function UsageSegment({ usage, now }: { usage: AgentUsage; now: number }) {
     }
     document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)
+    const followTrigger = (event: Event) => {
+      if (event.target instanceof Node && card.current?.contains(event.target)) return
+      if (trigger.current) setAnchor(trigger.current.getBoundingClientRect())
+    }
+    document.addEventListener('scroll', followTrigger, true)
+    window.addEventListener('resize', followTrigger)
     return () => {
       document.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('scroll', followTrigger, true)
+      window.removeEventListener('resize', followTrigger)
     }
   }, [anchor, close])
   useEffect(() => {
@@ -500,16 +524,17 @@ function UsageSegment({ usage, now }: { usage: AgentUsage; now: number }) {
   useEffect(() => {
     if (!requested || !trigger.current) return
     clearTimeout(timer.current)
+    trigger.current.scrollIntoView({ block: 'nearest' })
     setAnchor(trigger.current.getBoundingClientRect())
     setPinned(true)
-    openUsageCard(null)
   }, [requested])
   return (
     <>
       <button
         ref={trigger}
         type="button"
-        className="usage-segment"
+        className="usage-segment agent-usage-badge"
+        aria-label={[t('UsageBar.usageQuota', { value1: agentLabel(usage.agent) }), ...windows.map((window) => `${windowLabel(window)} ${percentText(window, display)}`)].join(' · ')}
         data-stale={usage.status === 'error' || undefined}
         aria-haspopup="dialog"
         aria-expanded={anchor !== null}
@@ -525,10 +550,6 @@ function UsageSegment({ usage, now }: { usage: AgentUsage; now: number }) {
           }
         }}
       >
-        {/* Just the mark: the card that opens on hover leads with the full name. */}
-        <span className="usage-agent" role="img" aria-label={agentLabel(usage.agent)}>
-          <AgentIcon agent={usage.agent} />
-        </span>
         {accountLabel && <span className="usage-account">{accountLabel}</span>}
         {tightest && (
           <span className="usage-meter" data-level={usageLevel(tightest.usedPercent)} aria-hidden="true">
@@ -541,6 +562,7 @@ function UsageSegment({ usage, now }: { usage: AgentUsage; now: number }) {
             {windowLabel(window)} {percentText(window, display)}
           </span>
         ))}
+        {windows.length === 0 && <span>{t('SettingsPage.quota')}</span>}
         {usage.resetCredits && usage.resetCredits.available > 0 && (
           <span className="usage-credits" data-soon={expiresSoon(usage.resetCredits.credits[0]?.expiresAt ?? null, now) || undefined}>{tr('UsageBar.resetCards_2190', { value1: usage.resetCredits.available })}</span>
         )}
@@ -578,30 +600,15 @@ function UsageSegment({ usage, now }: { usage: AgentUsage; now: number }) {
   )
 }
 
-export function UsageBar() {
-  const usage = useCore((s) => s.usage)
+export function AgentUsageBadge({ agent }: { agent: AgentKind }) {
+  const usage = useCore((s) => s.usage?.[agent])
+  const signedIn = useCore((state) => agentSignedIn(agent, state.accounts, state.environment))
+  const requested = useCore((state) => state.usageCardAgent === agent)
   const visible = usePreferences((s) => s.showUsage)
   const hidden = usePreferences((s) => s.hiddenUsageAgents)
   const now = useNow(60_000)
 
-  // An older core has no usage methods: show nothing rather than a dead segment.
-  if (usage === null || !visible) {
-    return null
-  }
-  const known = AGENT_KINDS.map((agent) => usage[agent]).filter((entry) => entry !== undefined)
-  const selected = known.filter((entry) => !hidden.includes(entry.agent))
-  if (known.length > 0 && selected.length === 0) return null
-  const shown = selected.filter((entry) => entry.status !== 'signed-out')
-
-  return (
-    <div className="statusbar-group" aria-label={t('UsageBar.agentUsageQuota')}>
-      {known.length === 0 && <span className="statusbar-hint">{t('UsageBar.loadingUsageQuota')}</span>}
-      {known.length > 0 && shown.length === 0 && (
-        <span className="statusbar-hint">{tr('UsageBar.noSignInDetectedForUsageQuotaAppears', { value1: new Intl.ListFormat(getLocale(), { type: 'disjunction' }).format(selected.map((entry) => agentLabel(entry.agent))) })}</span>
-      )}
-      {shown.map((entry) => (
-        <UsageSegment key={entry.agent} usage={entry} now={now} />
-      ))}
-    </div>
-  )
+  if (!signedIn || (!requested && (!visible || hidden.includes(agent)))) return null
+  if (!usage || usage.status === 'signed-out' || usage.error === 'auth-expired') return null
+  return <UsageSegment usage={usage} now={now} />
 }

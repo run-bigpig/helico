@@ -1,7 +1,7 @@
 import { getLocale, localized, t } from '../i18n'
 import { agentDescriptor, agentModeText, helperAllowsMode, isHelper, type AgentKind, type ChatItem, type ChatModel, type ChatOption, type ChatPermissionMode, type Conversation } from '@helico/protocol'
-import { perform, setConversationAccount } from '../core-store'
-import { AccountPicker } from './AccountPicker'
+import { perform, useCore } from '../core-store'
+import { BoundModelPicker } from './BoundModelPicker'
 import { ChatModelPicker, ChatPicker, modelMeta, type PickerOption } from './ChatPicker'
 import { ContextUsage } from './ContextUsage'
 
@@ -54,30 +54,33 @@ function withCurrent(values: readonly string[], current: string | null): string[
 // the model and effort change between turns, the mode at any time. With no agent running, the
 // choices are for the next start, from what the last stage offered: as chosen since, or as that
 // stage left them.
-export function ChatOptionsBar({ conversation, state, compact = false }: { conversation: Conversation; state: StateItem; compact?: boolean }) {
+export function ChatOptionsBar({ conversation, state, compact = false }: { conversation: Conversation; state: StateItem | null; compact?: boolean }) {
   const { id, agent, chatOptions: next } = conversation
   const managed = Boolean(conversation.squadRunId || conversation.parentConversationId || conversation.workspaceReadOnly)
   const running = conversation.sessionId !== null
-  // An older core takes options only from a running agent.
-  if (!running && !next) return null
+  const bindingsSupported = useCore((s) => s.rpc?.features.includes('agent-model-bindings') ?? false)
+  const bindingManaged = managed || Boolean(conversation.profile || conversation.channel || conversation.discussionId || isHelper(conversation))
+  const bindingIdle = !running || (!conversation.starting && conversation.chat?.turn === 'idle' && !state?.queued && !state?.queue.length)
+  const provider = conversation.route?.reason === 'agent-unsupported' ? null : conversation.modelProvider ?? null
   // Work the agent left in the background runs on between turns, which take a new model as well.
   const idle = !running || conversation.chat?.turn === 'idle' || Boolean(conversation.chat?.betweenTurns)
-  const set = (option: ChatOption, value: string) => void perform((rpc) => rpc.call('conversations.setOption', { id, option, value }))
-  const permissionMode = running ? state.permissionMode : (next?.permissionMode ?? state.permissionMode)
-  const modelId = running ? state.model : (next?.model ?? state.model)
+  const set = (option: ChatOption, value: string) => perform((rpc) => rpc.call('conversations.setOption', { id, option, value }))
+  const permissionMode = running ? state?.permissionMode ?? null : (next?.permissionMode ?? state?.permissionMode ?? null)
+  const modelId = running ? state?.model ?? null : (next?.model ?? state?.model ?? null)
   // A model picked since takes its own default effort unless one was picked for it too.
-  const effort = running ? state.effort : (next?.effort ?? (next?.model && next.model !== state.model ? null : state.effort))
+  const effort = running ? state?.effort ?? null : (next?.effort ?? (next?.model && next.model !== state?.model ? null : state?.effort ?? null))
   // The next start offers bypass where the agent has it, even if this one started without; a task
   // that only plans never. A helper never plans.
-  const offered = (running || conversation.planOnly
+  const offered = (!state ? [] : running || conversation.planOnly
     ? state.permissionModes
     : [...state.permissionModes.filter((mode) => mode !== 'bypass'), ...(agentDescriptor(agent).capabilities.bypass ? ['bypass'] : [])]
   ).filter((mode) => !isHelper(conversation) || helperAllowsMode(mode))
-  const model = state.models.find((each) => each.id === modelId)
+  const catalog = state?.models ?? []
+  const model = catalog.find((each) => each.id === modelId)
   const modes = withCurrent(offered, permissionMode)
   const models = model || !modelId
-    ? state.models
-    : [{ id: modelId, label: modelId, description: null, efforts: [], isDefault: false }, ...state.models]
+    ? catalog
+    : [{ id: modelId, label: modelId, description: null, efforts: [], isDefault: false }, ...catalog]
   const later = running ? null : t('ChatOptionsBar.appliesWhenYouSendTheNextMessage')
   return (
     <>
@@ -93,17 +96,14 @@ export function ChatOptionsBar({ conversation, state, compact = false }: { conve
           onChange={(mode) => set('permissionMode', mode)}
         />
       )}
-      {!conversation.modelProvider && !isHelper(conversation) && (
-        <AccountPicker
-          agent={agent}
-          value={next?.account ?? null}
-          disabled={managed || !idle}
-          title={managed ? t(conversation.profile ? 'AgentProfiles.fixedConfig' : 'ChatOptionsBar.useThisSquadSConfiguration') : idle ? (running ? t('AccountPicker.restarts') : undefined) : t('AccountPicker.afterTurn')}
-          onChange={(account) => void setConversationAccount(id, account)}
-        />
-      )}
       <span className="chat-dock-spacer" />
-      {models.length > 0 && (
+      {bindingsSupported && !bindingManaged ? (
+        <BoundModelPicker agent={agent}
+          binding={next?.model ? { model: next.model, modelProvider: provider, effort: next.effort ?? null } : null}
+          legacyProvider={provider} legacyAccount={next?.account}
+          disabled={!bindingIdle || Boolean(conversation.preparing)}
+          onChange={(binding) => perform((rpc) => rpc.call('conversations.setModel', { id, binding }))} />
+      ) : !conversation.authenticationPending && models.length > 0 && (
         <ChatModelPicker
           models={models.map((each) => ({ value: each.id, label: each.label, description: each.description, suffix: modelMeta(each), efforts: each.efforts.map((one) => ({ value: one, label: effortLabel(one) })) }))}
           model={modelId}
@@ -114,7 +114,7 @@ export function ChatOptionsBar({ conversation, state, compact = false }: { conve
           onEffort={(value) => set('effort', value)}
         />
       )}
-      {!compact && state.context && <ContextUsage context={state.context} />}
+      {!compact && !conversation.authenticationPending && state?.context && <ContextUsage context={state.context} />}
     </>
   )
 }

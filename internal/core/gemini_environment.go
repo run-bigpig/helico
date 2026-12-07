@@ -12,6 +12,7 @@ import (
 	"github.com/Masterminds/semver/v3"
 
 	"helico/internal/agents/cli"
+	"helico/internal/agents/gemini"
 	"helico/internal/privatejson"
 	"helico/internal/protocol"
 )
@@ -37,11 +38,6 @@ func geminiAuthType(dir string) string {
 	}
 	_ = json.Unmarshal(privatejson.Read(filepath.Join(dir, "settings.json")), &settings)
 	return settings.Security.Auth.SelectedType
-}
-
-func geminiSignedIn(home string) bool {
-	dir := geminiConfigDir(home)
-	return geminiSignedInWithAuth(dir, geminiAuthType(dir))
 }
 
 func geminiSignedInWithAuth(dir, auth string) bool {
@@ -76,12 +72,14 @@ func probeGeminiEnvironment(ctx context.Context, paths []string, home string, ch
 	}
 	program, args := geminiCommand(launcher, paths)
 	cli := probeGeminiVersion(ctx, program, args)
-	signedIn := geminiSignedIn(home)
-	check.Path, check.Version, check.SignedIn, check.Status = &launcher, cli.Version, &signedIn, "ok"
+	check.Path, check.Version, check.Status = &launcher, cli.Version, "ok"
 	if cli.Version == nil {
 		check.Status, check.Problem = "unknown", "probe-failed"
 	} else if !geminiCompatible(*cli.Version) {
 		check.Status, check.Problem = "unknown", "incompatible-version"
+	} else {
+		dir := geminiConfigDir(home)
+		check.setAuth(gemini.AuthStatus(home, dir, geminiAuthType(dir)))
 	}
 	agent.CLICheck = &cli
 	agent.Locations = []agentLocation{{Source: "cli", Path: launcher}}

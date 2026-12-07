@@ -1,6 +1,9 @@
 import { keepProbe, probeProvider, useProviderProbes } from '../provider-probes'
+import { askConfirm } from '../confirm-dialog'
+import './collaboration-tables.css'
+import './provider-create.css'
 import { getLocale, t } from '../i18n'
-import { useLayoutEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useLayoutEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   AGENT_KINDS, MODEL_PROVIDER_PRESETS, MODEL_PROVIDER_PRESET_IDS, agentDescriptor, providerUrlProblem, providerWireFor, sameModels,
   type AgentKind, type ModelProvider, type ModelProviderInput, type ModelProviderModels, type ProviderSmallJobs, type ModelProviderPreset, type ModelProviderPresetId, type ModelProviderProbe, type ProviderModel, type ProviderWire
@@ -10,10 +13,11 @@ import { agentLabel } from '../labels'
 import { formatTokens, pickedIds } from '../provider-model-limits'
 import { blankRow, modelsOfRows, rowOf, rowProblems, withListedRows, withPastedRows, type ModelRow, type RowProblem } from '../provider-model-rows'
 import { formatProviderHeaders, parseProviderHeaders } from '../provider-headers'
-import { Segmented } from './SettingsControls'
+import { Segmented, SettingsGroup } from './SettingsControls'
 import { PRESET_VENDOR } from '../provider-vendors'
 import { SettingsEmptyState } from './SettingsEmptyState'
-import { ArrowLeftIcon, ChevronDownIcon, ChevronRightIcon, CloudIcon, PlusIcon } from './icons'
+import { ChatPicker } from './ChatPicker'
+import { ArrowLeftIcon, ChevronRightIcon, CloudIcon, LockIcon, PlusIcon } from './icons'
 
 type Draft = {
   id: string | null
@@ -126,21 +130,18 @@ function urlProblems(draft: Draft): string[] {
   return [draft.anthropicUrl, draft.chatUrl, draft.responsesUrl].map((url) => url.trim()).filter((url) => url && providerUrlProblem(url) !== null)
 }
 
-function PresetGrid({ value, onPick }: { value: Choice; onPick: (choice: Choice) => void }) {
-  return (
-    <div className="provider-presets" role="radiogroup" aria-label={t('ModelProviderSettings.plan')}>
-      {[...MODEL_PROVIDER_PRESET_IDS, ...PROVIDER_TEMPLATES, 'custom' as const].map((choice) => (
-        <button key={choice} type="button" role="radio" aria-checked={choice === value} className="provider-preset" onClick={() => onPick(choice)}>
-          <span className="provider-preset-name">
-            <ChoiceMark choice={choice} />
-            {choiceName(choice)}
-            {choice !== 'custom' && choice !== 'cliproxyapi' && <VerifiedBadge preset={choice} />}
-          </span>
-          <span className="provider-preset-host" title={choice === 'custom' || choice === 'cliproxyapi' ? undefined : presetHost(choice)}>{choiceHint(choice)}</span>
-        </button>
-      ))}
-    </div>
-  )
+const PLAN_CHOICES: readonly Choice[] = [...MODEL_PROVIDER_PRESET_IDS, ...PROVIDER_TEMPLATES]
+const ALL_CHOICES: readonly Choice[] = ['custom', ...PLAN_CHOICES]
+
+function PlanPicker({ value, onPick, choices = ALL_CHOICES }: { value?: Choice; onPick: (choice: Choice) => void; choices?: readonly Choice[] }) {
+  return <ChatPicker appearance="model" size="field" placement="below" label={t('ModelProviderSettings.plan')}
+    value={value ?? null} placeholder={t('SettingsPage.providerChoosePlan')}
+    search={{ label: t('ModelProviderSettings.searchPlans'), empty: t('ModelProviderSettings.noPlans') }}
+    options={choices.map((choice) => ({
+      value: choice, label: choiceName(choice), description: choiceHint(choice), icon: <ChoiceMark choice={choice} />,
+      suffix: choice === 'custom' || choice === 'cliproxyapi' ? undefined : verifiedText(choice)
+    }))}
+    onChange={(value) => { const choice = choices.find((item) => item === value); if (choice) onPick(choice) }} />
 }
 
 function ChoiceMark({ choice }: { choice: Choice }) {
@@ -163,9 +164,11 @@ function presetHost(preset: ModelProviderPresetId): string {
   }
 }
 
+const verifiedText = (preset: ModelProviderPresetId) => MODEL_PROVIDER_PRESETS[preset].verified !== null ? t('ModelProviderSettings.verified') : t('ModelProviderSettings.unverified')
+
 function VerifiedBadge({ preset }: { preset: ModelProviderPresetId }) {
   const verified = MODEL_PROVIDER_PRESETS[preset].verified !== null
-  return <span className="provider-badge" data-verified={verified}>{verified ? t('ModelProviderSettings.verified') : t('ModelProviderSettings.unverified')}</span>
+  return <span className="provider-badge" data-verified={verified}>{verifiedText(preset)}</span>
 }
 
 type Listing = { result: ModelProviderModels; picked: ReadonlySet<string>; filter: string }
@@ -195,6 +198,7 @@ function ModelListing({ listing, current, onChange, onTake }: { listing: Listing
           ))}
         </ul>
         : <p className="settings-note">{t('ModelProviderSettings.listedEmpty')}</p>}
+      {result.models.length > 0 && !shown.length && <p className="settings-note" role="status">{t('ChatPicker.noMatchingModels')}</p>}
       {result.endpoints.some((endpoint) => !endpoint.ok) && (
         <ul className="provider-checks" role="status">
           {result.endpoints.map((endpoint) => (
@@ -242,8 +246,13 @@ function ModelRowCells({ row, problems, locked, images, focus, onChange, onRemov
 }) {
   const name = row.id.trim() || t('ModelProviderSettings.newModel')
   const cell = (field: 'id' | 'label' | 'context' | 'output' | 'efforts', label: string, placeholder: string, mono: boolean) => (
-    <input className={`input${mono ? ' mono' : ''}`} value={row[field]} onChange={(event) => onChange({ [field]: event.target.value })} placeholder={placeholder} spellCheck={false}
-      aria-label={field === 'id' ? label : `${name} ${label}`} aria-invalid={problems.includes(field) || (field === 'id' && problems.includes('duplicate'))} disabled={locked} autoFocus={field === 'id' && focus} role="cell" />
+    <div className="provider-model-cell" role="cell" data-field={field}>
+      <label>
+        <span className="provider-model-cell-label">{label}</span>
+        <input className={`input${mono ? ' mono' : ''}`} value={row[field]} onChange={(event) => onChange({ [field]: event.target.value })} placeholder={placeholder} spellCheck={false}
+          aria-label={field === 'id' ? label : `${name} ${label}`} aria-invalid={problems.includes(field) || (field === 'id' && problems.includes('duplicate'))} disabled={locked} autoFocus={field === 'id' && focus} />
+      </label>
+    </div>
   )
   return (
     <div className="provider-model-row" role="row">
@@ -252,16 +261,28 @@ function ModelRowCells({ row, problems, locked, images, focus, onChange, onRemov
       {cell('context', t('ModelProviderSettings.limitContext'), t('ModelProviderSettings.limitUnknown'), true)}
       {cell('output', t('ModelProviderSettings.limitOutput'), t('ModelProviderSettings.limitUnknown'), true)}
       {cell('efforts', t('ModelProviderSettings.efforts'), 'low, high', true)}
-      {images && <span role="cell" className="provider-model-images"><input type="checkbox" checked={row.images} disabled={locked} onChange={(event) => onChange({ images: event.target.checked })} aria-label={`${name} ${t('ModelProviderSettings.images')}`} /></span>}
-      <span role="cell"><button type="button" className="icon-button provider-model-remove" disabled={locked} onClick={onRemove} aria-label={`${t('ModelProviderSettings.removeModel')} ${name}`}>×</button></span>
+      {images && <div role="cell"><label className="provider-model-images">
+        <input type="checkbox" checked={row.images} disabled={locked} onChange={(event) => onChange({ images: event.target.checked })} aria-label={`${name} ${t('ModelProviderSettings.images')}`} />
+        <span className="provider-model-cell-label">{t('ModelProviderSettings.images')}</span>
+      </label></div>}
+      <div role="cell" className="provider-model-remove-cell"><button type="button" className="icon-button provider-model-remove" disabled={locked} onClick={onRemove} aria-label={`${t('ModelProviderSettings.removeModel')} ${name}`}>×</button></div>
     </div>
   )
 }
 
+const SETUP_TABS = ['connection', 'models', 'agents'] as const
+type SetupTab = (typeof SETUP_TABS)[number]
+const SETUP_LABELS = { connection: 'SettingsPage.connection', models: 'ModelProviderSettings.models', agents: 'ModelProviderSettings.availableTo' } as const
+
 function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: ModelProvider | null, retest?: boolean) => void }) {
+  const creating = initial.id === null
+  const [tab, setTab] = useState<SetupTab>('connection')
+  const tabId = useId()
+  const [saveFailed, setSaveFailed] = useState(false)
   const [draft, setDraft] = useState(initial)
   const [saving, setSaving] = useState(false)
   const [listing, setListing] = useState<Listing | 'running' | null>(null)
+  const request = useRef(0)
   const canList = useCore((s) => s.rpc?.features.includes('model-provider-models') ?? false)
   const canExtras = useCore((s) => s.rpc?.features.includes('model-provider-headers') ?? false)
   const canImages = useCore((s) => s.rpc?.features.includes('provider-model-images') ?? false)
@@ -271,11 +292,22 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
   const keyHintId = useId()
   const modelsId = useId()
   const form = useRef<HTMLFormElement>(null)
+  useLayoutEffect(() => {
+    if (!creating) return
+    const input = initial.name ? 'input[type="password"]' : 'input[name="providerName"]'
+    form.current?.querySelector<HTMLInputElement>(input)?.focus({ preventScroll: true })
+  }, [creating, initial])
   useLayoutEffect(() => { form.current?.closest('.settings-content')?.scrollTo({ top: 0 }) }, [])
   const set = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }))
+  const resetListing = () => {
+    request.current++
+    setListing(null)
+  }
+  const setConnection = (patch: Partial<Draft>) => { resetListing(); set(patch) }
   const endpoints = endpointsOf(draft)
   const models = modelsOf(draft, canImages)
   const ids = models.map((model) => model.id)
+  const modelOptions = models.map((model) => ({ value: model.id, label: model.label || model.id, description: model.label && model.label !== model.id ? model.id : undefined }))
   const servable = AGENT_KINDS.filter((agent) => providerWireFor(endpoints, agent))
   const badUrls = urlProblems(draft)
   const presetId = draft.preset === 'custom' ? null : draft.preset
@@ -289,20 +321,45 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
   const moved = draft.id !== null && addressesOf(draft) !== addressesOf(initial)
   const { headers: typedHeaders, bad: badHeaders } = parseProviderHeaders(draft.headers)
   const keyReady = Boolean(draft.apiKey.trim() || (draft.hasKey && !moved))
-  const ready = draft.name.trim() && keyReady && ids.includes(draft.defaultModel) && ids.includes(draft.smallModel)
-    && draft.agents.some((agent) => servable.includes(agent)) && badUrls.length === 0 && hasEndpoint && problems.size === 0 && ids.length <= MODEL_LIMIT && !(canExtras && badHeaders.length)
+  const selectedAgents = draft.agents.filter((agent) => servable.includes(agent))
+  const missingField = (): { tab: SetupTab; action: string; selector: string } | null => {
+    const fill = (field: string) => t('ModelProviderSettings.fillField', { field })
+    const check = (field: string) => t('ModelProviderSettings.checkField', { field })
+    if (!draft.name.trim()) return { tab: 'connection', action: fill(t('ChatCommandSettings.name')), selector: 'input[name="providerName"]' }
+    if (!keyReady) return { tab: 'connection', action: fill('API Key'), selector: 'input[type="password"]' }
+    if (badUrls.length) return { tab: 'connection', action: check(t('ModelProviderSettings.addresses')), selector: 'input[aria-invalid="true"]' }
+    if (!hasEndpoint) return { tab: 'connection', action: fill(t('ModelProviderSettings.addresses')), selector: 'input[name="anthropicUrl"]' }
+    if (problems.size) return { tab: 'models', action: check(t('ModelProviderSettings.models')), selector: 'input[aria-invalid="true"]' }
+    if (!ids.length) return { tab: 'models', action: t('ModelProviderSettings.addModel'), selector: '.provider-model-cell input, .provider-model-actions button' }
+    if (ids.length > MODEL_LIMIT) return { tab: 'models', action: t('ModelProviderSettings.tooManyModels', { value1: MODEL_LIMIT }), selector: '.provider-model-remove' }
+    if (!ids.includes(draft.defaultModel)) return { tab: 'models', action: check(t('ModelProviderSettings.defaultModel')), selector: '.provider-model-pickers button' }
+    if (!ids.includes(draft.smallModel)) return { tab: 'models', action: check(t('ModelProviderSettings.smallModel')), selector: '.provider-model-pickers > :last-child button' }
+    if (!selectedAgents.length) return { tab: 'agents', action: t('AutoInvestigation.chooseAgent'), selector: 'input[type="checkbox"]:enabled' }
+    if (canExtras && badHeaders.length) return { tab: 'connection', action: check(t('ModelProviderSettings.headers')), selector: '.provider-form-advanced textarea' }
+    return null
+  }
+  const missing = missingField()
+  const ready = !missing
   const canFetch = canList && hasEndpoint && badUrls.length === 0 && keyReady && listing !== 'running'
 
-  // Picking a preset starts its form over; the key typed so far stays.
-  const pick = (next: Choice) => setDraft((current) => ({ ...draftOfChoice(next), apiKey: current.apiKey }))
+  const pick = (next: Choice) => {
+    resetListing()
+    setPasting(null)
+    setFocusKey(null)
+    setTab('connection')
+    setSaveFailed(false)
+    setDraft(draftOfChoice(next))
+  }
   const setRows = (update: (rows: readonly ModelRow[]) => readonly ModelRow[]) => setDraft((current) => withRows(current, update(current.rows)))
   const setCell = (key: string, patch: Partial<ModelRow>) => setRows((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)))
   const addRow = () => { const row = blankRow(); setFocusKey(row.key); setRows((rows) => [...rows, row]) }
   // The preset's models whole, their contexts and efforts too.
   const restorePreset = (entry: NonNullable<typeof preset>) => setRows(() => entry.models.map(rowOf))
   const fetchModels = async () => {
+    const version = ++request.current
     setListing('running')
     const result = await perform((rpc) => rpc.call('modelProviders.fetchModels', { id: draft.id, preset: draft.preset, ...endpoints, apiKey: draft.apiKey.trim() || null, ...(canExtras ? { headers: typedHeaders } : {}) }))
+    if (version !== request.current) return
     setListing(result ? { result, picked: new Set(result.models.filter((model) => ids.includes(model.id)).map((model) => model.id)), filter: '' } : null)
   }
   const takeListed = (taken: Listing) => {
@@ -315,6 +372,7 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
   const save = async (event?: FormEvent) => {
     event?.preventDefault()
     if (!ready || saving) return
+    setSaveFailed(false)
     setSaving(true)
     const saved = await perform((rpc) => rpc.call('modelProviders.save', inputOf(draft, canExtras, canImages)))
     setSaving(false)
@@ -322,160 +380,239 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
     const retest = draft.id === null || Boolean(draft.apiKey.trim()) || addressesOf(draft) !== addressesOf(initial) || draft.anthropicAuth !== initial.anthropicAuth
       || draft.defaultModel !== initial.defaultModel || draft.smallModel !== initial.smallModel || draft.headers !== initial.headers || draft.smallJobs !== initial.smallJobs
     if (saved) onDone(saved, retest)
+    else setSaveFailed(true)
   }
 
-  return (
-    <form ref={form} className="chat-command-form provider-settings-form" onSubmit={(event) => void save(event)}>
-      <div className="settings-section-toolbar provider-form-heading">
-        <div><button type="button" className="link-button" onClick={() => onDone(null)}><ArrowLeftIcon />{t('SettingsPage.backToProviders')}</button><h3>{draft.name || t('ModelProviderSettings.custom')}{presetId && <VerifiedBadge preset={presetId} />}</h3></div>
+  useLayoutEffect(() => { form.current?.querySelector('.provider-section-body')?.scrollTo({ top: 0 }) }, [tab, draft.preset, draft.template])
+
+  const panel = (section: SetupTab, children: ReactNode) => creating
+    ? <div role="tabpanel" hidden={tab !== section} id={tabId + '-panel-' + section} aria-labelledby={tabId + '-' + section}>{children}</div>
+    : children
+  const showMissing = () => {
+    if (!missing) return
+    setTab(missing.tab)
+    requestAnimationFrame(() => {
+      const area = form.current?.querySelector('[role="tabpanel"]:not([hidden])')
+      const field = area?.querySelector<HTMLElement>(missing.selector)
+      const disclosure = field?.closest('details')
+      if (disclosure) disclosure.open = true
+      field?.focus()
+    })
+  }
+  const presetInfo = preset && (
+    <div className="chat-command-field">
+      <ProviderEndpoints {...preset} />
+      {preset.verified === null && <span className="chat-command-hint">{t('ModelProviderSettings.unverifiedHint')}</span>}
+      {presetId && presetNotes(presetId).map((note) => <span key={note} className="chat-command-hint">{note}</span>)}
+    </div>
+  )
+  const presetAddresses = creating ? (
+    <details key={presetId} className="provider-preset-info">
+      <summary>{t('ModelProviderSettings.addresses')}{presetId && <span>{presetHost(presetId).split('/')[0]}</span>}</summary>
+      {presetInfo}
+    </details>
+  ) : <div className="chat-command-field"><span>{t('ModelProviderSettings.addresses')}</span>{presetInfo}</div>
+  const advanced = canExtras && (
+    <details className="settings-disclosure provider-form-advanced">
+      <summary>{t('ModelProviderSettings.advanced')}{badHeaders.length > 0 && <span className="warning"> · {t('ModelProviderSettings.headersInvalid', { value1: badHeaders.map((each) => each.line).join('、') })}</span>}</summary>
+      <div className="provider-form-fields">
+        <label className="chat-command-field">
+          <span>{t('ModelProviderSettings.smallJobs')}</span>
+          <select className="input" value={draft.smallJobs} onChange={(event) => { const value = SMALL_JOBS.find((each) => each === event.target.value); if (value) set({ smallJobs: value }) }}>
+            {SMALL_JOBS.map((value) => <option key={value} value={value}>{t(SMALL_JOB_LABELS[value])}</option>)}
+          </select>
+          <span className="chat-command-hint">{t('ModelProviderSettings.smallJobsHint')}</span>
+        </label>
+        <label className="chat-command-field">
+          <span>{t('ModelProviderSettings.headers')}</span>
+          <textarea className="input mono mcp-args" rows={3} value={draft.headers} onChange={(event) => setConnection({ headers: event.target.value })} spellCheck={false} placeholder="User-Agent: my-client/1.0" aria-invalid={badHeaders.length > 0} />
+          <span className="chat-command-hint">{badHeaders.length
+            ? <span className="warning">{t('ModelProviderSettings.headersInvalid', { value1: badHeaders.map((each) => each.line).join('、') })}</span>
+            : t('ModelProviderSettings.headersHint')}</span>
+        </label>
       </div>
-      {/* Both parts open at first: what a plan fills in is there to read before saving. */}
-      {draft.id === null && (
-        <details open className="settings-disclosure provider-plan-switcher">
-          <summary>{t('ModelProviderSettings.plan')}<span>{choiceName(draft.template ?? draft.preset)}</span><ChevronDownIcon /></summary>
-          <PresetGrid value={draft.template ?? draft.preset} onPick={pick} />
-          <span className="chat-command-hint">{t('ModelProviderSettings.unverifiedHint')}</span>
-        </details>
+    </details>
+  )
+
+  const modelFields = (
+    <div className="chat-command-field provider-model-fields">
+      <div className="provider-models-head">
+        <span id={modelsId}>{t('ModelProviderSettings.models')}</span>
+        {canList && <button type="button" className="link-button" disabled={!canFetch} onClick={() => void fetchModels()}>{listing === 'running' ? t('ModelProviderSettings.fetchingModels') : t('ModelProviderSettings.fetchModels')}</button>}
+      </div>
+      {canList && !canFetch && listing !== 'running' && <span className="chat-command-hint">{t('ModelProviderSettings.fetchModelsNeeds')}</span>}
+      {listing && listing !== 'running' && <ModelListing listing={listing} current={ids} onChange={setListing} onTake={takeListed} />}
+      <div className="provider-model-table" role="table" aria-labelledby={modelsId} data-images={canImages}>
+        <div className="provider-model-row provider-model-row-head" role="row">
+          {[t('ModelProviderSettings.modelId'), t('ModelProviderSettings.modelLabel'), t('ModelProviderSettings.limitContext'), t('ModelProviderSettings.limitOutput'), t('ModelProviderSettings.efforts'), ...(canImages ? [t('ModelProviderSettings.images')] : [])].map((title) => <span key={title} role="columnheader">{title}</span>)}
+          <span role="columnheader" aria-label={t('ModelProviderSettings.removeModel')} />
+        </div>
+        {draft.rows.map((row) => <ModelRowCells key={row.key} row={row} problems={problems.get(row.key) ?? []} locked={locked} images={canImages} focus={row.key === focusKey}
+          onChange={(patch) => setCell(row.key, patch)} onRemove={() => setRows((rows) => rows.filter((each) => each.key !== row.key))} />)}
+      </div>
+      <div className="provider-model-actions">
+        <button type="button" className="button" disabled={locked} onClick={addRow}><PlusIcon />{t('ModelProviderSettings.addModel')}</button>
+        <button type="button" className="link-button" disabled={locked} onClick={() => setPasting(pasting === null ? '' : null)}>{t('ModelProviderSettings.pasteModels')}</button>
+        {preset && (followsPreset
+          ? <span className="chat-command-hint">{t('ModelProviderSettings.modelsFollowPreset')}</span>
+          : <button type="button" className="link-button" onClick={() => restorePreset(preset)}>{t('ModelProviderSettings.restorePresetModels')}</button>)}
+      </div>
+      {pasting !== null && (
+        <div className="provider-model-paste">
+          <textarea className="input mono mcp-args" rows={4} value={pasting} onChange={(event) => setPasting(event.target.value)} placeholder={t('ModelProviderSettings.pasteHint')} aria-label={t('ModelProviderSettings.pasteModels')} spellCheck={false} autoFocus />
+          <div className="plugin-actions">
+            <button type="button" className="button ghost" onClick={() => setPasting(null)}>{t('ChatCommandSettings.cancel')}</button>
+            <button type="button" className="button primary" disabled={!pasting.trim()} onClick={() => { const text = pasting; setRows((rows) => withPastedRows(rows, text)); setPasting(null) }}>{t('ModelProviderSettings.pasteAdd')}</button>
+          </div>
+        </div>
       )}
-      <label className="chat-command-field">
-        <span>{t('ChatCommandSettings.name')}</span>
-        <input className="input" value={draft.name} onChange={(event) => set({ name: event.target.value })} maxLength={60} autoFocus={draft.id !== null} />
-      </label>
-      <label className="chat-command-field">
-        <span>API Key</span>
-        <input className="input mono" aria-label="API Key" aria-describedby={keyHintId} type="password" autoComplete="new-password" value={draft.apiKey} onChange={(event) => set({ apiKey: event.target.value })}
-          placeholder={draft.hasKey && !moved ? t('McpSettingsSection.alreadySetLeaveEmptyToKeep') : ''} />
-        <span id={keyHintId} className="chat-command-hint">
-          {draft.hasKey && moved && !draft.apiKey.trim() && <span className="warning">{t('ModelProviderSettings.keyAgain')} </span>}
-          {t('ModelProviderSettings.keyHint')}
-          {preset && <> <a className="provider-link" href={preset.keyUrl} target="_blank" rel="noreferrer">{t('ModelProviderSettings.getKey')}</a></>}
-        </span>
-      </label>
-      {presetId && <p className="settings-note">{presetNotes(presetId)[0]}</p>}
-      {draft.template === 'cliproxyapi' && <p className="settings-note">{t('ModelProviderSettings.cliProxyNote')}</p>}
-      {preset && <p className="provider-ready-summary">{t('SettingsPage.providerPresetHint', { model: draft.defaultModel, agents: draft.agents.filter((agent) => servable.includes(agent)).map(agentLabel).join('、') })}</p>}
-      <details open className="settings-disclosure provider-advanced">
-        <summary>{preset ? t('SettingsPage.providerAdvanced') : t('SettingsPage.providerCustomSetup')}</summary>
-        {preset && <p className="settings-note">{t('SettingsPage.providerPresetHint', { model: draft.defaultModel, agents: draft.agents.map(agentLabel).join('、') })}</p>}
+      <span className="chat-command-hint">
+        {problems.size > 0 ? <span className="warning">{t('ModelProviderSettings.rowsInvalid')}</span> : t('ModelProviderSettings.modelsHint')}
+        {ids.length > MODEL_LIMIT && <span className="warning"> {t('ModelProviderSettings.tooManyModels', { value1: MODEL_LIMIT })}</span>}
+      </span>
+    </div>
+  )
+  const defaultPickers = (
+    <div className="provider-model-pickers">
       <div className="chat-command-field">
-        <div className="provider-models-head">
-          <span id={modelsId}>{t('ModelProviderSettings.models')}</span>
-          {canList && <button type="button" className="link-button" disabled={!canFetch} onClick={() => void fetchModels()}>{listing === 'running' ? t('ModelProviderSettings.fetchingModels') : t('ModelProviderSettings.fetchModels')}</button>}
-        </div>
-        {canList && !canFetch && listing !== 'running' && <span className="chat-command-hint">{t('ModelProviderSettings.fetchModelsNeeds')}</span>}
-        {listing && listing !== 'running' && <ModelListing listing={listing} current={ids} onChange={setListing} onTake={takeListed} />}
-        <div className="provider-model-table" role="table" aria-labelledby={modelsId} data-images={canImages}>
-          <div className="provider-model-row provider-model-row-head" role="row">
-            {[t('ModelProviderSettings.modelId'), t('ModelProviderSettings.modelLabel'), t('ModelProviderSettings.limitContext'), t('ModelProviderSettings.limitOutput'), t('ModelProviderSettings.efforts'), ...(canImages ? [t('ModelProviderSettings.images')] : [])].map((title) => <span key={title} role="columnheader">{title}</span>)}
-            <span role="columnheader" aria-label={t('ModelProviderSettings.removeModel')} />
-          </div>
-          {draft.rows.map((row) => <ModelRowCells key={row.key} row={row} problems={problems.get(row.key) ?? []} locked={locked} images={canImages} focus={row.key === focusKey}
-            onChange={(patch) => setCell(row.key, patch)} onRemove={() => setRows((rows) => rows.filter((each) => each.key !== row.key))} />)}
-        </div>
-        <div className="provider-model-actions">
-          <button type="button" className="button" disabled={locked} onClick={addRow}><PlusIcon />{t('ModelProviderSettings.addModel')}</button>
-          <button type="button" className="link-button" disabled={locked} onClick={() => setPasting(pasting === null ? '' : null)}>{t('ModelProviderSettings.pasteModels')}</button>
-          {preset && (followsPreset
-            ? <span className="chat-command-hint">{t('ModelProviderSettings.modelsFollowPreset')}</span>
-            : <button type="button" className="link-button" onClick={() => restorePreset(preset)}>{t('ModelProviderSettings.restorePresetModels')}</button>)}
-        </div>
-        {pasting !== null && (
-          <div className="provider-model-paste">
-            <textarea className="input mono mcp-args" rows={4} value={pasting} onChange={(event) => setPasting(event.target.value)} placeholder={t('ModelProviderSettings.pasteHint')} aria-label={t('ModelProviderSettings.pasteModels')} spellCheck={false} autoFocus />
-            <div className="plugin-actions">
-              <button type="button" className="button ghost" onClick={() => setPasting(null)}>{t('ChatCommandSettings.cancel')}</button>
-              <button type="button" className="button primary" disabled={!pasting.trim()} onClick={() => { const text = pasting; setRows((rows) => withPastedRows(rows, text)); setPasting(null) }}>{t('ModelProviderSettings.pasteAdd')}</button>
-            </div>
-          </div>
-        )}
-        <span className="chat-command-hint">
-          {problems.size > 0 ? <span className="warning">{t('ModelProviderSettings.rowsInvalid')}</span> : t('ModelProviderSettings.modelsHint')}
-          {ids.length > MODEL_LIMIT && <span className="warning"> {t('ModelProviderSettings.tooManyModels', { value1: MODEL_LIMIT })}</span>}
-        </span>
-      </div>
-      <div className="provider-model-pickers">
-        <label className="chat-command-field">
-          <span>{t('ModelProviderSettings.defaultModel')}</span>
-          <select className="input mono" value={draft.defaultModel} onChange={(event) => set({ defaultModel: event.target.value })}>
-            {ids.map((id) => <option key={id} value={id}>{id}</option>)}
-          </select>
-        </label>
-        <label className="chat-command-field">
-          <span>{t('ModelProviderSettings.smallModel')}</span>
-          <select className="input mono" value={draft.smallModel} onChange={(event) => set({ smallModel: event.target.value })}>
-            {ids.map((id) => <option key={id} value={id}>{id}</option>)}
-          </select>
-          {(!canExtras || draft.smallJobs === 'provider') && <span className="chat-command-hint">{t('ModelProviderSettings.smallModelHint')}</span>}
-        </label>
+        <span>{t('ModelProviderSettings.defaultModel')}</span>
+        <ChatPicker appearance="model" size="field" placement="below" label={t('ModelProviderSettings.defaultModel')}
+          value={draft.defaultModel} placeholder={t('ChatPicker.defaultModel')} disabled={ids.length === 0}
+          options={modelOptions} showDescriptions={false}
+          search={ids.length > 7 ? { label: t('ChatPicker.searchModels'), empty: t('ChatPicker.noMatchingModels') } : undefined}
+          onChange={(value) => set({ defaultModel: value })} />
       </div>
       <div className="chat-command-field">
-        <span>{t('ModelProviderSettings.agents')}</span>
-        <span className="mcp-agents">
-          {AGENT_KINDS.map((agent) => (
-            <label key={agent} className="mcp-agent">
-              <input type="checkbox" disabled={!servable.includes(agent)} checked={draft.agents.includes(agent) && servable.includes(agent)}
-                onChange={(event) => set({ agents: event.target.checked ? [...draft.agents, agent] : draft.agents.filter((each) => each !== agent) })} />
-              {agentLabel(agent)}
-            </label>
-          ))}
-        </span>
-        <UnservableHint servable={servable} custom={draft.preset === 'custom'} />
+        <span>{t('ModelProviderSettings.smallModel')}</span>
+        <ChatPicker appearance="model" size="field" placement="below" label={t('ModelProviderSettings.smallModel')}
+          value={draft.smallModel} placeholder={t('ChatPicker.defaultModel')} disabled={ids.length === 0}
+          options={modelOptions} showDescriptions={false}
+          search={ids.length > 7 ? { label: t('ChatPicker.searchModels'), empty: t('ChatPicker.noMatchingModels') } : undefined}
+          onChange={(value) => set({ smallModel: value })} />
+        {(!canExtras || draft.smallJobs === 'provider') && <span className="chat-command-hint">{t('ModelProviderSettings.smallModelHint')}</span>}
       </div>
-      {preset ? (
-        <div className="chat-command-field">
-          <span>{t('ModelProviderSettings.addresses')}</span>
-          <ul className="provider-endpoints mono">
-            {preset.anthropic && <li>{preset.anthropic.baseUrl}<span className="muted"> · Anthropic</span></li>}
-            {preset.openai?.responsesUrl && <li>{preset.openai.responsesUrl}<span className="muted"> · Responses</span></li>}
-            {preset.openai?.chatUrl && <li>{preset.openai.chatUrl}<span className="muted"> · Chat Completions</span></li>}
-          </ul>
-          {presetId && presetNotes(presetId).map((note) => <span key={note} className="chat-command-hint">{note}</span>)}
-        </div>
-      ) : (
-        <>
-          <label className="chat-command-field">
-            <span>{t('ModelProviderSettings.anthropicUrl')}</span>
-            <input className="input mono" value={draft.anthropicUrl} onChange={(event) => set({ anthropicUrl: event.target.value })} placeholder="https://api.example.com/anthropic" spellCheck={false} />
-            <span className="chat-command-hint">{t('ModelProviderSettings.anthropicUrlHint')}</span>
-          </label>
-          {draft.anthropicUrl.trim() && (
-            <div className="chat-command-field">
-              <span id={authId}>{t('ModelProviderSettings.keyHeader')}</span>
-              <Segmented labelId={authId} value={draft.anthropicAuth} options={[{ value: 'auth_token', label: 'Authorization: Bearer' }, { value: 'api_key', label: 'x-api-key' }]} onChange={(anthropicAuth) => set({ anthropicAuth })} />
+    </div>
+  )
+
+  return (
+    <form ref={form} className="chat-command-form provider-settings-form" data-creating={creating || undefined} onSubmit={(event) => void save(event)}>
+      <fieldset className="provider-form-body" disabled={saving}>
+        <div className="settings-section-toolbar provider-form-heading">
+          <div>
+            <button type="button" className="link-button" onClick={() => onDone(null)}><ArrowLeftIcon />{t('SettingsPage.backToProviders')}</button>
+            {creating ? <h2>{t('ModelProviderSettings.add')}</h2> : <h3>{draft.name || t('ModelProviderSettings.custom')}{presetId && <VerifiedBadge preset={presetId} />}</h3>}
+          </div>
+          {draft.id === null && (
+            <div className="chat-command-field provider-plan-switcher">
+              <span>{t('ModelProviderSettings.plan')}</span>
+              <PlanPicker value={draft.template ?? draft.preset} onPick={pick} />
             </div>
           )}
-          <label className="chat-command-field">
-            <span>{t('ModelProviderSettings.responsesUrl')}</span>
-            <input className="input mono" value={draft.responsesUrl} onChange={(event) => set({ responsesUrl: event.target.value })} placeholder="https://api.example.com/v1" spellCheck={false} />
-          </label>
-          <label className="chat-command-field">
-            <span>{t('ModelProviderSettings.chatUrl')}</span>
-            <input className="input mono" value={draft.chatUrl} onChange={(event) => set({ chatUrl: event.target.value })} placeholder="https://api.example.com/v1" spellCheck={false} />
-            <span className="chat-command-hint">{badUrls.length ? t('ModelProviderSettings.badUrl') : t('ModelProviderSettings.openaiUrlHint')}</span>
-          </label>
-        </>
-      )}
-      {canExtras && (
-        <>
-          <label className="chat-command-field">
-            <span>{t('ModelProviderSettings.smallJobs')}</span>
-            <select className="input" value={draft.smallJobs} onChange={(event) => { const value = SMALL_JOBS.find((each) => each === event.target.value); if (value) set({ smallJobs: value }) }}>
-              {SMALL_JOBS.map((value) => <option key={value} value={value}>{t(SMALL_JOB_LABELS[value])}</option>)}
-            </select>
-            <span className="chat-command-hint">{t('ModelProviderSettings.smallJobsHint')}</span>
-          </label>
-          <label className="chat-command-field">
-            <span>{t('ModelProviderSettings.headers')}</span>
-            <textarea className="input mono mcp-args" rows={3} value={draft.headers} onChange={(event) => set({ headers: event.target.value })} spellCheck={false} placeholder="User-Agent: my-client/1.0" aria-invalid={badHeaders.length > 0} />
-            <span className="chat-command-hint">{badHeaders.length
-              ? <span className="warning">{t('ModelProviderSettings.headersInvalid', { value1: badHeaders.map((each) => each.line).join('、') })}</span>
-              : t('ModelProviderSettings.headersHint')}</span>
-          </label>
-        </>
-      )}
-      </details>
-      <div className="chat-command-actions">
-        <button type="button" className="button ghost" onClick={() => onDone(null)}>{t('ChatCommandSettings.cancel')}</button>
+        </div>
+        {creating && <div className="provider-setup-tabs" role="tablist" aria-label={t('ModelProviderSettings.add')}>
+          {SETUP_TABS.map((section, index) => <button type="button" key={section} id={tabId + '-' + section} role="tab" aria-selected={tab === section}
+            aria-controls={tabId + '-panel-' + section} tabIndex={tab === section ? 0 : -1} onClick={() => setTab(section)}
+            onKeyDown={(event) => {
+              const next = { ArrowRight: (index + 1) % SETUP_TABS.length, ArrowLeft: (index + SETUP_TABS.length - 1) % SETUP_TABS.length, Home: 0, End: SETUP_TABS.length - 1 }[event.key]
+              if (next === undefined) return
+              event.preventDefault()
+              const button = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]
+              button?.focus()
+              button?.click()
+            }}>
+            {t(SETUP_LABELS[section])}{section !== 'connection' && <span>{section === 'models' ? ids.length : selectedAgents.length}</span>}
+          </button>)}
+        </div>}
+        <div className="provider-section-body">
+          {panel('connection', <>
+            <SettingsGroup title={t('ModelProviderSettings.connection')}>
+              <div className="provider-form-fields">
+                <div className="provider-identity-fields">
+                  <label className="chat-command-field">
+                    <span>{t('ChatCommandSettings.name')}</span>
+                    <input className="input" name="providerName" value={draft.name} onChange={(event) => set({ name: event.target.value })} maxLength={60} autoFocus={draft.id !== null} />
+                  </label>
+                  <label className="chat-command-field">
+                    <span className="provider-key-title">API Key{creating && preset && <a className="provider-link" href={preset.keyUrl} target="_blank" rel="noreferrer">{t('ModelProviderSettings.getKey')}</a>}</span>
+                    <input className="input mono" aria-label="API Key" aria-describedby={keyHintId} type="password" autoComplete="new-password" value={draft.apiKey} onChange={(event) => setConnection({ apiKey: event.target.value })}
+                      placeholder={draft.hasKey && !moved ? t('McpSettingsSection.alreadySetLeaveEmptyToKeep') : creating ? t('ModelProviderSettings.enterKey') : ''} />
+                    <span id={keyHintId} className="chat-command-hint provider-key-hint">
+                      {creating && <LockIcon />}
+                      {draft.hasKey && moved && !draft.apiKey.trim() && <span className="warning">{t('ModelProviderSettings.keyAgain')} </span>}
+                      {t('ModelProviderSettings.keyHint')}
+                      {!creating && preset && <> <a className="provider-link" href={preset.keyUrl} target="_blank" rel="noreferrer">{t('ModelProviderSettings.getKey')}</a></>}
+                    </span>
+                  </label>
+                </div>
+                {preset ? presetAddresses : (
+                  <div className="provider-custom-endpoints">
+                    {creating && <h4>{t('ModelProviderSettings.protocolAddresses')}</h4>}
+                    <label className="chat-command-field">
+                      <span>{t('ModelProviderSettings.anthropicUrl')}</span>
+                      <input className="input mono" name="anthropicUrl" aria-invalid={badUrls.includes(draft.anthropicUrl.trim())} value={draft.anthropicUrl} onChange={(event) => setConnection({ anthropicUrl: event.target.value })} placeholder="https://api.example.com/anthropic" spellCheck={false} />
+                      <span className="chat-command-hint">{badUrls.includes(draft.anthropicUrl.trim()) ? t('ModelProviderSettings.badUrl') : t('ModelProviderSettings.anthropicUrlHint')}</span>
+                    </label>
+                    {draft.anthropicUrl.trim() && (
+                      <div className="chat-command-field">
+                        <span id={authId}>{t('ModelProviderSettings.keyHeader')}</span>
+                        <Segmented labelId={authId} value={draft.anthropicAuth} options={[{ value: 'auth_token', label: 'Authorization: Bearer' }, { value: 'api_key', label: 'x-api-key' }]} onChange={(anthropicAuth) => setConnection({ anthropicAuth })} />
+                      </div>
+                    )}
+                    <label className="chat-command-field provider-openai-url">
+                      <span>{t('ModelProviderSettings.responsesUrl')}</span>
+                      <input className="input mono" name="responsesUrl" aria-invalid={badUrls.includes(draft.responsesUrl.trim())} value={draft.responsesUrl} onChange={(event) => setConnection({ responsesUrl: event.target.value })} placeholder="https://api.example.com/v1" spellCheck={false} />
+                      {badUrls.includes(draft.responsesUrl.trim()) && <span className="chat-command-hint warning">{t('ModelProviderSettings.badUrl')}</span>}
+                    </label>
+                    <label className="chat-command-field">
+                      <span>{t('ModelProviderSettings.chatUrl')}</span>
+                      <input className="input mono" name="chatUrl" aria-invalid={badUrls.includes(draft.chatUrl.trim())} value={draft.chatUrl} onChange={(event) => setConnection({ chatUrl: event.target.value })} placeholder="https://api.example.com/v1" spellCheck={false} />
+                      <span className="chat-command-hint">{badUrls.includes(draft.chatUrl.trim()) ? t('ModelProviderSettings.badUrl') : t('ModelProviderSettings.openaiUrlHint')}</span>
+                    </label>
+                  </div>
+                )}
+                {draft.template === 'cliproxyapi' && <p className="settings-note">{t('ModelProviderSettings.cliProxyNote')}</p>}
+              </div>
+            </SettingsGroup>
+            {creating && advanced}
+          </>)}
+          {panel('models', <SettingsGroup title={t('ModelProviderSettings.modelsAndDefaults')}>
+            <div className="provider-form-fields">
+              {creating && preset && defaultPickers}
+              {creating && preset ? <details className="provider-catalog" key={presetId}>
+                <summary>{t('ModelProviderSettings.editCatalog')}<span>{ids.length}</span></summary>
+                {modelFields}
+              </details> : modelFields}
+              {(!creating || !preset) && defaultPickers}
+            </div>
+          </SettingsGroup>)}
+          {panel('agents', <SettingsGroup title={t('ModelProviderSettings.agents')}>
+            <div className="provider-form-fields">
+              <div className="chat-command-field">
+                <span className="mcp-agents">
+                  {(creating ? servable : AGENT_KINDS).map((agent) => (
+                    <label key={agent} className="mcp-agent">
+                      <input type="checkbox" disabled={!servable.includes(agent)} checked={draft.agents.includes(agent) && servable.includes(agent)}
+                        onChange={(event) => set({ agents: event.target.checked ? [...draft.agents, agent] : draft.agents.filter((each) => each !== agent) })} />
+                      {agentLabel(agent)}
+                    </label>
+                  ))}
+                </span>
+                {creating && servable.length === 0 && <p className="settings-note">{t('ModelProviderSettings.endpointForAgents')}</p>}
+                {creating && servable.length > 0 && servable.length < AGENT_KINDS.length
+                  ? <details className="provider-compatibility"><summary>{t('ModelProviderSettings.compatibility')}</summary><UnservableHint servable={servable} custom={draft.preset === 'custom'} /></details>
+                  : <UnservableHint servable={servable} custom={draft.preset === 'custom'} />}
+              </div>
+            </div>
+          </SettingsGroup>)}
+          {!creating && advanced}
+        </div>
+      </fieldset>
+      <div className="chat-command-actions provider-form-footer">
+        {creating && (missing
+          ? <button type="button" className="provider-missing" disabled={saving} onClick={showMissing}>{missing.action}<ChevronRightIcon /></button>
+          : <span className="provider-save-summary" title={draft.defaultModel}>{t('ModelProviderSettings.defaultModel')} · {draft.defaultModel}</span>)}
+        {saveFailed && creating && <span role="alert" className="warning">{t('McpSettingsSection.saveFailed')}</span>}
+        <button type="button" className="button ghost" disabled={saving} onClick={() => onDone(null)}>{t('ChatCommandSettings.cancel')}</button>
         <button type="submit" className="button primary" disabled={!ready || saving}>{saving ? t('McpSettingsSection.saving') : t('McpSettingsSection.saveAndTest')}</button>
       </div>
     </form>
@@ -484,16 +621,24 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
 
 const WIRE_LABELS: Record<ProviderWire, string> = { anthropic: 'Anthropic', 'openai-responses': 'Responses', 'openai-chat': 'Chat Completions' }
 
+function ProviderEndpoints({ anthropic, openai }: Pick<ModelProvider, 'anthropic' | 'openai'>) {
+  return <ul className="provider-endpoints" aria-label={t('ModelProviderSettings.addresses')}>
+    {anthropic && <li><span>Anthropic</span><code>{anthropic.baseUrl}</code></li>}
+    {openai?.responsesUrl && <li><span>Responses</span><code>{openai.responsesUrl}</code></li>}
+    {openai?.chatUrl && <li><span>Chat Completions</span><code>{openai.chatUrl}</code></li>}
+  </ul>
+}
+
 function ProbeResult({ probe }: { probe: ModelProviderProbe | 'running' }) {
   if (probe === 'running') return <p className="settings-status" role="status">{t('ModelProviderSettings.testing')}</p>
   return (
     <ul className="provider-checks" role="status">
       {probe.checks.map((check) => (
-        <li key={`${check.wire}/${check.model}`} className="provider-check" data-ok={check.ok}>
-          <span>{check.ok ? '✓' : '✗'} {WIRE_LABELS[check.wire]} · <span className="mono">{check.model}</span></span>
-          <span className="muted">
-            {check.ok ? ` · ${check.latencyMs ?? 0} ms` : ` · ${check.status ?? t('ModelProviderSettings.noResponse')}${check.message ? ` · ${check.message}` : ''}`}
-          </span>
+        <li key={`${check.wire}/${check.model}`} className="provider-check provider-probe-line" data-ok={check.ok}>
+          <span>{check.ok ? '✓' : '✗'} {WIRE_LABELS[check.wire]}</span>
+          <span className="mono">{check.model}</span>
+          {check.ok ? check.latencyMs != null && <span className="provider-latency">{check.latencyMs} ms</span>
+            : <span className="provider-error">{check.status ?? t('ModelProviderSettings.noResponse')}{check.message && ` · ${check.message}`}</span>}
         </li>
       ))}
       {!probe.ok && <li className="settings-note">{t('ModelProviderSettings.probeFailedHint')}</li>}
@@ -502,44 +647,47 @@ function ProbeResult({ probe }: { probe: ModelProviderProbe | 'running' }) {
 }
 
 function ProviderRow({ provider, probe, onProbe, onEdit }: { provider: ModelProvider; probe: ModelProviderProbe | 'running' | undefined; onProbe: () => void; onEdit: () => void }) {
-  const [removing, setRemoving] = useState(false)
+  const [expanded, setExpanded] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
+  const panelId = useId()
+  const open = expanded ?? Boolean(probe && probe !== 'running' && !probe.ok)
   const preset = provider.preset === 'custom' ? null : provider.preset
+  const state = !provider.hasKey ? 'warning' : !probe || probe === 'running' ? 'pending' : probe.ok ? 'ok' : 'error'
+  const status = !provider.hasKey ? t('ModelProviderSettings.noKey') : probe === 'running' ? t('ModelProviderSettings.running')
+    : probe ? (probe.ok ? t('SettingsPage.providerTested') : t('SettingsPage.providerTestFailed')) : t('SettingsPage.providerUntested')
   const remove = async () => {
+    const confirmed = await askConfirm({ message: t('ModelProviderSettings.removeNamed', { name: provider.name }) + ' ' + t('ModelProviderSettings.removeWarning'), confirm: t('ChatCommandSettings.delete'), danger: true })
+    if (!confirmed) return
     setBusy(true)
     try { await perform((rpc) => rpc.call('modelProviders.remove', { id: provider.id })) } finally { setBusy(false) }
   }
-  return (
-    <article className="provider-entry">
-      <div className="settings-row">
-        <div className="settings-row-text">
-          <div className="agent-row-head"><span className="provider-mark" data-vendor={preset ? PRESET_VENDOR[preset].vendor : 'custom'} aria-hidden="true">{preset ? PRESET_VENDOR[preset].mark : '+'}</span><span className="settings-row-label">{provider.name}</span><span className="settings-state-pill" data-state={!provider.hasKey ? 'warning' : probe === 'running' ? 'pending' : probe ? (probe.ok ? 'ok' : 'error') : 'pending'}>{!provider.hasKey ? t('ModelProviderSettings.noKey') : probe === 'running' ? t('ModelProviderSettings.testing') : probe ? (probe.ok ? t('SettingsPage.providerTested') : t('SettingsPage.providerTestFailed')) : t('SettingsPage.providerUntested')}</span></div>
-          <p className="settings-row-description">
-            {t('ModelProviderSettings.summary', { value1: provider.agents.map(agentLabel).join('、'), value2: provider.defaultModel })}
-            {!provider.hasKey && <span className="warning"> · {t('ModelProviderSettings.noKey')}</span>}
-          </p>
-          {preset && (
-            <p className="settings-row-description">
-              {presetNotes(preset)[0]}
-              {' '}<a className="provider-link" href={MODEL_PROVIDER_PRESETS[preset].consoleUrl} target="_blank" rel="noreferrer">{t('ModelProviderSettings.console')}</a>
-            </p>
-          )}
+  return <>
+    <tr className="collab-row provider-entry">
+      <th scope="row">
+        <button type="button" className="collab-choice provider-toggle" aria-expanded={open} aria-controls={panelId}
+          aria-label={t('ModelProviderSettings.providerDetails', { name: provider.name })} onClick={() => setExpanded(!open)}>
+          <ChevronRightIcon /><ChoiceMark choice={provider.preset} />
+          <span className="collab-copy"><strong>{provider.name}</strong><small className="mono" title={provider.defaultModel}>{provider.defaultModel}</small></span>
+        </button>
+      </th>
+      <td><span className="collab-cell-label">{t('ModelProviderSettings.availableTo')}</span>{provider.agents.map(agentLabel).join(t('ModelProviderSettings.listSeparator')) || '—'}</td>
+      <td><span className="settings-state-pill" role="status" data-state={state}>{status}</span></td>
+      <td className="collab-actions-cell"><div className="provider-entry-actions settings-inline-actions">
+        <button type="button" className="button" disabled={busy || probe === 'running' || !provider.hasKey} onClick={() => { setExpanded(true); onProbe() }}>{t('McpSettingsSection.testConnection')}</button>
+        <button type="button" className="button ghost" disabled={busy} onClick={onEdit}>{t('chatTools.edit')}</button>
+      </div></td>
+    </tr>
+    <tr className="provider-detail" hidden={!open} id={panelId}>
+      <td colSpan={4}><div className="provider-entry-panel">
+        <ProviderEndpoints {...provider} />
+        {probe && <ProbeResult probe={probe} />}
+        <div className="provider-entry-tools">
+          {preset && <span>{presetNotes(preset)[0]} <a className="provider-link" href={MODEL_PROVIDER_PRESETS[preset].consoleUrl} target="_blank" rel="noreferrer">{t('ModelProviderSettings.console')}</a></span>}
+          <button type="button" className="button ghost" disabled={busy} onClick={() => void remove()}>{t('ChatCommandSettings.delete')}</button>
         </div>
-      </div>
-      {probe && <ProbeResult probe={probe} />}
-      <div className="plugin-actions">
-        <button type="button" className="button" disabled={busy || probe === 'running' || !provider.hasKey} onClick={onProbe}>{t('McpSettingsSection.testConnection')}</button>
-        <button type="button" className="button" disabled={busy} onClick={onEdit}>{t('chatTools.edit')}</button>
-        {removing ? (
-          <>
-            <span className="settings-note">{t('ModelProviderSettings.removeWarning')}</span>
-            <button type="button" className="button" disabled={busy} onClick={() => void remove()}>{t('McpSettingsSection.confirmDeletion')}</button>
-            <button type="button" className="button ghost" onClick={() => setRemoving(false)}>{t('ChatCommandSettings.cancel')}</button>
-          </>
-        ) : <button type="button" className="button ghost" disabled={busy} onClick={() => setRemoving(true)}>{t('ChatCommandSettings.delete')}</button>}
-      </div>
-    </article>
-  )
+      </div></td>
+    </tr>
+  </>
 }
 
 // Third-party coding plans an agent can be started on in place of its own account. Nothing goes into
@@ -556,27 +704,18 @@ export function ModelProviderSettings() {
   return (
     <div className="provider-settings">
       {providers.length === 0 ? <>
-        <SettingsEmptyState icon={<CloudIcon />} title={t('SettingsPage.providerGetStarted')} actions={<button type="button" className="button" onClick={() => setDraft(draftOfPreset('custom'))}><PlusIcon />{t('SettingsPage.providerCustomAdd')}</button>}>
-          {t('SettingsPage.providerEmptyHint')}
-        </SettingsEmptyState>
-        <div className="provider-start-list" aria-label={t('SettingsPage.providerChoosePlan')}>
-          <h3>{t('SettingsPage.providerChoosePlan')}</h3>
-          {MODEL_PROVIDER_PRESET_IDS.map((preset) => <button type="button" key={preset} className="provider-start-row" onClick={() => setDraft(draftOfPreset(preset))}>
-            <span className="provider-mark" data-vendor={PRESET_VENDOR[preset].vendor} aria-hidden="true">{PRESET_VENDOR[preset].mark}</span>
-            <span><strong>{presetName(preset)}</strong><span className="settings-quota-note">{MODEL_PROVIDER_PRESETS[preset].agents.map(agentLabel).join(' · ')}</span></span>
-            <VerifiedBadge preset={preset} /><ChevronRightIcon />
-          </button>)}
-          {PROVIDER_TEMPLATES.map((template) => <button type="button" key={template} className="provider-start-row" onClick={() => setDraft(draftOfTemplate(template))}>
-            <ChoiceMark choice={template} />
-            <span><strong>{choiceName(template)}</strong><span className="settings-quota-note">{choiceHint(template)}</span></span>
-            <ChevronRightIcon />
-          </button>)}
-          <p className="settings-note">{t('ModelProviderSettings.unverifiedHint')}</p>
-        </div>
+        <SettingsEmptyState icon={<CloudIcon />} title={t('SettingsPage.providerGetStarted')} actions={<>
+          <PlanPicker choices={PLAN_CHOICES} onPick={(choice) => setDraft(draftOfChoice(choice))} />
+          <button type="button" className="button" onClick={() => setDraft(draftOfPreset('custom'))}><PlusIcon />{t('SettingsPage.providerCustomAdd')}</button>
+        </>}>{t('SettingsPage.providerEmptyHint')}</SettingsEmptyState>
         <div className="provider-account-alternative"><h3>{t('SettingsPage.providerAccountAlternative')}</h3><p>{t('SettingsPage.providerAccountHint')}</p>{accountsSupported && <button type="button" className="link-button" onClick={() => setSettingsOpen(true, 'accounts')}>{t('AgentAccounts.manage')}<ChevronRightIcon /></button>}</div>
       </> : <>
-        <div className="settings-section-toolbar"><p>{t('ModelProviderSettings.intro')}</p><button type="button" className="button primary" onClick={() => setDraft(draftOfPreset(MODEL_PROVIDER_PRESET_IDS[0]))}><PlusIcon />{t('ModelProviderSettings.add')}</button></div>
-        {providers.map((provider) => <ProviderRow key={provider.id} provider={provider} probe={probes[provider.id]?.revision === provider.revision ? probes[provider.id]?.result : undefined} onProbe={() => void probeProvider(provider.id)} onEdit={() => setDraft(draftOf(provider))} />)}
+        <div className="settings-section-toolbar"><h3>{t('ModelProviderSettings.configured', { count: providers.length })}</h3><button type="button" className="button primary" onClick={() => setDraft(draftOfPreset(MODEL_PROVIDER_PRESET_IDS[0]))}><PlusIcon />{t('ModelProviderSettings.add')}</button></div>
+        <div className="collab-table-wrap provider-directory"><table className="collab-table" aria-label={t('SettingsPage.modelProviders')}>
+          <thead><tr><th scope="col">{t('ProviderPicker.provider')}</th><th scope="col">{t('ModelProviderSettings.availableTo')}</th><th scope="col">{t('BrowserActions.status')}</th><th scope="col" className="collab-actions-heading">{t('Collaboration.actions')}</th></tr></thead>
+          <tbody>{providers.map((provider) => <ProviderRow key={provider.id} provider={provider} probe={probes[provider.id]?.revision === provider.revision ? probes[provider.id]?.result : undefined} onProbe={() => void probeProvider(provider.id)} onEdit={() => setDraft(draftOf(provider))} />)}
+          </tbody></table></div>
+        <p className="settings-note">{t('ModelProviderSettings.intro')}</p>
       </>}
     </div>
   )

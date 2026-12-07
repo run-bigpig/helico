@@ -9,6 +9,7 @@ import {
   RpcError,
   USAGE_WINDOW_KINDS,
   connectRpc,
+  conversationCrashed,
   coreUrl,
   type AgentCliStatus,
   type AgentKind,
@@ -77,6 +78,7 @@ export type OverviewPane = 'now' | 'stats'
 export type RoutinesTab = 'routines' | 'schedules'
 
 export type ConnectionState = 'waiting-for-core' | 'connecting' | 'connected'
+export type StartupPhase = 'connecting' | 'sessions' | 'workspace' | 'agents' | 'ready'
 
 // What the right-hand pane shows for the selected task.
 // terminal: a task's agent in a terminal · chat: a task started in the chat view, in its chat
@@ -98,11 +100,16 @@ export type LoginState = {
 
 export type CoreState = {
   connection: ConnectionState
+  // First launch only. Once ready, reconnects keep the current workspace visible.
+  startupPhase: StartupPhase
+  startupError: string | null
   rpc: RpcConnection | null
   tasks: Record<string, Task>
   conversations: Record<string, Conversation>
   // Conversations whose turn finished while the user was elsewhere, until they look.
   unseen: Readonly<Record<string, true>>
+  // Exit timestamps already seen in this window. The conversation still shows its failure.
+  viewedFailures: Readonly<Record<string, number>>
   section: Section
   selectedConversationId: string | null
   // The page a new conversation starts from while chats are the default (see ConversationDraft), and
@@ -208,8 +215,8 @@ export type CoreState = {
   accountUsage: AgentUsage[]
   // The agents' accounts (Settings → 账号), on a core that keeps them.
   accounts: AgentAccounts | null
-  // The agent whose usage card to open, asked from outside the status bar (a quota notification);
-  // the status bar clears it once open.
+  // The agent whose usage card to open from a quota notification;
+  // kept until dismissed so explicitly opening a notification also works with hidden badges.
   usageCardAgent: AgentKind | null
   // null until core answers sources.list.
   sources: SourceDescriptor[] | null
@@ -258,10 +265,13 @@ export type CoreState = {
 
 export const useCore = create<CoreState>()(() => ({
   connection: 'connecting',
+  startupPhase: 'connecting',
+  startupError: null,
   rpc: null,
   tasks: {},
   conversations: {},
   unseen: {},
+  viewedFailures: {},
   section: 'tasks',
   selectedConversationId: null,
   conversationDraft: false,
@@ -394,8 +404,6 @@ export function selectTask(id: string | null, view?: TaskView): void {
     const chat = view ? view === 'chat' && Boolean(task?.conversationId) : task?.conversationId && task.status !== 'done' && task.status !== 'abandoned'
     return {
       selectedId: id,
-      // Opening its chat is looking at the reply its row marked as new.
-      ...(chat && task?.conversationId ? { unseen: withoutUnseen(s.unseen, task.conversationId) } : {}),
       taskMemberConversationId: null,
       inspectorFile: s.section === 'tasks' && s.selectedId === id ? s.inspectorFile : null,
       section: 'tasks',
@@ -776,10 +784,9 @@ export function selectConversation(id: string | null): void {
   const s = useCore.getState()
   const current = s.section === 'conversations' ? s.selectedConversationId : null
   setSplitPanes(panesAfterSelect(savedPanes(), current, id))
-  useCore.setState((s) => {
-    const { [id ?? '']: _seen, ...unseen } = s.unseen
-    return { selectedConversationId: id, section: 'conversations', inspectorFile: s.section === 'conversations' && s.selectedConversationId === id ? s.inspectorFile : null, settingsOpen: false, worktreesOpen: false, routinesOpen: false, overviewOpen: false, inboxOpen: false, conversationDraft: false, unseen }
-  })
+  useCore.setState((s) => ({
+    selectedConversationId: id, section: 'conversations', inspectorFile: s.section === 'conversations' && s.selectedConversationId === id ? s.inspectorFile : null, settingsOpen: false, worktreesOpen: false, routinesOpen: false, overviewOpen: false, inboxOpen: false, conversationDraft: false
+  }))
   if (id) markRoutineRunSeen(id)
 }
 
@@ -858,15 +865,78 @@ export function markRoutineRunSeen(conversationId: string): void {
   void rpc.call('routines.markSeen', { runId: conversationId }).catch(() => {})
 }
 
-// A turn that was going and is now over, in a conversation the user is not looking at. A
-// routine's conversation is left out: core keeps whether its run was looked at.
+function chatWindowInFront(): boolean {
+  return typeof document === 'undefined' || (!document.hidden && document.hasFocus())
+}
+
+export function maximizedUtilityPanel(s: CoreState): UtilityPanelKind | undefined {
+  if (s.browserPanelOpen && s.browserMaximized) return 'browser'
+  if (s.terminalPanelOpen && s.terminalMaximized) return 'terminal'
+  if (s.portsPanelOpen && s.portsMaximized) return 'ports'
+  if (s.filesPanelOpen && s.filesMaximized) return 'files'
+  if (s.gitPanelOpen && s.gitMaximized) return 'git'
+  return undefined
+}
+
+function visibleChatIds(s: CoreState): readonly string[] {
+  if (nonChatPage(s) !== null || maximizedUtilityPanel(s)) return []
+  if (s.section === 'conversations' && s.selectedConversationId) {
+    const panes = visiblePanes(s)
+    return panes?.every((id) => s.conversations[id]) ? panes : [s.selectedConversationId]
+  }
+  if (s.section === 'tasks' && s.selectedId) {
+    const id = s.taskMemberConversationId ?? s.tasks[s.selectedId]?.conversationId
+    if (id) return [id]
+  }
+  return []
+}
+
+function readVisibleChats(): void {
+  if (!chatWindowInFront()) return
+  const s = useCore.getState()
+  let { unseen, viewedFailures } = s
+  for (const id of visibleChatIds(s)) {
+    if (unseen[id]) {
+      const { [id]: _seen, ...remaining } = unseen
+      unseen = remaining
+    }
+    const conversation = s.conversations[id]
+    const exit = conversation?.lastExit
+    if (conversation && exit && conversationCrashed(conversation) && viewedFailures[id] !== exit.at) {
+      viewedFailures = { ...viewedFailures, [id]: exit.at }
+    }
+  }
+  if (unseen !== s.unseen || viewedFailures !== s.viewedFailures) useCore.setState({ unseen, viewedFailures })
+}
+
+useCore.subscribe((next, previous) => {
+  const shown = visibleChatIds(next)
+  const before = visibleChatIds(previous)
+  if (shown.length !== before.length || shown.some((id, i) => id !== before[i] ||
+      next.conversations[id] !== previous.conversations[id] || next.unseen[id] !== previous.unseen[id])) readVisibleChats()
+})
+
+export function followVisibleChats(): () => void {
+  window.addEventListener('focus', readVisibleChats)
+  document.addEventListener('visibilitychange', readVisibleChats)
+  const unsubscribe = usePreferences.subscribe((next, previous) => {
+    if (next.splitPanes !== previous.splitPanes) readVisibleChats()
+  })
+  readVisibleChats()
+  return () => {
+    window.removeEventListener('focus', readVisibleChats)
+    document.removeEventListener('visibilitychange', readVisibleChats)
+    unsubscribe()
+  }
+}
+
+// A turn that was going and is now over, in a conversation the user is not looking at. Routine
+// runs keep their own read status in core.
 function finishedUnseen(s: CoreState, previous: Conversation | undefined, next: Conversation): boolean {
   if (next.delegation?.open || isHelper(next) || next.routineId || next.discussionId || next.squadRunId || next.parentConversationId) return false
   const working = previous?.chat?.turn === 'running' || previous?.chat?.turn === 'awaiting'
-  // Both columns of a split are in view: neither one finishing is news. Nor is a task's chat open.
-  const looking = s.section === 'conversations' && (s.selectedConversationId === next.id || Boolean(visiblePanes(s)?.includes(next.id)))
-    || s.section === 'tasks' && s.view === 'chat' && s.selectedId !== null && s.tasks[s.selectedId]?.conversationId === next.id
-  return working && next.chat?.turn !== 'running' && next.chat?.turn !== 'awaiting' && !looking
+  return working && next.chat?.turn !== 'running' && next.chat?.turn !== 'awaiting' &&
+    !(chatWindowInFront() && visibleChatIds(s).includes(next.id))
 }
 
 // An issue as the new-conversation page shows it: which inbox it is in, and what to call it.
@@ -1030,15 +1100,7 @@ export function setInboxTab(key: string): void {
 }
 
 export function showView(view: TaskView): void {
-  useCore.setState((s) => {
-    const conversationId = view === 'chat' && s.selectedId ? s.tasks[s.selectedId]?.conversationId : null
-    return { view, ...(conversationId ? { unseen: withoutUnseen(s.unseen, conversationId) } : {}) }
-  })
-}
-
-function withoutUnseen(unseen: CoreState['unseen'], id: string): CoreState['unseen'] {
-  const { [id]: _seen, ...rest } = unseen
-  return rest
+  useCore.setState({ view })
 }
 
 export function setTaskStarting(id: string, starting: boolean): void {
@@ -1065,7 +1127,12 @@ export function setNewTaskOpen(open: boolean, draft: NewTaskDraft | null = null)
 }
 
 export function setSettingsOpen(open: boolean, section: string | null = null): void {
-  useCore.setState({ settingsOpen: open, settingsSection: section, ...(open ? { overviewOpen: false } : {}) })
+  useCore.setState({
+    settingsOpen: open,
+    settingsSection: section,
+    ...(open ? { overviewOpen: false } : {}),
+    ...(!open || (section !== 'agents' && section !== 'usage') ? { usageCardAgent: null } : {})
+  })
 }
 
 export function openGit(workspace?: string): void {
@@ -1103,8 +1170,9 @@ export function setSchedulesOpen(open: boolean): void {
   setRoutinesOpen(open, 'schedules')
 }
 
-// Without a tab, the page opens on the one it was left on.
+// Quota notifications lead to the agent that now owns the quota card.
 export function openUsageCard(agent: AgentKind | null): void {
+  if (agent) setSettingsOpen(true, 'agents')
   useCore.setState({ usageCardAgent: agent })
 }
 
@@ -1181,7 +1249,7 @@ export function openConversationTarget(id: string): void {
   else selectConversation(id)
 }
 
-export function openAttentionItem(item: ActionableItem): void {
+export function openAttentionItem(item: Pick<ActionableItem, 'target' | 'conversationId'>): void {
   if (item.target.kind === 'conversation') {
     if (useCore.getState().conversations[item.target.id]) openConversationTarget(item.target.id)
   } else {
@@ -1189,7 +1257,9 @@ export function openAttentionItem(item: ActionableItem): void {
     if (!task || task.status === 'done' || task.status === 'abandoned') return
     selectTask(task.id)
     const member = item.conversationId ? useCore.getState().conversations[item.conversationId] : null
-    if (member?.squadRunId) useCore.setState({ taskMemberConversationId: member.id, view: 'chat', inspectorOpen: true, taskInspectorTab: 'squad' })
+    if (member?.squadRunId && useCore.getState().squadRuns[member.squadRunId]?.taskId === task.id) {
+      useCore.setState({ taskMemberConversationId: member.id, view: 'chat', inspectorOpen: true, taskInspectorTab: 'squad' })
+    }
     if (task.status === 'review' && task.conversationId) showTaskChanges()
   }
 }
@@ -1222,6 +1292,15 @@ function withUsage(list: AgentUsage[], accounts: AgentAccounts | null): Pick<Cor
   return { accountUsage: list, usage: byAgent(list, accounts) }
 }
 
+function usageKey(entry: AgentUsage): string {
+  return `${entry.agent}/${usageAccount(entry)}`
+}
+
+function readingsForExistingAccounts(list: AgentUsage[], accounts: AgentAccounts | null): AgentUsage[] {
+  return accounts ? list.filter((entry) => !accountsSupported(entry.agent) ||
+    accounts.accounts.some((account) => account.agent === entry.agent && account.id === usageAccount(entry))) : list
+}
+
 export async function refreshUsage(): Promise<void> {
   const usage = await perform((rpc) => rpc.call('usage.refresh', { windowKinds: [...USAGE_WINDOW_KINDS] }))
   if (usage) {
@@ -1239,10 +1318,6 @@ export async function addAccount(agent: AgentKind, label: string | null, key?: A
 
 export async function setAccountKey(agent: AgentKind, id: string, key: AccountKey): Promise<boolean> {
   return await perform((rpc) => rpc.call('accounts.setKey', { agent, id, key })) !== null
-}
-
-export async function setConversationAccount(id: string, account: string | null): Promise<void> {
-  await perform((rpc) => rpc.call('conversations.setAccount', { id, account }))
 }
 
 // Whether core adds accounts that sign in with an API key (accounts.add's key).
@@ -1304,13 +1379,13 @@ function patchLogin(flowId: string, patch: (login: LoginState) => Partial<LoginS
 export async function startLogin(provider: string, instance: string, name: string): Promise<void> {
   const flowId = crypto.randomUUID()
   useCore.setState({ login: { provider, instance, name, flowId, prompt: null, notices: [], result: null } })
-  const started = await perform((rpc) => rpc.call('sources.login', { provider, instance, flowId }))
+  const started = await perform((rpc) => rpc.call('sources.login', { provider, instance, flowId, supportsMultiSelect: true }))
   if (!started) {
     useCore.setState((s) => (s.login?.flowId === flowId ? { login: null } : {}))
   }
 }
 
-export async function answerLogin(value: string): Promise<void> {
+export async function answerLogin(value: RpcParams<'sources.answer'>['value']): Promise<void> {
   const { login } = useCore.getState()
   if (!login?.prompt) {
     return
@@ -1584,19 +1659,35 @@ function optionalDomain(error: unknown): [] {
   throw error
 }
 
-export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
+function setStartupPhase(startupPhase: StartupPhase): void {
+  if (useCore.getState().startupPhase !== 'ready') useCore.setState({ startupPhase })
+}
+
+export function startCoreConnection(scope: 'app' | 'requests' | 'pets' = 'app'): void {
   const full = scope === 'app'
   void (async () => {
     for (;;) {
-      const endpoint = await resolveCoreEndpoint()
-      if (!endpoint) {
-        useCore.setState({ connection: 'waiting-for-core', rpc: null })
-        await sleep(RETRY_MS)
-        continue
-      }
+      let connection: RpcConnection | null = null
       try {
+        setStartupPhase('connecting')
+        const endpoint = await resolveCoreEndpoint()
+        if (!endpoint) {
+          useCore.setState({ connection: 'waiting-for-core', rpc: null })
+          await sleep(RETRY_MS)
+          continue
+        }
         useCore.setState({ connection: 'connecting' })
         const rpc = await connectRpc(coreUrl(endpoint))
+        connection = rpc
+        if (scope === 'pets') {
+          useCore.setState({ rpc, connection: 'connected' })
+          await rpc.closed
+          useCore.setState({ rpc: null, connection: 'connecting' })
+          await sleep(RETRY_MS)
+          continue
+        }
+        let connectionClosed = false
+        void rpc.closed.then(() => { connectionClosed = true })
         let initialized = false
         const taskChanges = new Map<string, Task | null>()
         const conversationChanges = new Map<string, Conversation | null>()
@@ -1604,6 +1695,8 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
         let changedRoutines: Routine[] | null = null
         const runChanges = new Map<string, SquadRun | null>()
         const squadChanges = new Map<string, Squad | null>()
+        const usageChanges = new Map<string, AgentUsage>()
+        let changedAccounts: AgentAccounts | null = null
         const profileChanges = new Map<string, AgentProfile | null>()
         rpc.on('agentProfiles.changed', ({ profile }) => {
           if (!initialized) profileChanges.set(profile.id, profile)
@@ -1648,7 +1741,9 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
           if (!initialized) conversationChanges.set(id, null)
           useCore.setState((s) => {
             const { [id]: _removed, ...conversations } = s.conversations
-            return { conversations, selectedConversationId: s.selectedConversationId === id ? other : s.selectedConversationId }
+            const { [id]: _seen, ...unseen } = s.unseen
+            const { [id]: _viewed, ...viewedFailures } = s.viewedFailures
+            return { conversations, unseen, viewedFailures, selectedConversationId: s.selectedConversationId === id ? other : s.selectedConversationId }
           })
         })
         rpc.on('conversations.chatItems', ({ conversationId, items, replaceStage }) => receiveChatItems(conversationId, items, replaceStage))
@@ -1660,14 +1755,15 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
         rpc.on('system.agentCliChanged', ({ status }) => useCore.setState((s) => ({ agentCli: mergeCliStatuses(s.agentCli, [status]) })))
         rpc.on('system.environmentChanged', ({ environment }) => useCore.setState({ environment }))
         rpc.on('browser.tabsChanged', ({ conversationId, tabs }) => receiveBrowserTabs(conversationId, tabs))
-        rpc.on('usage.changed', ({ usage }) =>
-          useCore.setState((s) => withUsage([...s.accountUsage.filter((entry) => entry.agent !== usage.agent || usageAccount(entry) !== usageAccount(usage)), usage], s.accounts))
-        )
-        rpc.on('accounts.changed', ({ accounts }) => useCore.setState((s) => ({
-          accounts,
-          // A reading of an account removed goes with it.
-          ...withUsage(s.accountUsage.filter((entry) => !accountsSupported(entry.agent) || accounts.accounts.some((each) => each.agent === entry.agent && each.id === usageAccount(entry))), accounts)
-        })))
+        rpc.on('usage.changed', ({ usage }) => {
+          const key = usageKey(usage)
+          if (!initialized) usageChanges.set(key, usage)
+          useCore.setState((s) => withUsage([...s.accountUsage.filter((entry) => usageKey(entry) !== key), usage], s.accounts))
+        })
+        rpc.on('accounts.changed', ({ accounts }) => {
+          if (!initialized) changedAccounts = accounts
+          useCore.setState((s) => ({ accounts, ...withUsage(readingsForExistingAccounts(s.accountUsage, accounts), accounts) }))
+        })
         rpc.on('sources.listChanged', ({ sources }) => useCore.setState({ sources }))
         rpc.on('sources.autoInvestigationChanged', ({ provider, instance, info }) => useCore.setState((s) => ({
           sources: s.sources?.map((source) => source.provider === provider ? { ...source, instances: source.instances.map((entry) => entry.instance === instance ? { ...entry, autoInvestigation: info } : entry) } : source) ?? null
@@ -1721,14 +1817,19 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
         rpc.on('sources.loginFinished', ({ flowId, account, problem }) =>
           patchLogin(flowId, () => ({ prompt: null, result: { account, problem } }))
         )
+        setStartupPhase('sessions')
         const tasks = await rpc.call('tasks.list', {})
         let conversations: Record<string, Conversation> | null = null
         let summaryError: string | null = null
         try {
           conversations = await fetchAttentionSummaries(rpc)
         } catch (error) {
+          // A failed first snapshot must not open an apparently empty workspace.
+          if (useCore.getState().startupPhase !== 'ready') throw error
           summaryError = error instanceof Error ? error.message : String(error)
         }
+        setStartupPhase('workspace')
+        usageChanges.clear()
         const usage = full ? await rpc.call('usage.list', { windowKinds: [...USAGE_WINDOW_KINDS] }).catch(() => null) : null
         // An independently deployed core may omit the sources domain.
         const sources = full ? await rpc.call('sources.list', {}).catch(optionalDomain) : []
@@ -1742,29 +1843,43 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
         const terminalCommands = full && rpc.features.includes('terminal-commands') ? await rpc.call('terminalCommands.list', {}).catch(() => []) : []
         // Asked only of a core that has one, and never waited for: it starts the host when it is down.
         if (full && rpc.features.includes('browser')) void rpc.call('browser.status', {}).then((status) => useCore.setState({ browser: status })).catch(() => {})
-        if (full && rpc.features.includes('bookmarks')) void rpc.call('bookmarks.list', {}).then((bookmarks) => useCore.setState({ bookmarks })).catch(() => {})
         if (full && rpc.features.includes('keep-awake')) void rpc.call('system.awakeStatus', {}).then((awake) => useCore.setState({ awake })).catch(() => {})
-        // What is left to do everywhere, for the overview; todos.changed keeps it current.
-        if (full && rpc.features.includes('todo-overview')) void rpc.call('todos.open', {}).then((open) => open.forEach(({ conversationId, groups }) => receiveTodos(conversationId, groups))).catch(() => {})
-        if (full && (rpc.features.includes('prompt-suggestions') || rpc.features.includes('conversation-todos') || rpc.features.includes('conversation-references'))) {
-          void rpc.call('system.chatSettings', {}).then((chatSettings) => useCore.setState({ chatSettings })).catch(() => {})
-        }
         const schedules = full && rpc.features.includes('schedules') ? await rpc.call('schedules.list', {}).catch(() => []) : []
         const routines = full && rpc.features.includes('routines') ? await rpc.call('routines.list', {}).catch(() => []) : []
         const activeSquadRuns = full && rpc.features.includes('squads') ? await rpc.call('squads.activeRuns', {}) : []
         const agentProfiles = full && rpc.features.includes('agent-profiles') ? await rpc.call('agentProfiles.list', {}) : []
         const squads = full && rpc.features.includes('squads') ? await rpc.call('squads.list', {}) : []
         const discussions = full && rpc.features.includes('discussions') ? await rpc.call('discussions.list', {}).catch(() => []) : []
-        if (full && rpc.features.includes('chat-commands')) void rpc.call('chatCommands.list', {}).then((chatCommands) => useCore.setState({ chatCommands })).catch(() => {})
-        if (full && rpc.features.includes('skills-library')) void rpc.call('skills.list', {}).then((skillRepos) => useCore.setState({ skillRepos })).catch(() => {})
-        if (full && rpc.features.includes('mcp-servers')) void rpc.call('mcpServers.list', {}).then((mcpServers) => useCore.setState({ mcpServers })).catch(() => {})
+        const workspaceLoads: Promise<unknown>[] = []
+        if (full && rpc.features.includes('bookmarks')) workspaceLoads.push(rpc.call('bookmarks.list', {}).then((bookmarks) => useCore.setState({ bookmarks })))
+        // What is left to do everywhere, for the overview; todos.changed keeps it current.
+        if (full && rpc.features.includes('todo-overview')) workspaceLoads.push(rpc.call('todos.open', {}).then((open) => open.forEach(({ conversationId, groups }) => receiveTodos(conversationId, groups))))
+        if (full && (rpc.features.includes('prompt-suggestions') || rpc.features.includes('conversation-todos') || rpc.features.includes('conversation-references'))) {
+          workspaceLoads.push(rpc.call('system.chatSettings', {}).then((chatSettings) => useCore.setState({ chatSettings })))
+        }
+        if (full && rpc.features.includes('chat-commands')) workspaceLoads.push(rpc.call('chatCommands.list', {}).then((chatCommands) => useCore.setState({ chatCommands })))
+        if (full && rpc.features.includes('skills-library')) workspaceLoads.push(rpc.call('skills.list', {}).then((skillRepos) => useCore.setState({ skillRepos })))
+        if (full && rpc.features.includes('mcp-servers')) workspaceLoads.push(rpc.call('mcpServers.list', {}).then((mcpServers) => useCore.setState({ mcpServers })))
         // A list that answers after a change was announced would be the older of the two.
-        if (full && rpc.features.includes('plugins')) void rpc.call('plugins.list', {}).then((plugins) => { if (!pluginsChanged) receivePlugins(plugins) }).catch(() => {})
-        const accounts = full && rpc.features.includes('agent-accounts') ? await rpc.call('accounts.list', {}).catch(() => null) : null
-        if (full && rpc.features.includes('environment')) void rpc.call('system.environment', {}).then((environment) => useCore.setState({ environment })).catch(() => {})
+        if (full && rpc.features.includes('plugins')) workspaceLoads.push(rpc.call('plugins.list', {}).then((plugins) => { if (!pluginsChanged) receivePlugins(plugins) }))
+        // Attach handlers immediately: a resource may fail while other snapshots are loading.
+        const workspaceLoaded = Promise.allSettled(workspaceLoads)
+        changedAccounts = null
+        const accountSnapshot = full && rpc.features.includes('agent-accounts') ? await rpc.call('accounts.list', {}).catch(() => null) : null
+        const workspaceResults = await workspaceLoaded
+        const workspaceFailure = workspaceResults.find((result) => result.status === 'rejected')
+        if (workspaceFailure?.status === 'rejected' && useCore.getState().startupPhase !== 'ready') throw workspaceFailure.reason
+        setStartupPhase('agents')
+        const environment = full && rpc.features.includes('environment') ? await rpc.call('system.environment', {}) : null
+        if (connectionClosed) throw new Error(t('StartupScreen.connectionLost'))
+        const accounts = changedAccounts ?? accountSnapshot
+        const readings = [...(usage ?? []).filter((entry) => !usageChanges.has(usageKey(entry))), ...usageChanges.values()]
         useCore.setState((s) => ({
           rpc,
           connection: 'connected',
+          startupPhase: 'ready',
+          startupError: null,
+          environment,
           tasks: replaySummaryChanges(tasks, taskChanges),
           conversations: replaySummaryChanges(Object.values(conversations ?? s.conversations), conversationChanges),
           schedules: changedSchedules ?? schedules,
@@ -1777,7 +1892,7 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
           attentionSummaryLoading: false,
           attentionSummaryError: summaryError,
           accounts,
-          ...(usage ? withUsage(usage, accounts) : { usage: null, accountUsage: [] }),
+          ...(usage || readings.length ? withUsage(readingsForExistingAccounts(readings, accounts), accounts) : { usage: null, accountUsage: [] }),
           sources,
           pullRequests,
           modelProviders,
@@ -1792,11 +1907,16 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
           ...(s.section === 'plugin' && !rpc.features.includes('plugin-pages') ? { section: 'conversations' as const, pluginPage: null } : {})
         }))
         initialized = true
+        usageChanges.clear()
         taskChanges.clear()
         conversationChanges.clear()
         await rpc.closed
-      } catch {
-        // Fall through to retry; the badge already shows we're not connected.
+      } catch (error) {
+        // Close failed initializations so old subscriptions cannot update a later attempt.
+        connection?.close()
+        if (useCore.getState().startupPhase !== 'ready') {
+          useCore.setState({ startupError: error instanceof Error ? error.message : String(error) })
+        }
       }
       // A sign-in belongs to the connection that started it; core has dropped it.
       useCore.setState({ rpc: null, connection: 'connecting', login: null, environment: null })

@@ -343,6 +343,8 @@ func mergeSnapshot(latest protocol.SourceSnapshot, previous *protocol.SourceSnap
 	if previous != nil && latest.ImagesFetchedAt == nil {
 		latest.Images = previous.Images
 		latest.ImagesFetchedAt = previous.ImagesFetchedAt
+		latest.ImageReferences = previous.ImageReferences
+		latest.InlineMarkdown = protocol.ClipText(bindSourceImages(latest.InlineMarkdown, latest.ImageReferences), 50_000)
 		if latest.ImagesFetchedAt == nil {
 			latest.ImagesFetchedAt = &previous.FetchedAt
 		}

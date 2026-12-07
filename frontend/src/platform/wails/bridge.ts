@@ -1,4 +1,5 @@
 import { getLocale } from '../../i18n'
+import type { DesktopPetBridge } from '../../desktop-pet'
 import type { NativeFileDrop } from '../../desktop-bridge'
 import { nativeLocalPathForFile, nativePathForFile, registerNativeFiles } from '../../native-file-paths'
 import { matchesShortcut, ShortcutAction, ShortcutSettings, shortcutWorksInBrowser } from '../../../../shared/keyboard-shortcuts'
@@ -52,6 +53,15 @@ export async function installDesktopBridge(): Promise<void> {
   const pluginPages = await import('../../../bindings/helico/internal/content/pluginpages')
 
   const [platform, projectRepository] = await Promise.all([desktop.Platform(), desktop.ProjectRepository()])
+  const pet = platform === 'win32' ? await import('../../../bindings/helico/internal/windows/desktoppet') : undefined
+  const desktopPet: DesktopPetBridge | undefined = pet && {
+    ...pet,
+    State: () => pet.State() as ReturnType<DesktopPetBridge['State']>,
+    onDisplay: (listener) => Events.On('helico:desktop-pet-display', ({ data }) => listener(data)),
+    onState: (listener) => Events.On('helico:desktop-pet-state', ({ data }) => listener(data)),
+    onGesture: (listener) => Events.On('helico:desktop-pet-gesture', ({ data }) => listener(data)),
+    onGaze: (listener) => Events.On('helico:desktop-pet-gaze', ({ data }) => listener(data ?? null)),
+  }
   const shortcutPlatform = platform === 'win32' || platform === 'darwin' ? platform : 'linux'
   if (platform !== 'darwin') followAutoHideMenu(menu.SetVisible)
   let titleBarUpdate = Promise.resolve()
@@ -87,6 +97,7 @@ export async function installDesktopBridge(): Promise<void> {
   }
   window.helico = {
     platform,
+    desktopPet,
     projectRepository,
     setLanguage: menu.SetLanguage,
     setTheme: (value) => {
@@ -117,6 +128,7 @@ export async function installDesktopBridge(): Promise<void> {
     readClipboardImage: platform === 'linux' ? files.ReadClipboardImage : undefined,
     writeClipboardImage: platform === 'linux' ? files.WriteClipboardImage : undefined,
     readLocalDropImage: files.ReadLocalDropImage,
+    saveImage: (filename, data) => files.SaveImage(filename, data, getLocale()),
     putDropped: (path) => files.PutDropped(path, getLocale()),
     pickPlugin: (kind) => files.PickPlugin(kind, getLocale()),
     browserShow: (tabId) => presentation.show(typeof tabId === 'string' ? tabId : null),

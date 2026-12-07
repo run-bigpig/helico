@@ -6,8 +6,8 @@ import { providerEndpoint, type ModelProvider, type ModelProviderProbe } from '.
 export type ProviderReadiness = Readonly<Record<string, { revision: number; result: ModelProviderProbe | 'running' }>>
 
 export type AgentReadiness =
-  | { state: 'checking' | 'unsupported' | 'disabled' | 'missing' | 'cli-missing' | 'incompatible-version' | 'probe-failed' | 'needs-check' | 'needs-account' | 'needs-provider' | 'unknown-auth' | 'authorize-on-use' }
-  | { state: 'ready'; via: 'account' }
+  | { state: 'checking' | 'unsupported' | 'disabled' | 'missing' | 'cli-missing' | 'incompatible-version' | 'probe-failed' | 'needs-check' | 'needs-account' | 'needs-provider' | 'provider-credentials-missing' | 'unknown-auth' | 'authorize-on-use' }
+  | { state: 'ready'; via: 'account' | 'api-key' | 'access-key' | 'external-provider' }
   | { state: 'ready'; via: 'provider'; provider: ModelProvider }
   | { state: 'provider-failed'; provider: ModelProvider; message: string | null }
 
@@ -22,6 +22,7 @@ export function agentReadiness(agent: AgentKind, environment: Pick<Environment, 
   }
   if (check.problem) return { state: check.problem }
   if (check.status === 'unknown') return { state: 'needs-check' }
+  if (check.authMode === 'api-key' || check.authMode === 'access-key' || check.authMode === 'external-provider') return { state: 'ready', via: check.authMode }
   if (check.signedIn === true) return { state: 'ready', via: 'account' }
   const compatible = providers.filter((entry) => entry.hasKey && providerEndpoint(entry, agent) !== null)
   const failure = (entry: ModelProvider): ModelProviderProbe | null => {
@@ -32,9 +33,10 @@ export function agentReadiness(agent: AgentKind, environment: Pick<Environment, 
   if (provider) return { state: 'ready', via: 'provider', provider }
   const failed = compatible[0]
   if (failed) return { state: 'provider-failed', provider: failed, message: failure(failed)?.checks.find((entry) => !entry.ok)?.message ?? null }
+  if (check.authMode === 'external-provider-incomplete') return { state: 'provider-credentials-missing' }
   const setup = agentDescriptor(agent).setup
-  if (setup === 'first-use') return { state: 'authorize-on-use' }
   if (check.signedIn === null) return { state: 'unknown-auth' }
+  if (setup === 'first-use') return { state: 'authorize-on-use' }
   return { state: setup === 'provider' ? 'needs-provider' : 'needs-account' }
 }
 

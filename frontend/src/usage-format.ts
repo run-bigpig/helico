@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { tightestWindow, type AgentUsage, type GlobalResets, type ResetCreditOutcome, type UsageWindow } from '@helico/protocol'
 import type { Preferences } from './preferences'
 
-// How usage numbers read wherever they show: the status bar, and next to an agent being picked.
+// How usage numbers read on external agent badges and wherever an agent is picked.
 
 export function useNow(intervalMs: number): number {
   const [now, setNow] = useState(Date.now)

@@ -70,7 +70,7 @@ func (s *Server) draftPullRequest(ctx context.Context, task protocol.Task, path 
 		if err != nil {
 			return pullRequestDraft{}, err
 		}
-		provider, _, err = s.modelProviderForStage(ctx, conversation.ModelProvider, conversation.ID, *task.Agent, false)
+		provider, _, err = s.providerForConversation(ctx, conversation)
 		if err != nil {
 			return pullRequestDraft{}, err
 		}

@@ -26,6 +26,13 @@ func readChatLog(path string, chat *chatDriver) (int64, error) {
 }
 
 func visitChatLog(path string, visit func(chatRecord)) error {
+	return visitChatLogWhile(path, func(record chatRecord) bool {
+		visit(record)
+		return true
+	})
+}
+
+func visitChatLogWhile(path string, visit func(chatRecord) bool) error {
 	file, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -44,8 +51,8 @@ func visitChatLog(path string, visit func(chatRecord)) error {
 			return err
 		}
 		var record chatRecord
-		if json.Unmarshal(line, &record) == nil {
-			visit(record)
+		if json.Unmarshal(line, &record) == nil && !visit(record) {
+			return nil
 		}
 	}
 }

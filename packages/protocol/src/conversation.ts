@@ -70,7 +70,7 @@ export const Conversation = z.object({
     permissionMode: z.string().nullable(),
     model: z.string().nullable(),
     effort: z.string().nullable(),
-    // The account chosen for it (conversations.setAccount); null: the agent's active one. Older
+    // A pinned account saved by older clients; null follows the agent's active account. Older
     // cores leave it out.
     account: z.string().nullable().optional()
   }).optional(),
@@ -110,6 +110,7 @@ export const Conversation = z.object({
   // what its agent's next stage runs on. Older cores leave both out.
   modelProvider: ModelProviderId.nullable().optional(),
   route: ConversationRoute.nullable().optional(),
+  authenticationPending: z.boolean().optional(),
   // Opened for someone asking from a chat platform: locked down, kept out of every list, and
   // spoken in by core alone (docs/CHANNELS.md). Older cores leave it out.
   channel: ConversationChannel.nullable().optional()

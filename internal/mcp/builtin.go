@@ -50,7 +50,7 @@ func RunBuiltin(ctx context.Context, options BuiltinOptions) error {
 		if err := builtinCoreCall(ctx, options.Home, "conversations.get", map[string]string{"id": options.Conversation}, &conversation); err != nil {
 			return err
 		}
-		options.PlanOnly = options.PlanOnly || conversation.WorkspaceReadOnly || conversation.DiscussionID != nil
+		options.PlanOnly = options.PlanOnly || conversation.PlanOnly || conversation.WorkspaceReadOnly || conversation.DiscussionID != nil
 		options.NoTodos = options.NoTodos || conversation.DiscussionID != nil || conversation.ParentConversationID != nil || conversation.SquadRunID != nil
 	}
 	server := sdk.NewServer(&sdk.Implementation{Name: "helico", Version: "0.0.0"}, &sdk.ServerOptions{Capabilities: &sdk.ServerCapabilities{}})
@@ -63,6 +63,9 @@ func RunBuiltin(ctx context.Context, options BuiltinOptions) error {
 		registerBrowserTools(server, options)
 		registerTerminalTools(server, options)
 		registerPullRequestTools(server, options, conversation.TaskID)
+		if conversation.TaskID != nil {
+			registerPluginTools(ctx, server, options)
+		}
 		if conversation.SquadRunID != nil || conversation.TaskID != nil && conversation.WorkspaceReadOnly && !conversation.PlanOnly {
 			registerSquadTools(ctx, server, options)
 		}

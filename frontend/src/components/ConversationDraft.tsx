@@ -31,8 +31,7 @@ import { composerDraft, EMPTY_DRAFT, saveComposerDraft } from '../composer-draft
 import { inboxKey, investigationMode, rememberInvestigationProjects } from '../source-inboxes'
 import { rememberedPick, type DraftChoice } from '../draft-choices'
 import { catalogKey, providerFor } from '../model-provider-choice'
-import { ProviderPicker } from './ProviderPicker'
-import { AccountPicker } from './AccountPicker'
+import { BoundModelPicker } from './BoundModelPicker'
 import { ModelsUnavailableNote } from './ModelsUnavailableNote'
 import { DraftModeSwitch } from './DraftModeSwitch'
 import { AgentAvatar } from './AgentAvatar'
@@ -83,12 +82,16 @@ export function ConversationDraft() {
   const [picks, setPicks] = useState<Partial<Record<AgentKind, { model?: string; effort?: string }>>>(() => initial ? {
     [initial.agent]: { model: initial.model ?? undefined, effort: initial.effort ?? undefined }
   } : profile ? { [profile.agent]: { model: profile.model ?? undefined, effort: profile.effort ?? undefined } } : carry?.agent && carry.model ? { [carry.agent]: { model: carry.model } } : {})
-  // The model provider picked, for whichever agent it serves; null is the agent's own account.
-  const [providerId, setProviderId] = useState<string | null>(() => profile?.modelProvider ?? initial?.modelProvider ?? carry?.modelProvider ?? null)
+  const defaults = useCore((s) => s.accounts?.defaultModels)
+  const [providerPicks, setProviderPicks] = useState<Partial<Record<AgentKind, string | null>>>(() => {
+    const previous = initial ?? carry
+    return previous?.agent ? { [previous.agent]: previous.modelProvider ?? null } : {}
+  })
   const providers = useCore((s) => s.modelProviders)
-  const providerOf = (kind: AgentKind | null) => providerFor(providers, providerId, kind)
-  // The account picked for each agent, kept for the conversation; unpicked follows the active one.
-  const [accountPicks, setAccountPicks] = useState<Partial<Record<AgentKind, string>>>({})
+  const bindingsSupported = useCore((s) => s.rpc?.features.includes('agent-model-bindings') ?? false)
+  const explicitProviderOf = (kind: AgentKind | null) => profile ? profile.modelProvider ?? null : kind ? providerPicks[kind] ?? null : null
+  const followsDefault = (kind: AgentKind | null) => Boolean(bindingsSupported && kind && !explicitProviderOf(kind) && !picks[kind]?.model)
+  const providerOf = (kind: AgentKind | null) => providerFor(providers, followsDefault(kind) && kind ? defaults?.[kind]?.modelProvider : explicitProviderOf(kind), kind)
   // Each agent's models (a provider's where it runs on one), asked for once it is picked; absent
   // while asking, null when core cannot say.
   const [catalogs, setCatalogs] = useState<Record<string, ChatCatalog | null>>({})
@@ -150,8 +153,8 @@ export function ConversationDraft() {
   // A page starts where the agent was last started from it; a provider's models are its own.
   const draftChoices = usePreferences((s) => s.draftChoices)
   const remembered = agent && !provider && !profile ? draftChoices[agent] : undefined
-  const pick = (agent ? picks[agent] : undefined) ?? rememberedPick(remembered, catalog?.models)
-  const modelId = pick.model ?? catalog?.models.find((each) => each.isDefault)?.id ?? null
+  const pick = (agent ? picks[agent] : undefined) ?? (bindingsSupported ? {} : rememberedPick(remembered, catalog?.models))
+  const modelId = pick.model ?? (agent && followsDefault(agent) ? defaults?.[agent]?.model : undefined) ?? catalog?.models.find((each) => each.isDefault)?.id ?? null
   const model = catalog?.models.find((each) => each.id === modelId)
   const efforts = model?.efforts ?? []
   // A mode the model or settings no longer allow falls back to that agent's available default.
@@ -188,12 +191,11 @@ export function ConversationDraft() {
 
   const chosen = {
     ...(optionsSupported ? { permissionMode: mode ?? undefined, ...(pick.model ? { model: pick.model } : {}), ...(effort ? { effort } : {}) } : {}),
-    ...(provider ? { modelProvider: provider.id } : {}),
-    ...(!provider && agent && accountPicks[agent] ? { account: accountPicks[agent] } : {}),
+    ...(explicitProviderOf(agent) ? { modelProvider: explicitProviderOf(agent)! } : {}),
     ...(profile ? { profileId: profile.id } : {})
   }
   // A start on a provider spends its plan, not the agent's own quota.
-  const quotaAllows = async (kind: AgentKind) => providerOf(kind) !== null || confirmQuota(kind, modelFor(kind))
+  const quotaAllows = async (kind: AgentKind) => Boolean(explicitProviderOf(kind) || (followsDefault(kind) && defaults?.[kind]?.modelProvider)) || confirmQuota(kind, modelFor(kind))
   const where = { projectPaths, ...(inWorktree ? { worktree: true } : {}), ...(startBranch ? { branch: startBranch } : {}) }
   // The page is how a chat start begins, as settings choose; a terminal start has its dialog.
   const create = async () => {
@@ -364,19 +366,6 @@ export function ConversationDraft() {
               />
               <div className="chat-options">
                 {(imagesSupported || files.picksFiles) && <ChatAddMenu disabled={busy} onAdd={attached.add} onFiles={files.picksFiles ? files.addPicked : undefined} onPickFiles={files.pickLocalFiles} />}
-                {agent && (
-                  <ProviderPicker agent={agent} value={providerId} disabled={busy || Boolean(profile)} onChange={(next) => {
-                    // Models differ between accounts, so what was picked for the old one goes.
-                    setProviderId(next)
-                    setPicks({})
-                  }} />
-                )}
-                {agent && !provider && (
-                  <AccountPicker agent={agent} value={accountPicks[agent] ?? null} disabled={busy} onChange={(next) => {
-                    const { [agent]: _previous, ...rest } = accountPicks
-                    setAccountPicks(next ? { ...rest, [agent]: next } : rest)
-                  }} />
-                )}
                 {agent && optionsSupported && (
                   <>
                     <ChatPicker
@@ -395,9 +384,15 @@ export function ConversationDraft() {
                       }}
                     />
                     <span className="chat-dock-spacer" />
-                    {catalog === undefined && <span className="chat-options-note muted">{t('AgentModelPicker.loadingModels')}</span>}
-                    {catalog === null && !provider && <ModelsUnavailableNote agent={agent} />}
-                    {catalog && (
+                    {(!bindingsSupported || profile) && catalog === undefined && <span className="chat-options-note muted">{t('AgentModelPicker.loadingModels')}</span>}
+                    {(!bindingsSupported || profile) && catalog === null && !provider && <ModelsUnavailableNote agent={agent} />}
+                    {bindingsSupported && !profile ? <BoundModelPicker agent={agent} disabled={busy}
+                      binding={pick.model ? { model: pick.model, modelProvider: explicitProviderOf(agent), effort: pick.effort ?? null } : null}
+                      legacyProvider={explicitProviderOf(agent)}
+                      onChange={(binding) => {
+                        setProviderPicks((current) => ({ ...current, [agent]: binding?.modelProvider ?? null }))
+                        setPicks((current) => ({ ...current, [agent]: binding ? { model: binding.model, effort: binding.effort ?? undefined } : {} }))
+                      }} /> : catalog && (
                       <ChatModelPicker
                         models={catalog.models.map((each) => ({ value: each.id, label: each.label, description: each.description, suffix: modelMeta(each), efforts: each.efforts.map((one) => ({ value: one, label: effortLabel(one) })) }))}
                         model={modelId}

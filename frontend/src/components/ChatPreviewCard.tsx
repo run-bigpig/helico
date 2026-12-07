@@ -22,7 +22,7 @@ function PreviewImage({ path, src, label, stored }: { path: string; src: string;
   if (missing) return <StoredPicture image={stored} path={path} />
   return (
     <>
-      <button type="button" className="chat-preview-image" aria-label={t('ChatPreviewCard.viewImage', { label: label })} onClick={() => setViewing(true)}>
+      <button type="button" className="chat-preview-image" data-file-path={path} aria-label={t('ChatPreviewCard.viewImage', { label: label })} onClick={() => setViewing(true)}>
         <img src={src} alt="" draggable={false} onError={() => setMissing(true)} />
       </button>
       {viewing && <LocalImageViewer images={[{ path, src }]} index={0} onIndex={() => {}} onClose={() => setViewing(false)} />}

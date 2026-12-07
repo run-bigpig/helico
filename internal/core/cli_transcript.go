@@ -13,6 +13,8 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 
+	"helico/internal/agents/dsh"
+	"helico/internal/agents/kimi"
 	"helico/internal/attachments"
 )
 
@@ -58,7 +60,7 @@ func scanTranscript(ctx context.Context, path string, summary bool, take func([]
 }
 
 func (s *Server) cliHistoryHome(agent string) string {
-	var key, folder string
+	var key string
 	switch agent {
 	case "claude":
 		key = "CLAUDE_CONFIG_DIR"
@@ -67,11 +69,11 @@ func (s *Server) cliHistoryHome(agent string) string {
 	case "codex":
 		key = "CODEX_HOME"
 	case "kimi":
-		key, folder = "KIMI_CODE_HOME", ".kimi-code"
+		return kimi.Home(s.home)
 	case "gemini":
 		key = "GEMINI_CLI_HOME"
 	case "dsh":
-		key = "DSH_HOME"
+		return dsh.Home(s.home)
 	}
 	configured := os.Getenv(key)
 	if agent == "codebuddy" {
@@ -81,17 +83,9 @@ func (s *Server) cliHistoryHome(agent string) string {
 		if agent == "gemini" {
 			return filepath.Join(configured, ".gemini")
 		}
-		if agent == "dsh" {
-			if relative, found := strings.CutPrefix(filepath.ToSlash(configured), "~/"); found {
-				return filepath.Join(s.home, filepath.FromSlash(relative))
-			}
-		}
 		return configured
 	}
-	if folder == "" {
-		folder = "." + agent
-	}
-	return filepath.Join(s.home, folder)
+	return filepath.Join(s.home, "."+agent)
 }
 
 func (s *Server) scanCLIHistory(ctx context.Context, agent string, cutoff int64, target string) ([]nativeSession, []map[string]string, error) {

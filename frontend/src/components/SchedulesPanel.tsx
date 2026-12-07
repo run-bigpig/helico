@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { t, tr } from '../i18n'
 import { useCallback, useState } from 'react'
 import type { ScheduledRun } from '@helico/protocol'
@@ -59,7 +60,7 @@ function OpenRow({ run, index, count, now, onMove }: { run: ScheduledRun; index:
   const tasks = useCore((state) => state.tasks)
   const waitingDependencies = waitingForRunDependencies(run, tasks)
   return (
-    <li className="schedule-row">
+    <li className="schedule-row" data-status={run.status}>
       <span className="schedule-index">{index + 1}</span>
       <span className="schedule-main">
         <button type="button" className="schedule-title" onClick={() => openTarget(run)}>{run.title}</button>
@@ -108,7 +109,7 @@ function SettledRow({ run, now }: { run: ScheduledRun; now: number }) {
 
 // The 预约 tab of the routines' page: every run scheduled to start once later, in the order they
 // go, then what became of the recent ones.
-export function SchedulesPanel() {
+export function SchedulesPanel({ navigation }: { navigation?: ReactNode } = {}) {
   const runs = useCore((s) => s.schedules)
   const mode = useCore((s) => s.chatSettings?.unattendedMode ?? 'acceptEdits')
   const awake = useCore((s) => s.awake)
@@ -125,14 +126,15 @@ export function SchedulesPanel() {
   }
   return (
     <>
-      <AgentsPageHeader title={t('OverviewView.schedules')} description={tr('SchedulesPanel.runASpecifiedTaskOrConversationOnceStarts', { value1: UNATTENDED_LABEL[mode], value2: <SettingsLink /> })} />
+      <AgentsPageHeader title={t('Navigation.automation')} description={tr('SchedulesPanel.runASpecifiedTaskOrConversationOnceStarts', { value1: UNATTENDED_LABEL[mode], value2: <SettingsLink /> })} />
+      <div className="automation-toolbar">{navigation}</div>
       {awake?.mode === 'off' && open.length > 0 && (
         <p className="routines-notice" role="note">{tr('SchedulesPanel.keepComputerAwakeIsOffSchedulesWillNot', { value1: <button type="button" className="link-button" onClick={() => void setAwakeMode('auto')}>{t('SchedulesPanel.keepAwakeWhenSchedulesArePending')}</button> })}</p>
       )}
       <section className="worktree-group" aria-label={t('SchedulesPanel.waiting')}>
         <h3 className="worktree-group-title">{tr('SchedulesPanel.waiting_1507', { value1: open.length })}</h3>
         {open.length === 0
-          ? <p className="worktrees-empty muted">{t('SchedulesPanel.noWaitingSchedulesUseTheClockIconIn')}</p>
+          ? <div className="automation-empty"><ClockIcon /><p>{t('SchedulesPanel.noWaitingSchedulesUseTheClockIconIn')}</p></div>
           : <ul className="worktree-list">{open.map((run, index) => <OpenRow key={run.id} run={run} index={index} count={open.length} now={now} onMove={move} />)}</ul>}
       </section>
       {settled.length > 0 && (

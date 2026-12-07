@@ -4,10 +4,10 @@ import { DelegationParticles, fanoutMood, lineOver, lineState, type FanoutLayout
 import { t } from '../i18n'
 import { messageTime } from '../labels'
 import { ChatDelegationCard } from './ChatDelegationCard'
+import { useBackgroundRest } from '../background-rest'
+import helicoLogo from '../assets/helico.webp'
 
-// The rings round the caller reach this far from its centre; lines leave from past them.
-const RING_REACH = 41
-const FLASH_MS = 700
+const FLASH_MS = 280
 
 function summary(calls: readonly AgentCall[]): string {
   const states = calls.map(lineState)
@@ -21,10 +21,8 @@ function summary(calls: readonly AgentCall[]): string {
   ].filter(Boolean).join(' · ')
 }
 
-// The calls one turn sent out, as one fan-out: the caller, a glowing orb ringed like a HUD core,
-// on the left; a line to each member's card on the right, lights running along it while the member
-// works. The orb and rings take the colour of how the batch stands. One call is drawn the same way,
-// with one straight line.
+// One quiet source mark, the member cards, and their relationships. New work and returned
+// results briefly travel along the lines; historical records and settled calls stay still.
 export function ChatDelegationGroup({ calls, fresh = false }: { calls: readonly AgentCall[]; fresh?: boolean }) {
   const ordered = useMemo(() => [...calls].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id)), [calls])
   const states = ordered.map(lineState)
@@ -44,14 +42,14 @@ export function ChatDelegationGroup({ calls, fresh = false }: { calls: readonly 
   // Where the lines run, in the canvas's own pixels.
   const measure = (): FanoutLayout | null => {
     const box = root.current?.getBoundingClientRect()
-    const orb = core.current?.getBoundingClientRect()
-    if (!box || !orb || !root.current || orb.width === 0) return null
+    const mark = core.current?.getBoundingClientRect()
+    if (!box || !mark || !root.current || mark.width === 0) return null
     const ends = [...root.current.querySelectorAll('.chat-delegation')].map((card) => {
       const edge = card.getBoundingClientRect()
       const anchor = card.querySelector('[data-line-end]')?.getBoundingClientRect() ?? edge
       return { x: edge.left - box.left - 1, y: anchor.top + anchor.height / 2 - box.top }
     })
-    return { caller: { x: orb.left + orb.width / 2 - box.left + RING_REACH, y: orb.top + orb.height / 2 - box.top }, ends }
+    return { caller: { x: mark.right - box.left + 2, y: mark.top + mark.height / 2 - box.top }, ends }
   }
   const measureRef = useRef(measure)
   measureRef.current = measure
@@ -72,10 +70,10 @@ export function ChatDelegationGroup({ calls, fresh = false }: { calls: readonly 
     const align = () => {
       const box = root.current?.getBoundingClientRect()
       const avatar = root.current?.querySelector('.chat-delegation [data-line-end]')?.getBoundingClientRect()
-      const orb = core.current?.getBoundingClientRect()
+      const mark = core.current?.getBoundingClientRect()
       const top = caller.current?.getBoundingClientRect().top
-      if (!single || !box || !avatar || !orb || top === undefined) { setLift(0); return }
-      setLift(Math.round(avatar.top + avatar.height / 2 - box.top - (orb.top + orb.height / 2 - top)))
+      if (!single || !box || !avatar || !mark || top === undefined) { setLift(0); return }
+      setLift(Math.round(avatar.top + avatar.height / 2 - box.top - (mark.top + mark.height / 2 - top)))
     }
     align()
     if (!single || !root.current) return
@@ -97,12 +95,12 @@ export function ChatDelegationGroup({ calls, fresh = false }: { calls: readonly 
     const known = seen.current
     const fresher = ids.flatMap((id, line) => known.has(id) ? [] : [line])
     for (const id of ids) known.add(id)
-    if (fresher.length) { particles.current?.dispatch(fresher); setFlash(true) }
+    if (fresher.length) { particles.current?.dispatch(fresher); setFlash(!useBackgroundRest.getState().resting) }
   }, [ordered.map((call) => call.id).join()])
 
-  // All back while the chat is open: the caller flares once.
+  // A batch ending in view gets one brief emphasis, with its actual terminal colour.
   useEffect(() => {
-    if (over && !wasOver.current) { particles.current?.converge(); setFlash(true) }
+    if (over && !wasOver.current) { particles.current?.converge(); setFlash(!useBackgroundRest.getState().resting) }
     wasOver.current = over
   }, [over])
 
@@ -115,10 +113,9 @@ export function ChatDelegationGroup({ calls, fresh = false }: { calls: readonly 
   const first = ordered[0]
   return <section ref={root} className="chat-delegation-group" data-single={single || undefined} aria-label={t('AgentProfiles.groupLabel', { count: ordered.length })}>
     <canvas ref={canvas} className="chat-delegation-lines" aria-hidden="true" />
-    <div ref={caller} className="chat-delegation-caller" data-mood={mood} data-flash={flash || undefined} style={lift ? { marginTop: lift } : undefined}>
+    <div ref={caller} className="chat-delegation-caller" data-mood={states.every((state) => state === 'cancelled') ? 'cancelled' : mood} data-flash={flash || undefined} style={lift ? { marginTop: lift } : undefined}>
       <div ref={core} className="chat-delegation-core" aria-hidden="true">
-        <svg className="chat-delegation-rings" viewBox="0 0 84 84"><circle className="ticks" cx="42" cy="42" r="40" /><circle className="outer" cx="42" cy="42" r="35" /><circle className="inner" cx="42" cy="42" r="29.5" /></svg>
-        <span className="chat-delegation-orb" />
+        <img src={helicoLogo} alt="" width={24} height={24} draggable={false} />
       </div>
       <span className="chat-delegation-caller-name">{t('AgentProfiles.mainConversation')}</span>
       {first && <time className="chat-delegation-caller-meta" dateTime={new Date(first.createdAt).toISOString()}>{t('AgentProfiles.dispatchedAt', { time: messageTime(first.createdAt) })}</time>}

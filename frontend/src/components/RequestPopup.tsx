@@ -26,7 +26,6 @@ const NONE_CLOSED: ReadonlySet<string> = new Set()
 const GIVE_UP_MS = 5000
 // How many agents' marks the island's leading ear holds.
 const EAR_MARKS = 3
-// The header's mark of what is asked: the words are its label, for the pointer and a reader.
 const KIND_ICON: Record<PopupKind, JSX.Element> = { question: <HelpIcon />, plan: <DocumentIcon />, permission: <LockIcon /> }
 
 // Whether the main window wants the card up. Followed from the page's start: main says so as soon
@@ -250,12 +249,14 @@ export function RequestPopup() {
     <div ref={frame} className="request-popup-frame" data-expanded={expanded}>
       <div ref={card} className="island">
         {entry && conversation && surface && (
-          <section key={entry.conversationId} className="chat-view request-popup" hidden={!active} data-font-size={fontSize} aria-label={t('ChatDock.requestsAwaitingYourResponse')}>
+          <section className="chat-view request-popup" hidden={!active} data-font-size={fontSize} aria-label={t('ChatDock.requestsAwaitingYourResponse')}>
             <header className="request-popup-header">
-              <span className="request-popup-label" role="img" aria-label={popupLabel(entry.request)} title={popupLabel(entry.request)}>{KIND_ICON[popupKind(entry.request)]}</span>
-              <span className="request-popup-title" title={entry.title}>{entry.title}</span>
+              <span className="request-popup-label" aria-hidden="true">{KIND_ICON[popupKind(entry.request)]}</span>
+              <div className="request-popup-heading">
+                <strong className="request-popup-kind">{popupLabel(entry.request)}</strong>
+                <span className="request-popup-title" title={entry.title}>{entry.title}</span>
+              </div>
               <span className="request-popup-agent" role="img" aria-label={agentLabel(conversation.agent)} title={agentLabel(conversation.agent)}><AgentIcon agent={conversation.agent} /></span>
-              <span className="request-popup-spacer" />
               {queue.length > 1 && (
                 <span className="request-popup-pager">
                   <button type="button" className="request-popup-step" data-direction="previous" aria-label={t('ChatRequestCards.previous')} onClick={() => step(-1)}><ChevronRightIcon /></button>
@@ -267,7 +268,7 @@ export function RequestPopup() {
               <button type="button" className="request-popup-close" aria-label={t('RequestPopup.collapseShowAgainForNewRequests')} title={t('RequestPopup.collapseShowAgainForNewRequests')} onClick={close}><CloseIcon /></button>
             </header>
             {error && <p className="request-popup-error" role="alert">{error}</p>}
-            <ChatSurfaceContext.Provider value={surface}>
+            <ChatSurfaceContext.Provider key={entry.conversationId} value={surface}>
               <ChatPaths.Provider value={shorten}>
                 <ChatRoots.Provider value={roots}>
                   {pending.length > 0

@@ -48,6 +48,7 @@ type Conversation struct {
 	AutoInvestigationID  *string                  `json:"autoInvestigationId"`
 	ModelProvider        *string                  `json:"modelProvider"`
 	Route                *ConversationRoute       `json:"route"`
+	AuthPending          bool                     `json:"authenticationPending,omitempty"`
 	Channel              json.RawMessage          `json:"channel"`
 	ChatOptions          ConversationChatOptions  `json:"chatOptions"`
 	Chat                 *ConversationActivity    `json:"chat"`
@@ -55,6 +56,7 @@ type Conversation struct {
 	Starting             bool                     `json:"starting"`
 	AllowBypass          bool                     `json:"-"`
 	StoredChatOptions    json.RawMessage          `json:"-"`
+	AuthenticationAgent  string                   `json:"-"`
 	ProjectStarts        json.RawMessage          `json:"-"`
 }
 
@@ -117,18 +119,21 @@ const conversationSelect = `SELECT c.id, c.title, c.title_locked, c.agent, c.wor
 	c.squad_run_id, c.workspace_read_only, c.helper_of, c.source, c.agent_profile,
 	c.parent_conversation_id, c.agent_call_id, c.model_provider, c.auto_investigation_id, c.channel, c.chat_options,
 	(SELECT context_usage FROM conversation_stages WHERE conversation_id = c.id ORDER BY started_at DESC, rowid DESC LIMIT 1),
-	c.project_starts
+	c.project_starts,
+	(SELECT CASE WHEN json_valid(provider_route) THEN json_extract(provider_route, '$.providerId') END
+	 FROM conversation_stages WHERE conversation_id = c.id ORDER BY started_at DESC, rowid DESC LIMIT 1)
 	FROM conversations AS c`
 
 func readConversation(rows *sql.Rows) (Conversation, error) {
 	var c Conversation
 	var exitAt *int64
 	var exitCode *int
+	var lastProvider sql.NullString
 	var projects, references, source, profile, channel, summary, choices, starts sql.NullString
 	err := rows.Scan(&c.ID, &c.Title, &c.TitleLocked, &c.Agent, &c.WorkspacePath, &projects, &references, &c.ManagedWorkspace,
 		&c.SessionID, &c.CreatedAt, &c.UpdatedAt, &exitCode, &exitAt, &c.PlanOnly, &c.TaskID, &c.PinnedAt, &c.ArchivedAt,
 		&c.RoutineID, &c.ForkedFromID, &c.DiscussionID, &c.SquadRunID, &c.WorkspaceReadOnly, &c.HelperOf, &source,
-		&profile, &c.ParentConversationID, &c.AgentCallID, &c.ModelProvider, &c.AutoInvestigationID, &channel, &choices, &summary, &starts)
+		&profile, &c.ParentConversationID, &c.AgentCallID, &c.ModelProvider, &c.AutoInvestigationID, &channel, &choices, &summary, &starts, &lastProvider)
 	if err != nil {
 		return c, err
 	}
@@ -149,6 +154,7 @@ func readConversation(rows *sql.Rows) (Conversation, error) {
 	if json.Unmarshal([]byte(choices.String), &byAgent) == nil {
 		c.StoredChatOptions = json.RawMessage(choices.String)
 		_ = json.Unmarshal(byAgent["allowBypass"], &c.AllowBypass)
+		_ = json.Unmarshal(byAgent["authenticationAgent"], &c.AuthenticationAgent)
 		var options ConversationChatOptions
 		agentChoices := byAgent[c.Agent]
 		if len(agentChoices) == 0 || json.Unmarshal(agentChoices, &options) == nil {
@@ -157,6 +163,8 @@ func readConversation(rows *sql.Rows) (Conversation, error) {
 			}
 		}
 	}
+	c.AuthPending = c.SessionID == nil && c.AuthenticationAgent == c.Agent &&
+		(lastProvider.Valid != (c.ModelProvider != nil) || c.ModelProvider != nil && lastProvider.String != *c.ModelProvider)
 	return c, nil
 }
 
@@ -178,6 +186,27 @@ func (s *Store) PatchConversationChatOptions(ctx context.Context, id string, ses
 		return err
 	}
 	return protocol.Reject("chat-not-running", "the conversation session changed")
+}
+
+func (s *Store) SetConversationModel(ctx context.Context, c Conversation, provider, model, effort *string) error {
+	patch, err := json.Marshal(map[string]any{
+		"authenticationAgent": c.Agent,
+		c.Agent:               map[string]*string{"account": nil, "model": model, "effort": effort},
+	})
+	if err != nil {
+		return err
+	}
+	result, err := s.db.ExecContext(ctx, `UPDATE conversations SET model_provider = ?,
+		chat_options = json_patch(CASE WHEN json_valid(chat_options) THEN chat_options ELSE '{}' END, ?)
+		WHERE id = ? AND agent = ? AND session_id IS NULL AND archived_at IS NULL AND model_provider IS ?`,
+		provider, string(patch), c.ID, c.Agent, c.ModelProvider)
+	if err != nil {
+		return err
+	}
+	if count, err := result.RowsAffected(); err != nil || count == 1 {
+		return err
+	}
+	return protocol.Reject("conversation-running", "the conversation changed")
 }
 
 func (s *Store) RenameConversation(ctx context.Context, id, title string) error {

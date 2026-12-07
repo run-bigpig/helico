@@ -24,38 +24,39 @@ import (
 )
 
 type chatSession struct {
-	mu                   sync.Mutex
-	conversationID       string
-	sessionID            string
-	account              string
-	logPath              string
-	chat                 *chatDriver
-	offset               int64
-	unfinishedLine       string
-	skippingLine         bool
-	wireFreshStderr      bool
-	stderr               string
-	lostClaudeID         string
-	savedMessages        int
-	usageStartedAt       int64
-	helperOf             *string
-	starting             bool
-	usesModelProvider    bool
-	handoffStarting      bool
-	optionsPending       bool
-	optionChanging       bool
-	stopping             bool
-	interrupting         bool
-	exited               bool
-	cursorDeadline       *time.Timer
-	cursorDeadlineAt     int64
-	cursorDeadlineWatch  *cursorTurnWatch
-	source               *daemon.Client
-	replies              map[string]chan jsonrpc.Frame
-	claudeReplies        map[string]chan claude.Response
-	pullRequestApprovals map[[32]byte]*pullRequestDecision
-	terminalApprovals    map[terminalCommand]*terminalDecision
-	done                 chan struct{}
+	mu                     sync.Mutex
+	conversationID         string
+	sessionID              string
+	account                string
+	logPath                string
+	chat                   *chatDriver
+	offset                 int64
+	unfinishedLine         string
+	skippingLine           bool
+	wireFreshStderr        bool
+	stderr                 string
+	lostClaudeID           string
+	savedMessages          int
+	usageStartedAt         int64
+	helperOf               *string
+	starting               bool
+	usesModelProvider      bool
+	providerRoute          json.RawMessage
+	handoffStarting        bool
+	optionsPending         bool
+	optionChanging         bool
+	stopping               bool
+	interrupting           bool
+	exited                 bool
+	cursorDeadline         *time.Timer
+	cursorDeadlineAt       int64
+	cursorDeadlineWatch    *cursorTurnWatch
+	source                 *daemon.Client
+	replies                map[string]chan jsonrpc.Frame
+	claudeReplies          map[string]chan claude.Response
+	externalWriteApprovals map[[32]byte]*externalWriteDecision
+	terminalApprovals      map[terminalCommand]*terminalDecision
+	done                   chan struct{}
 }
 
 func (s *Server) conversationView(conversation store.Conversation) store.Conversation {
@@ -63,9 +64,7 @@ func (s *Server) conversationView(conversation store.Conversation) store.Convers
 	if conversation.ID != "" {
 		conversation.Delegation, _ = s.db.ConversationDelegation(s.ctx, conversation.ID)
 	}
-	if conversation.ModelProvider != nil {
-		_, conversation.Route, _ = s.modelProviderForStage(s.ctx, conversation.ModelProvider, conversation.ID, conversation.Agent, false)
-	}
+	_, conversation.Route, _ = s.providerForConversation(s.ctx, conversation)
 	if conversation.SessionID == nil {
 		return conversation
 	}
@@ -229,7 +228,7 @@ func (s *Server) chatStage(agent, conversationID, sessionID, stageID, cwd string
 	}
 	var stale []chatRecord
 	for _, request := range chat.pendingIDs(false) {
-		if chat.pending[request].PullRequest || chat.pending[request].Terminal {
+		if chat.pending[request].ExternalWrite || chat.pending[request].Terminal {
 			stale = append(stale, chatRecord{Dir: "answer", At: time.Now().UnixMilli(), RequestID: request, Resolution: "cancelled"})
 		} else if chat.pending[request].Browser {
 			s.browser.mu.Lock()
@@ -250,7 +249,7 @@ func (s *Server) chatStage(agent, conversationID, sessionID, stageID, cwd string
 	return &chatSession{
 		conversationID: conversationID, sessionID: sessionID, logPath: path, chat: chat,
 		offset: offset, starting: starting, wireFreshStderr: starting,
-		usesModelProvider: len(providerRoute) > 0 && string(providerRoute) != "null", replies: map[string]chan jsonrpc.Frame{},
+		usesModelProvider: len(providerRoute) > 0 && string(providerRoute) != "null", providerRoute: providerRoute, replies: map[string]chan jsonrpc.Frame{},
 		claudeReplies: map[string]chan claude.Response{}, done: make(chan struct{}),
 	}, nil
 }
@@ -347,8 +346,8 @@ func (stage *chatSession) ingest(data string, offset int64, flush bool, wire *[]
 				if json.Unmarshal(record.Frame, &frame) == nil && frame.Method == "" && frame.Error == nil {
 					switch stage.chat.requests[jsonrpc.ID(frame.ID)] {
 					case "config/read":
-						// The effective Codex config can include credentials. Keep only the model used by the picker.
-						frame.Result = encodeJSON(map[string]any{"config": map[string]any{"model": optionalText(codex.ConfiguredModel(frame.Result))}})
+						// The effective config can include credentials. Keep only the model and MCP server names.
+						frame.Result = encodeJSON(codex.SummarizeConfig(frame.Result))
 						record.Frame = encodeJSON(frame)
 					case codexListTerminals:
 						var list codexTerminalList
@@ -916,7 +915,7 @@ func (s *Server) recoverChats(ctx context.Context, conn *daemon.Client) error {
 		missingClaudeHandshake := stage.chat.claude != nil && !stage.starting && !stage.exited && !stage.chat.ready()
 		stage.mu.Unlock()
 		if !found && missingCatalog {
-			s.loadStageCodexCatalog(ctx, conn, stage)
+			s.loadStageCodexCatalog(ctx, conn, stage, true)
 		}
 		if !found && missingClaudeHandshake {
 			probe, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -983,13 +982,13 @@ func (s *Server) answerAgentRequests(ctx context.Context, conn *daemon.Client, s
 	return s.answerCodexRequests(ctx, conn, stage)
 }
 
-func (s *Server) loadStageCodexCatalog(ctx context.Context, conn *daemon.Client, stage *chatSession) {
+func (s *Server) loadStageCodexCatalog(ctx context.Context, conn *daemon.Client, stage *chatSession, readConfig bool) {
 	if stage.chat.locked || stage.chat.providerModels != nil {
 		return
 	}
 	probe, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	if _, err := s.callCodex(probe, conn, stage, jsonrpc.Request("helico-models", "model/list", map[string]any{})); err == nil {
+	if _, err := s.callCodex(probe, conn, stage, jsonrpc.Request("helico-models", "model/list", map[string]any{})); err == nil && readConfig {
 		_, _ = s.callCodex(probe, conn, stage, jsonrpc.Request("helico-config", "config/read", map[string]string{"cwd": stage.chat.cwd}))
 	}
 }

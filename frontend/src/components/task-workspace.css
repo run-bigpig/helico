@@ -1,0 +1,131 @@
+/* Task surfaces use the same spacing and quiet borders as the overview, while
+   keeping the board's independent column scrolling and dependency geometry. */
+.task-board {
+  --task-workspace-radius: 14px;
+  background: var(--bg);
+  container-name: task-board;
+}
+.task-board > :is(.task-board-header, .task-board-filters, .task-board-jump, .task-board-viewport) {
+  --task-board-gutter: 32px;
+  --task-column-gutter: 12px;
+}
+.task-board .task-board-header { gap: 16px; padding-block: 28px 20px; }
+.task-board .task-board-header h2 { font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.035em; }
+.task-board .task-board-new { height: 34px; gap: 8px; padding-inline: 12px; border-radius: 9px; }
+.task-board .task-board-new svg { width: 15px; height: 15px; }
+.task-board .task-board-key { font-size: 11px; }
+.task-board .task-board-filters { gap: 8px; padding-bottom: 20px; }
+.task-board .task-board-search-field {
+  display: flex;
+  flex: 1 1 220px;
+  align-items: center;
+  gap: 8px;
+  min-width: 160px;
+  max-width: 360px;
+  min-height: 34px;
+  padding-inline: 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text-3);
+}
+.task-board .task-board-search-field > svg { width: 15px; height: 15px; flex-shrink: 0; }
+.task-board .task-board-search-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--focus); }
+.task-board .task-board-search { flex: 1; min-width: 0; width: 100%; height: 32px; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; }
+.task-board .task-board-filters .chat-picker,
+.task-board .task-board-filters .task-board-chip { min-height: 34px; border-radius: 9px; border-color: var(--border); background: var(--surface); }
+.task-board .task-board-filters .task-board-chip:hover { background: var(--fill); }
+.task-board .task-board-chip[aria-pressed='true'] { border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); background: color-mix(in srgb, var(--accent) 5%, var(--surface)); color: var(--text); }
+.task-board .task-board-jump { gap: 6px; padding-bottom: 12px; }
+.task-board .task-board-jump .task-board-chip { height: 28px; border-radius: 7px; background: transparent; }
+.task-board .task-board-column {
+  min-width: 0;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scroll-padding-top: 54px;
+  gap: 10px;
+  padding-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--task-workspace-radius);
+  background: color-mix(in srgb, var(--fill) 35%, transparent);
+}
+.task-board .task-board-column-title { height: 48px; padding-inline: 14px; border-bottom: 1px solid var(--border); border-radius: 13px 13px 0 0; background: var(--surface); font-size: 12px; }
+.task-board .task-board-column-title .count { margin-left: auto; font-size: 11px; font-variant-numeric: tabular-nums; }
+.task-board .task-board-column[data-status='review'] .task-board-column-title .count { color: var(--status-review); }
+.task-board .task-dependencies .task-dependency-line { stroke-width: 1; stroke-dasharray: 3 5; opacity: 0.25; }
+.task-board .task-dependencies[data-active] .task-dependency-line { opacity: 0.08; }
+.task-board .task-dependencies .task-dependency-line[data-related] { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: none; opacity: 0.8; }
+.task-board .task-board-column-empty { min-height: 88px; border-radius: 10px; border-color: var(--border); font-size: 11px; }
+.task-board .task-quick-add-row { min-height: 38px; border-radius: 10px; font-size: 12px; }
+.task-board .task-quick-add { padding: 14px; border-radius: 12px; box-shadow: 0 0 0 2px var(--focus); }
+.task-board .task-board-more { flex-shrink: 0; min-height: 34px; border-radius: 9px; }
+
+.task-board .task-card { gap: 10px; padding: 16px; border-radius: 12px; background: var(--surface); box-shadow: none; transition: border-color var(--motion-fast), background-color var(--motion-fast); }
+.task-board .task-card:hover,
+.task-board .task-card[data-menu-open] { border-color: color-mix(in srgb, var(--accent) 28%, var(--border)); background: var(--surface); }
+.task-board .task-card:focus-within { border-color: var(--accent); }
+.task-board .task-card[data-status='review'] { border-color: color-mix(in srgb, var(--status-review) 20%, var(--border)); }
+.task-board .task-card-title { font-size: 14px; font-weight: 500; line-height: 1.55; }
+.task-board .task-card .task-tag { align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 10px; line-height: 17px; }
+.task-board .task-card-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-width: 0; padding-top: 8px; border-top: 1px solid var(--border); }
+.task-board .task-card-meta { flex: 1 1 132px; gap: 4px 6px; font-size: 11px; }
+.task-board .task-card-project { flex-basis: 60px; }
+.task-board .task-card-action { margin-left: auto; }
+.task-board .task-card-action .button { min-height: 28px; padding-inline: 10px; border-radius: 7px; font-size: 11px; }
+.task-board .task-card-activity { font-size: 11px; }
+.task-board .task-card[data-status='review'] .task-card-action .button { color: var(--accent); }
+
+/* The brief stays a readable document; editable properties occupy a separate
+   surface beside it and return between title and brief in a narrow pane. */
+.task-detail.detail { gap: 20px; padding: 24px 32px 40px; background: var(--bg); container-name: task-detail; }
+.task-detail .detail-header { min-height: 32px; flex-wrap: wrap; gap: 8px 12px; font-size: 12px; }
+.task-detail .detail-header > .mono { font-size: 11px; color: var(--text-3); }
+.task-detail .detail-header .toolbar { gap: 4px; }
+.task-detail .detail-header .tool-button { width: 30px; height: 30px; border-radius: 8px; }
+.task-detail .task-detail-layout { max-width: var(--page-wide); grid-template-columns: minmax(0, 1fr) 280px; gap: 24px 28px; padding-top: 8px; }
+.task-detail .task-detail-heading { gap: 18px; padding-bottom: 24px; border-bottom: 1px solid var(--border); }
+.task-detail .title-input { font-size: 30px; letter-spacing: -0.035em; line-height: 1.4; }
+.task-detail .task-detail-actions { gap: 8px; }
+.task-detail .task-detail-actions .task-prop { min-height: 32px; border-radius: 8px; font-size: 12px; background: var(--surface); }
+.task-detail .task-detail-actions > .button,
+.task-detail .task-detail-actions .menu-anchor > .button { min-height: 32px; font-size: 12px; }
+.task-detail .task-detail-main { gap: 20px; }
+.task-detail .task-detail-side { position: sticky; top: 0; align-self: start; padding: 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.task-detail .task-detail-side .props { gap: 8px; }
+.task-detail .task-detail-side .props dt { font-size: 11px; color: var(--text-3); }
+.task-detail .task-detail-side .props dd + dt { margin-top: 16px; }
+.task-detail .task-detail-side .project-chip { max-width: 100%; border-radius: 8px; }
+.task-detail .task-detail-created { margin-top: 20px; padding-top: 16px; font-size: 11px; color: var(--text-3); }
+.task-detail .task-detail-details .cm-scroller { font-size: 15px; line-height: 1.8; }
+.task-detail .task-detail-details .cm-content { padding-block: 0; }
+.task-detail .snapshot { border-radius: 12px; }
+.task-terminal-header { gap: 12px; }
+.task-terminal-header .terminal-view-title { font-size: 14px; font-weight: 600; }
+.task-terminal-header .header-meta { row-gap: 5px; }
+
+@container task-board (max-width: 800px) {
+  .task-board > :is(.task-board-header, .task-board-filters, .task-board-jump, .task-board-viewport) { --task-board-gutter: 20px; }
+  .task-board .task-board-header { padding-top: 22px; }
+  .task-board .task-board-search-field { max-width: none; }
+}
+@container task-board (max-width: 560px) {
+  .task-board .task-board-columns { grid-template-columns: minmax(0, 1fr); --board-gap: 12px; }
+  .task-board > :is(.task-board-header, .task-board-filters, .task-board-jump, .task-board-viewport) { --task-board-gutter: 12px; }
+}
+.task-board :is(.task-board-filters, .task-quick-add-picks) > .menu-anchor,
+.task-board :is(.task-board-filters, .task-quick-add-picks) .chat-picker { min-width: 0; max-width: 100%; }
+@container task-detail (max-width: 820px) {
+  .task-detail .task-detail-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; grid-template-areas: 'heading' 'side' 'main'; gap: 20px; }
+  .task-detail .task-detail-side { position: static; padding: 16px; }
+  .task-detail .task-detail-side .props { grid-template-columns: 88px minmax(0, 1fr); gap: 12px; }
+  .task-detail .task-detail-side .props dt { padding-top: 5px; }
+  .task-detail .task-detail-side .props dd + dt { margin-top: 0; }
+  .task-detail .task-detail-heading { padding-bottom: 20px; }
+  .task-detail .title-input { font-size: 28px; }
+}
+@media (max-width: 1000px) {
+  .task-detail.detail { padding: 20px 20px 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .task-board .task-card { transition: none; }
+}

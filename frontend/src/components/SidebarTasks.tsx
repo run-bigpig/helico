@@ -14,7 +14,7 @@ export function SidebarTasks() {
   return (
     <nav className="sidebar-tasks" aria-label={t('sidebar.tasks')}>
       <div className="sidebar-tasks-entry">
-        <button type="button" className="inbox-entry" aria-current={open} aria-label={t('SidebarTasks.tasks', { value1: waiting ? t('SidebarTasks.needYourResponse', { waiting: waiting }) : '' })} onClick={() => selectTask(null)}>
+        <button type="button" className="inbox-entry" aria-current={open} title={t('sidebar.tasks')} aria-label={t('SidebarTasks.tasks', { value1: waiting ? t('SidebarTasks.needYourResponse', { waiting: waiting }) : '' })} onClick={() => selectTask(null)}>
           <BoardIcon />
           <span className="sidebar-navigation-label">{t('sidebar.tasks')}</span>
           <CountBadge count={waiting} title={t('SidebarTasks.tasksNeedYourResponse', { waiting: waiting })} />

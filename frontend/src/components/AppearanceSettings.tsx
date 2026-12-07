@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useId, useState } from 'react'
-import { t } from '../i18n'
+import { useCallback, useEffect, useId, useRef, useState, type Ref } from 'react'
+import { localized, t } from '../i18n'
 import { useCore } from '../core-store'
 import { DEFAULT_PREFERENCES, setPreference, usePreferences } from '../preferences'
 import { useChatTypeface } from '../chat-typeface'
@@ -7,18 +7,18 @@ import { readingStyle } from '../reading-style'
 import { changedAppearancePreferences, withAppearanceDefaults, type AppearanceSection } from '../appearance-preferences'
 import { codeFontStack } from '../code-font'
 import { PALETTE_LABEL } from '../palettes'
-import { BACKDROP_LABEL } from '../backdrops'
+import { photoBackgroundStyle } from '../photo-background'
 import { Resettable, Segmented, SettingsGroup, SettingsRow, Stepper, Toggle } from './SettingsControls'
 import { ChatFontPicker } from './ChatFontPicker'
 import { CodeFontPicker } from './CodeFontPicker'
 import { CjkFontPicker } from './CjkFontPicker'
 import { PalettePicker } from './PalettePicker'
-import { BackdropPicker } from './BackdropPicker'
+import { PhotoBackgroundSettings } from './PhotoBackgroundSettings'
 import { MarkdownThemePicker } from './MarkdownThemePicker'
 import { MarkdownThemePreview } from './MarkdownThemePreview'
 import { resolveMarkdownTheme, type MarkdownThemePack } from '../markdown-theme-packs'
 import { MarkdownThemeLibrary } from './MarkdownThemeLibrary'
-import { ArrowUpIcon, BookIcon, CheckIcon, ChatIcon, ChevronDownIcon, ContrastIcon, DocumentIcon, GlobeIcon, RobotIcon, RotateLeftIcon, TerminalIcon } from './icons'
+import { ArrowUpIcon, BookIcon, CheckIcon, ChatIcon, ContrastIcon, DocumentIcon, GlobeIcon, RobotIcon, RotateLeftIcon, TerminalIcon } from './icons'
 
 function ThemeMiniature({ scheme }: { scheme: 'light' | 'dark' }) {
   return (
@@ -39,7 +39,7 @@ function ThemePicker() {
   ] as const
   return (
     <fieldset className="theme-picker">
-      <legend>{t('SettingsPage.theme')}</legend>
+      <legend>{t('Appearance.colorMode')}</legend>
       <p>{t('SettingsPage.withSystemSelectedFollowsTheSystemSLight')}</p>
       <div className="theme-options">
         {options.map((option) => (
@@ -57,7 +57,7 @@ function ThemePicker() {
   )
 }
 
-function AppearancePreview({ section, comparing, onCompare, draft }: { section: AppearanceSection; comparing: boolean; onCompare: () => void; draft: MarkdownThemePack | null }) {
+function AppearancePreview({ section, comparing, onCompare, draft, target }: { section: AppearanceSection; comparing: boolean; onCompare: () => void; draft: MarkdownThemePack | null; target: Ref<HTMLElement> }) {
   const typeface = useChatTypeface()
   const current = usePreferences()
   const preview = comparing ? withAppearanceDefaults(current, DEFAULT_PREFERENCES, section) : current
@@ -77,10 +77,10 @@ function AppearancePreview({ section, comparing, onCompare, draft }: { section: 
     ? { 'data-font-size': DEFAULT_PREFERENCES.chatFontSize, 'data-font': DEFAULT_PREFERENCES.chatFont }
     : typeface
   return (
-    <aside className="appearance-preview" aria-label={t('SettingsPage.livePreview')}>
+    <aside ref={target} className="appearance-preview" tabIndex={-1} aria-label={t('SettingsPage.livePreview')}>
       <div className="appearance-preview-heading"><h3>{t('SettingsPage.livePreview')}</h3><span>{section === 'markdown' ? resolveMarkdownTheme(markdownSelection, markdownPacks).name : PALETTE_LABEL[palette].name}</span></div>
-      {section !== 'language' && <button type="button" className="button appearance-compare" disabled={!comparing && !(section === 'markdown' && draft) && changedAppearancePreferences(current, DEFAULT_PREFERENCES, section).length === 0} aria-pressed={comparing} onClick={onCompare}>{comparing ? t('SettingsPage.showCurrent') : t('SettingsPage.compareDefaults')}</button>}
-      <div className="appearance-preview-window" data-palette={palette} data-backdrop={backdrop === 'none' ? undefined : backdrop} data-section={section} data-comparing={comparing || undefined} style={{ colorScheme: scheme, ...{ '--md-color-scheme': scheme } }}>
+      <button type="button" className="button appearance-compare" disabled={!comparing && !(section === 'markdown' && draft) && changedAppearancePreferences(current, DEFAULT_PREFERENCES, section).length === 0} aria-pressed={comparing} onClick={onCompare}>{comparing ? t('SettingsPage.showCurrent') : t('SettingsPage.compareDefaults')}</button>
+      <div className="appearance-preview-window" data-palette={palette} data-backdrop={backdrop === 'photo' && preview.backgroundPhoto ? 'photo' : undefined} data-section={section} data-comparing={comparing || undefined} style={{ colorScheme: scheme, ...{ '--md-color-scheme': scheme }, ...photoBackgroundStyle(preview) }}>
         <div className="appearance-preview-toolbar"><ChatIcon /><span>Helico</span><span className="appearance-preview-sample">{t('SettingsPage.sample')}</span></div>
         {section === 'markdown' ? <MarkdownThemePreview theme={markdownSelection} packs={markdownPacks} reading={preview} /> : <>
         <div className="appearance-preview-chat chat-view" {...previewTypeface}>
@@ -109,20 +109,29 @@ function AppearancePreview({ section, comparing, onCompare, draft }: { section: 
   )
 }
 
-export function AppearanceSettings() {
+export const APPEARANCE_TABS = localized(() => [
+  { id: 'colors', title: t('SettingsPage.theme'), keywords: [t('SettingsPage.light'), t('SettingsPage.dark'), t('SettingsPage.colors'), t('SettingsPage.palette'), '配色', '照片背景', 'photo background'] },
+  { id: 'chat', title: t('MarkdownTheme.reading'), keywords: [t('SettingsPage.chat'), t('SettingsPage.fontSize'), t('SettingsPage.font'), t('SettingsPage.lineHeight'), t('SettingsPage.width'), t('SettingsPage.fullWidth'), t('FileSource.fold'), t('ModelBreakdown.turns'), t('SettingsPage.worked'), t('SettingsPage.chineseFont')] },
+  { id: 'markdown', title: 'Markdown', keywords: ['md', t('MarkdownTheme.title'), 'Markdown theme'] },
+  { id: 'terminal', title: t('SettingsPage.terminal'), keywords: [t('SettingsPage.fontSize'), t('SettingsPage.font'), t('SettingsPage.lineHeight'), t('SettingsPage.prompt'), t('SettingsPage.chineseFont'), 'zsh', 'terminal font'] },
+  { id: 'language', title: t('SettingsPage.language'), keywords: ['locale', 'English', '简体中文', t('language.interfaceLanguage')] }
+] as const satisfies readonly { id: AppearanceSection; title: string; keywords: readonly string[] }[])
+
+export function AppearanceSettings({ tab, onTabChange }: { tab?: string; onTabChange: (tab: string) => void }) {
   const sectionLabelId = useId()
-  const [section, setSection] = useState<AppearanceSection>('colors')
-  const [comparing, setComparing] = useState(false)
+  const previewTarget = useRef<HTMLElement>(null)
+  const section = APPEARANCE_TABS.find((item) => item.id === tab)?.id ?? 'colors'
+  const [comparison, setComparison] = useState<AppearanceSection | null>(null)
+  const comparing = comparison === section
+  const setSection = (next: AppearanceSection) => { onTabChange(next); setComparison(null) }
   const [markdownDraft, setMarkdownDraft] = useState<MarkdownThemePack | null>(null)
-  const previewMarkdownDraft = useCallback((pack: MarkdownThemePack | null) => { setMarkdownDraft(pack); setComparing(false) }, [])
+  const previewMarkdownDraft = useCallback((pack: MarkdownThemePack | null) => { setMarkdownDraft(pack); setComparison(null) }, [])
   const current = usePreferences()
   const changed = changedAppearancePreferences(current, DEFAULT_PREFERENCES, section)
   const resetGroup = () => {
     for (const key of changed) setPreference(key, DEFAULT_PREFERENCES[key])
-    setComparing(false)
+    setComparison(null)
   }
-  const backdropLabelId = useId()
-  const backdrop = usePreferences((s) => s.backdrop)
   const language = usePreferences((s) => s.language)
   const terminalFontSize = usePreferences((s) => s.terminalFontSize)
   const terminalLineHeight = usePreferences((s) => s.terminalLineHeight)
@@ -137,15 +146,14 @@ export function AppearanceSettings() {
     <div className="appearance-workspace">
       <div className="appearance-sections">
         <span id={sectionLabelId} hidden>{t('SettingsPage.appearanceSections')}</span>
-        <Segmented labelId={sectionLabelId} value={section} onChange={(next) => { setSection(next); setComparing(false) }} options={[
-          { value: 'colors', label: t('SettingsPage.theme') },
-          { value: 'chat', label: t('MarkdownTheme.reading') },
-          { value: 'markdown', label: 'Markdown' },
-          { value: 'terminal', label: t('SettingsPage.terminal') },
-          { value: 'language', label: t('SettingsPage.language') }
-        ]} />
+        <Segmented labelId={sectionLabelId} value={section} onChange={setSection}
+          options={APPEARANCE_TABS.map(({ id, title }) => ({ value: id, label: title }))} />
       </div>
-      <div className="appearance-layout">
+      {section !== 'language' && <button type="button" className="button ghost appearance-preview-jump" onClick={() => {
+        previewTarget.current?.scrollIntoView({ block: 'start' })
+        previewTarget.current?.focus({ preventScroll: true })
+      }}>{t('SettingsPage.livePreview')}</button>}
+      <div className="appearance-layout" data-language={section === 'language' || undefined}>
       <div className="appearance-controls">
         <div hidden={section !== 'colors'}>
         <SettingsGroup title={t('SettingsPage.colors')} icon={<ContrastIcon />}>
@@ -155,20 +163,11 @@ export function AppearanceSettings() {
             description={t('SettingsPage.colorsForTheEntireInterfaceWithLightAnd')}
             control={(labelId) => <PalettePicker labelId={labelId} />}
           />
-          <details className="appearance-backdrop">
-            <summary id={backdropLabelId}>
-              <span>{t('SettingsPage.gradientBackgroundExperimental')}</span>
-              <span className="appearance-backdrop-value">{backdrop === 'none' ? t('common.off') : BACKDROP_LABEL[backdrop]}</span>
-              <ChevronDownIcon />
-            </summary>
-            <p>{t('SettingsPage.aGradientBehindTheSidebarAndWindowEdges')}</p>
-            <BackdropPicker labelId={backdropLabelId} />
-          </details>
+          <PhotoBackgroundSettings />
         </SettingsGroup>
         </div>
         <div hidden={section !== 'chat'}>
-        <SettingsGroup title={t('MarkdownTheme.reading')} icon={<BookIcon />}>
-          <p className="settings-note">{t('MarkdownTheme.readingHint')}</p>
+        <SettingsGroup title={t('Appearance.typography')} icon={<BookIcon />}>
           <SettingsRow
             label={t('SettingsPage.fontSize')}
             description={t('SettingsPage.textSizeForMessagesWorkDetailsAndComposer')}
@@ -198,6 +197,8 @@ export function AppearanceSettings() {
               <Stepper labelId={labelId} value={chatParagraphSpacing} min={0.2} max={1.6} step={0.1} unit="em" onChange={(next) => setPreference('chatParagraphSpacing', next)} />
             </Resettable>}
           />
+        </SettingsGroup>
+        <SettingsGroup title={t('SettingsPage.font')}>
           <SettingsRow
             label={t('SettingsPage.font')}
             description={t('SettingsPage.serifChangesProseOnlyLeavingCodeUnchanged')}
@@ -208,6 +209,8 @@ export function AppearanceSettings() {
             description={t('SettingsPage.chineseTextInChatUsesThisFontEnglish')}
             control={(labelId) => <CjkFontPicker labelId={labelId} preference="chatCjkFontFamily" title={t('SettingsPage.chooseChineseChatFont')} />}
           />
+        </SettingsGroup>
+        <SettingsGroup title={t('Appearance.chatLayout')}>
           <SettingsRow
             label={t('SettingsPage.pageWidth')}
             description={t('SettingsPage.maximumMessageAndComposerWidthNarrow800pxMedium')}
@@ -234,13 +237,13 @@ export function AppearanceSettings() {
         </SettingsGroup>
         </div>
         <div hidden={section !== 'markdown'}>
-          <SettingsGroup title="Markdown" icon={<DocumentIcon />}><MarkdownThemePicker />
+          <SettingsGroup title={t('MarkdownTheme.currentTheme')} icon={<DocumentIcon />}><MarkdownThemePicker />
             <p className="settings-note">{t('MarkdownTheme.readingHint')} <button type="button" className="link-button" onClick={() => setSection('chat')}>{t('MarkdownTheme.adjustReading')}</button></p>
           </SettingsGroup>
           <MarkdownThemeLibrary onPreview={previewMarkdownDraft} />
         </div>
         <div hidden={section !== 'terminal'}>
-        <SettingsGroup title={t('SettingsPage.terminalAndCode')} icon={<TerminalIcon />}>
+        <SettingsGroup title={t('SettingsPage.font')} icon={<TerminalIcon />}>
           <SettingsRow
             label={t('SettingsPage.codeFont')}
             description={t('SettingsPage.fontForTerminalsCodeBlocksChangesAndFile')}
@@ -251,6 +254,8 @@ export function AppearanceSettings() {
             description={t('SettingsPage.fallbackForChineseInTerminalsCodeAndPreviews')}
             control={(labelId) => <CjkFontPicker labelId={labelId} preference="codeCjkFontFamily" title={t('SettingsPage.chooseChineseCodeFont')} />}
           />
+        </SettingsGroup>
+        <SettingsGroup title={t('Appearance.terminalDisplay')}>
           <SettingsRow
             label={t('SettingsPage.terminalFontSize')}
             description={t('SettingsPage.appliesImmediatelyToOpenTerminals')}
@@ -296,7 +301,7 @@ export function AppearanceSettings() {
         </div>
         <div hidden={section !== 'language'}>
         <SettingsGroup title={t('language.interfaceLanguage')} icon={<GlobeIcon />}>
-          <SettingsRow label={t('language.interfaceLanguage')} description={t('language.description')}
+          <SettingsRow label={t('SettingsPage.language')} description={t('language.description')}
             control={(labelId) => <Segmented labelId={labelId} value={language} onChange={(value) => setPreference('language', value)}
               options={[{ value: 'system', label: t('SettingsPage.system') }, { value: 'zh-CN', label: '简体中文' }, { value: 'en', label: 'English' }]} />} />
         </SettingsGroup>
@@ -306,7 +311,7 @@ export function AppearanceSettings() {
           <button type="button" className="button ghost" disabled={changed.length === 0} onClick={resetGroup}><RotateLeftIcon />{t('SettingsPage.resetGroup')}</button>
         </footer>
       </div>
-      <AppearancePreview section={section} comparing={comparing} onCompare={() => setComparing(!comparing)} draft={markdownDraft} />
+      {section !== 'language' && <AppearancePreview target={previewTarget} section={section} comparing={comparing} onCompare={() => setComparison(comparing ? null : section)} draft={markdownDraft} />}
       </div>
     </div>
   )

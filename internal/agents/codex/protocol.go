@@ -23,6 +23,7 @@ type ThreadOptions struct {
 	Model, Resume, FromTurn      *string
 	ChannelInstructions          string
 	Instructions                 []string
+	Config                       map[string]any
 }
 
 // ThreadRequest builds a start, resume, or fork request from the selected thread.
@@ -30,6 +31,9 @@ func ThreadRequest(id string, options ThreadOptions) jsonrpc.Frame {
 	params := map[string]any{"cwd": options.CWD, "approvalPolicy": options.ApprovalPolicy, "sandbox": options.Sandbox}
 	if options.Model != nil {
 		params["model"] = options.Model
+	}
+	if len(options.Config) != 0 {
+		params["config"] = options.Config
 	}
 	method := "thread/start"
 	if options.Resume != nil {

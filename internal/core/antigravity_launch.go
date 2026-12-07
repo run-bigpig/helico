@@ -6,9 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"helico/internal/agents/acp"
 	"helico/internal/agents/antigravity"
+	"helico/internal/agents/cli"
 	"helico/internal/protocol"
 	"helico/internal/store"
 )
@@ -23,9 +25,26 @@ func antigravityTokenFile(home string) string {
 	return filepath.Join(gemini, "antigravity-acp", "acp_token.json")
 }
 
-func antigravitySignedIn(home string) bool {
-	info, err := os.Stat(antigravityTokenFile(home))
-	return err == nil && info.Mode().IsRegular()
+func antigravitySignedIn(home string) *bool {
+	path := antigravityTokenFile(home)
+	raw := cli.ReadAuthFile(path)
+	if raw == nil {
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			return new(false)
+		}
+		return nil
+	}
+	// ACP 1.4.1 restores Google authorized-user credentials from these fields.
+	var token struct {
+		ClientID     string `json:"client_id"`
+		ClientSecret string `json:"client_secret"`
+		RefreshToken string `json:"refresh_token"`
+	}
+	if json.Unmarshal(raw, &token) != nil || strings.TrimSpace(token.ClientID) == "" ||
+		strings.TrimSpace(token.ClientSecret) == "" || strings.TrimSpace(token.RefreshToken) == "" {
+		return nil
+	}
+	return new(true)
 }
 
 func antigravityOptions() ([]string, map[string]string) {
@@ -43,7 +62,7 @@ func (s *Server) antigravityLaunch(ctx context.Context, launch store.ChatLaunch,
 	}
 	program := antigravity.Executable(s.dataHome)
 	if program == "" {
-		return "", nil, prepared, protocol.Reject("antigravity-missing", "未安装 Antigravity ACP 服务，请在 设置 → 外部智能体 里下载")
+		return "", nil, prepared, protocol.Reject("antigravity-missing", "未安装 Antigravity ACP 服务，请在 设置 → Agent 里下载")
 	}
 	if launch.PlanOnly || launch.WorkspaceReadOnly || len(launch.References) > 0 {
 		return "", nil, prepared, protocol.Reject("antigravity-permissions-unavailable", "Antigravity ACP 暂不支持只读阶段或受保护的参考目录")

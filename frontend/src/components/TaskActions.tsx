@@ -160,7 +160,10 @@ async function quotaAllows(taskId: string): Promise<boolean> {
 
 function onProvider(task: Task): boolean {
   const conversation = task.conversationId ? useCore.getState().conversations[task.conversationId] : undefined
-  return conversation ? conversation.route?.reason === 'served' : Boolean(task.launch.modelProvider)
+  if (conversation?.modelProvider) return conversation.route?.reason !== 'agent-unsupported'
+  const model = conversation ? conversation.chatOptions?.model : task.launch.model
+  const selection = task.agent ? useCore.getState().accounts?.defaultModels?.[task.agent] : undefined
+  return Boolean((!conversation && task.launch.modelProvider) || (!model && !conversation?.chatOptions?.account && selection?.modelProvider))
 }
 
 // Both the toolbar and context menu open the same launch configuration.
@@ -355,9 +358,14 @@ function ScheduleButton({ task, dependencies, labelled }: { task: Task; dependen
   // A scheduled run takes the task's model and effort (its mode is the unattended one).
   const launchSupported = useTaskLaunchSupported()
   const providers = useCore((s) => s.modelProviders)
-  const conversationProvider = useCore((s) => (task.conversationId ? s.conversations[task.conversationId]?.modelProvider : undefined))
-  const catalog = useAgentCatalog(task.agent, open && launchSupported, providerFor(providers, conversationProvider ?? task.launch.modelProvider, task.agent))
-  const { model, effort } = resolveModel(catalog, { model: task.launch.model ?? undefined, effort: task.launch.effort ?? undefined })
+  const conversation = useCore((s) => task.conversationId ? s.conversations[task.conversationId] : undefined)
+  const defaults = useCore((s) => s.accounts?.defaultModels)
+  const explicit = conversation ? conversation.modelProvider : task.launch.modelProvider
+  const options = conversation?.chatOptions ?? task.launch
+  const inherited = task.agent && !explicit && !options.model && !conversation?.chatOptions?.account ? defaults?.[task.agent] : undefined
+  const provider = explicit ?? inherited?.modelProvider
+  const catalog = useAgentCatalog(task.agent, open && launchSupported, providerFor(providers, provider, task.agent))
+  const { model, effort } = resolveModel(catalog, { model: options.model ?? inherited?.model, effort: options.effort ?? inherited?.effort ?? undefined })
   const runsIn = model ? t('TaskActions.use', { value1: model.label, value2: effort ? ` · ${effortLabel(effort)}` : '' }) : ''
   if (!supported) return null
   if (scheduled) {

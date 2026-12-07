@@ -6,7 +6,7 @@ import { reasonText } from '../labels'
 import { deleteRoutine, fetchRoutineRuns, isUnread, markRoutineAllSeen, nextRunText, routineAgentLabel, runOutcomeText, runRoutineNow, scheduleText, updateRoutine } from '../routines'
 import { scheduleTime, UNATTENDED_LABEL } from '../schedules'
 import { useNow } from '../usage-format'
-import { ChevronRightIcon, ClockIcon, MoreIcon, PencilIcon, PlayIcon, PlusIcon, TrashIcon } from './icons'
+import { AgentIcon, ChevronRightIcon, ClockIcon, MoreIcon, PencilIcon, PlayIcon, PlusIcon, TrashIcon } from './icons'
 import { Spinner } from './Spinner'
 import type { ReactNode } from 'react'
 import { AgentsPageHeader } from './AgentsPageHeader'
@@ -75,6 +75,7 @@ function History({ routine, now }: { routine: Routine; now: number }) {
 // A rule per row: what a run needs most (its results, running it, editing it) stays at hand, the
 // rest waits in its menu, so a page of rules is not a column of red links.
 function Row({ routine, now, onEdit }: { routine: Routine; now: number; onEdit: () => void }) {
+  const historyId = useId()
   const [open, setOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [action, setAction] = useState<'run' | 'toggle' | null>(null)
@@ -93,19 +94,21 @@ function Row({ routine, now, onEdit }: { routine: Routine; now: number; onEdit: 
   return (
     <li className="routine-row" data-paused={status === 'paused' || undefined} data-open={open || undefined}>
       <div className="routine-line">
-        <button type="button" className="routine-toggle" aria-expanded={open} aria-label={open ? t('RoutinesSection.collapseHistory') : t('RoutinesSection.expandHistory')} onClick={() => setOpen(!open)}>
+        <button type="button" className="routine-toggle" aria-expanded={open} aria-controls={open ? historyId : undefined} aria-label={open ? t('RoutinesSection.collapseHistory') : t('RoutinesSection.expandHistory')} onClick={() => setOpen(!open)}>
           <ChevronRightIcon />
         </button>
         <span className="routine-main">
           <span className="routine-title-line">
-            <button type="button" className="schedule-title routine-title" onClick={() => setOpen(!open)}>{routine.title}</button>
+            <button type="button" className="schedule-title routine-title" title={routine.title} aria-expanded={open} aria-controls={open ? historyId : undefined} onClick={() => setOpen(!open)}>{routine.title}</button>
             <span className="routine-status" data-state={status}>{statusText}</span>
             {routine.unread > 0 && <span className="inbox-entry-count routine-unread" aria-label={t('RoutinesSection.unreadRuns', { value1: routine.unread })}>{routine.unread}</span>}
           </span>
-          <span className="schedule-meta">
-            {scheduleText(routine.schedule)} · {routineAgentLabel(routine.target.agent)} · {manual || !routine.enabled ? t('RoutinesSection.noAutomaticRuns') : nextRunText(routine, now)}
-            {routine.lastRun && isScheduleOpen(routine.lastRun) && <span> · {runOutcomeText(routine.lastRun, now)}</span>}
+          <span className="routine-details">
+            <span className="routine-detail"><ClockIcon />{scheduleText(routine.schedule)}</span>
+            <span className="routine-detail">{routine.target.agent !== 'auto' && <AgentIcon agent={routine.target.agent} />}{routineAgentLabel(routine.target.agent)}{routine.target.model && <span className="routine-model" title={routine.target.model}>{routine.target.model}</span>}</span>
+            <span className="routine-next">{manual || !routine.enabled ? t('RoutinesSection.noAutomaticRuns') : nextRunText(routine, now)}</span>
           </span>
+          {routine.lastRun && isScheduleOpen(routine.lastRun) && <span className="routine-live">{runOutcomeText(routine.lastRun, now)}</span>}
           {failure && <span className="routine-failure">{t('RoutinesSection.lastFailure', { reason: reasonText(failure, failure) })}</span>}
         </span>
         <span className="schedule-actions routine-actions">
@@ -117,12 +120,14 @@ function Row({ routine, now, onEdit }: { routine: Routine; now: number; onEdit: 
             </>
           ) : (
             <>
-              {routine.unread > 0 && <button type="button" className="link-button" onClick={() => markRoutineAllSeen(routine.id)}>{t('RoutinesSection.markAllAsRead')}</button>}
-              {!manual && <label className="switch routine-enabled">
-                <input type="checkbox" role="switch" aria-label={t('RoutinesSection.automaticFor', { title: routine.title })} checked={routine.enabled} disabled={action !== null} onChange={(event) => { const enabled = event.currentTarget.checked; void act('toggle', () => updateRoutine(routine.id, { enabled })) }} />
-                <span className="switch-track" aria-hidden="true" />
-                <span>{t('RoutinesSection.automaticRuns')}</span>
-              </label>}
+              <span className="routine-automation">
+                {routine.unread > 0 && <button type="button" className="link-button" onClick={() => markRoutineAllSeen(routine.id)}>{t('RoutinesSection.markAllAsRead')}</button>}
+                {!manual && <label className="switch routine-enabled">
+                  <input type="checkbox" role="switch" aria-label={t('RoutinesSection.automaticFor', { title: routine.title })} checked={routine.enabled} disabled={action !== null} onChange={(event) => { const enabled = event.currentTarget.checked; void act('toggle', () => updateRoutine(routine.id, { enabled })) }} />
+                  <span className="switch-track" aria-hidden="true" />
+                  <span>{t('RoutinesSection.automaticRuns')}</span>
+                </label>}
+              </span>
               <button type="button" className="button ghost routine-run-now" aria-label={t('RoutinesSection.runOnceFor', { title: routine.title })} data-tooltip={t('RoutinesSection.runImmediatelyIgnoringTimeAndQuota')} disabled={action !== null} onClick={() => void act('run', () => runRoutineNow(routine.id))}>{action === 'run' ? <Spinner /> : <PlayIcon />}{action === 'run' ? t('MobileSettings.starting') : t('RoutinesSection.runOnce')}</button>
               <button type="button" className="tool-button" aria-label={t('chatTools.edit')} data-tooltip={t('chatTools.edit')} onClick={onEdit}><PencilIcon /></button>
               <button
@@ -149,7 +154,7 @@ function Row({ routine, now, onEdit }: { routine: Routine; now: number; onEdit: 
           <MenuItem label={t('ChatCommandSettings.delete')} icon={<TrashIcon />} danger onSelect={() => { setMenu(null); setDeleting(true) }} />
         </ContextMenu>
       )}
-      {open && <History routine={routine} now={now} />}
+      {open && <div id={historyId} className="routine-history-panel"><History routine={routine} now={now} /></div>}
     </li>
   )
 }
@@ -163,13 +168,13 @@ const TEMPLATE_ICON: Record<RoutineTemplate['icon'], ReactNode> = {
 // each opening the editor filled in; the last starts a blank one.
 function Templates({ onPick, onBlank }: { onPick: (template: RoutineTemplate) => void; onBlank: () => void }) {
   return (
-    <ul className="squad-cards" aria-label={t('RoutinesSection.templates')}>
+    <ul className="squad-cards routine-templates" aria-label={t('RoutinesSection.templates')}>
       {ROUTINE_TEMPLATES.map((template) => (
         <li key={template.id}>
           <button type="button" className="squad-card" onClick={() => onPick(template)}>
             <span className="squad-card-top"><span className="squad-card-icon" aria-hidden="true">{TEMPLATE_ICON[template.icon]}</span><span className="squad-card-name">{template.title}</span></span>
             <span className="squad-card-description">{template.description}</span>
-            <span className="squad-card-foot"><span className="routine-template-when"><ClockIcon />{scheduleText(template.schedule)}</span></span>
+            <span className="squad-card-foot"><span className="routine-template-when"><ClockIcon />{scheduleText(template.schedule)}</span><ChevronRightIcon /></span>
           </button>
         </li>
       ))}
@@ -189,7 +194,7 @@ const TABS: readonly { value: Tab; label: string }[] = localized(() => ([{ value
 // The routines' tab: a page head like the agents', then the routines, each with when it next runs
 // and what its runs did: the runs' conversations are opened from here and nowhere else. Beside
 // them, on their own tab, templates to start one from, which is where a user without any lands first.
-export function RoutinesSection() {
+export function RoutinesSection({ navigation }: { navigation?: ReactNode } = {}) {
   const routines = useCore((s) => s.routines)
   const mode = useCore((s) => s.chatSettings?.unattendedMode ?? 'acceptEdits')
   const awake = useCore((s) => s.awake)
@@ -202,21 +207,24 @@ export function RoutinesSection() {
   return (
     <>
       <AgentsPageHeader
-        title={t('RoutinesEntry.scheduled')}
+        title={t('Navigation.automation')}
         description={tr('RoutinesView.repeatingTasksEachRunOpensANewConversation', { value1: UNATTENDED_LABEL[mode], value2: <SettingsLink /> })}
         actions={<button type="button" className="button primary" onClick={create}><PlusIcon />{t('RoutinesView.newRoutine')}</button>}
       />
-      {awake && awake.mode !== 'on' && scheduled && (
-        <p className="routines-notice" role="note">{tr('RoutinesView.nothingRunsWhileTheComputerSleepsOnlyThe', { value1: <button type="button" className="link-button" onClick={() => void setAwakeMode('on')}>{t('RoutinesView.switchToAlwaysAwake')}</button> })}</p>
-      )}
-      <section className="routines-section" aria-label={t('RoutinesSection.routineList')}>
+      <div className="automation-toolbar">
+        {navigation}
         <div className="squads-tabs">
           <span id={tabsId} className="visually-hidden">{t('RoutinesSection.show')}</span>
           <Segmented labelId={tabsId} value={tab} options={TABS.map((each) => (each.value === 'rules' ? { ...each, label: t('RoutinesSection.mine_1485', { value1: routines.length }) } : each))} onChange={setTab} />
         </div>
+      </div>
+      {awake && awake.mode !== 'on' && scheduled && (
+        <p className="routines-notice" role="note">{tr('RoutinesView.nothingRunsWhileTheComputerSleepsOnlyThe', { value1: <button type="button" className="link-button" onClick={() => void setAwakeMode('on')}>{t('RoutinesView.switchToAlwaysAwake')}</button> })}</p>
+      )}
+      <section className="routines-section" aria-label={t('RoutinesSection.routineList')}>
         {tab === 'rules'
           ? routines.length === 0
-            ? <p className="worktrees-empty muted">{t('RoutinesSection.noRoutinesYetClickNewToSetRecurring')}</p>
+            ? <div className="automation-empty"><ClockIcon /><p>{t('RoutinesSection.noRoutinesYetClickNewToSetRecurring')}</p><button type="button" className="button" onClick={create}><PlusIcon />{t('RoutinesView.newRoutine')}</button></div>
             : <ul className="worktree-list routine-list">{routines.map((routine) => <Row key={routine.id} routine={routine} now={now} onEdit={() => setEditing({ routine, template: null })} />)}</ul>
           : <Templates onPick={(template) => setEditing({ routine: null, template })} onBlank={create} />}
         {editing && <RoutineEditor routine={editing.routine} template={editing.template} onClose={() => setEditing(null)} />}

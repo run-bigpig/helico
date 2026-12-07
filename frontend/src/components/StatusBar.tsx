@@ -9,7 +9,6 @@ import { useShortcutLabel } from '../keyboard-shortcuts'
 import { usePanelShortcut } from '../panel-shortcuts'
 import { BoltIcon, BookIcon, WorktreeIcon, ChatIcon, CheckIcon, ClockIcon, CoffeeIcon, FilesIcon, GearIcon, GitIcon, GlobeIcon, HelpIcon, MegaphoneIcon, PortsIcon, PulseIcon, TerminalIcon } from './icons'
 import { usePorts } from '../port-state'
-import { UsageBar } from './UsageBar'
 import { useFolderChanges } from './ConversationInspector'
 import { openRuns } from '../schedules'
 import { Popover } from './Popover'
@@ -392,7 +391,6 @@ export function StatusBar({ panelsInTitleBar }: { panelsInTitleBar: boolean }) {
       <HelpButton />
       <ConnectionStatus />
       <UpdateButton />
-      <UsageBar />
       <ScheduleButton />
       <WorktreeButton />
       {!panelsInTitleBar && <UtilityPanelButtons side="top-end" />}

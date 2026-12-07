@@ -91,7 +91,8 @@ export function SetupGuide() {
             <div className="setup-guide-details">
               {step === 'agent' && descriptor && <p>{readiness?.state === 'missing' || readiness?.state === 'cli-missing' ? descriptor.environment.missing?.hint ?? descriptor.environment.install
                 : readiness?.state === 'incompatible-version' ? descriptor.environment.outdated?.status
-                : readiness?.state === 'needs-account' || readiness?.state === 'needs-provider' || readiness?.state === 'unknown-auth' || readiness?.state === 'authorize-on-use' ? descriptor.environment.signIn : null}</p>}
+                : readiness?.state === 'provider-credentials-missing' ? t('InstalledAgentsSettings.providerCredentials')
+                : readiness?.state === 'needs-account' || readiness?.state === 'needs-provider' || readiness?.state === 'authorize-on-use' ? descriptor.environment.signIn : null}</p>}
               {step !== 'agent' && step !== 'waiting' && step !== 'sessions' && readiness?.state === 'unknown-auth' && <p>{t('SetupGuide.confirmed')}</p>}
               {step === 'agent' && readiness?.state === 'provider-failed' && readiness.message && <p>{readiness.message}</p>}
               {step !== 'agent' && step !== 'waiting' && step !== 'sessions' && readiness?.state === 'authorize-on-use' && <p>{t('SetupGuide.deferredAuth')}</p>}

@@ -174,6 +174,7 @@ const REASON_TEXT: Record<string, string> = localized(() => ({
   'conversation-not-found': t('labels.conversationNotFound'),
   'conversation-running': t('labels.thisConversationSAgentIsStartingTryAgain'),
   'conversation-preparing': t('labels.theIssueIsStillBeingFetched'),
+  'conversation-auth-managed': t('AuthenticationPicker.managed'),
   'investigation-interrupted': t('labels.theIssueFetchWasCutOff'),
   'agent-capacity': t('labels.agentConcurrencyLimitReachedWaitForOtherConversations'),
   'channel-managed': t('labels.channelManaged'),

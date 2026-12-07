@@ -1,10 +1,11 @@
 import { t } from '../i18n'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useState } from 'react'
 import { ChatPermissionMode, checkStart, checkStartMode, type AgentKind, type Task } from '@helico/protocol'
 import { resolveModel, useAgentCatalog, type ModelChoice } from '../agent-models'
 import { dismissError, openChatWhileStarting, perform, updateTask, useCore } from '../core-store'
 import { useInstalledAgents } from '../installed-agents'
 import { agentLabel, reasonText } from '../labels'
+import { revealModalError, useModalDialog } from '../use-modal-dialog'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { AgentQuotaHint, confirmQuota, modelText, useRecommendation } from './AgentQuota'
 import { AgentModelPicker } from './AgentModelPicker'
@@ -14,8 +15,8 @@ import { AgentIcon, CloseIcon } from './icons'
 import { SquadLaunchDialog } from './SquadLaunchDialog'
 import { useEditsInPlace } from './TaskLaunch'
 import { OtherProjectsHint } from './OtherProjectsHint'
-import { providerFor, servingProviders } from '../model-provider-choice'
-import { ProviderPicker } from './ProviderPicker'
+import { providerFor } from '../model-provider-choice'
+import { BoundModelPicker } from './BoundModelPicker'
 
 
 function closeTaskLaunch() {
@@ -27,13 +28,27 @@ export function TaskLaunchDialog({ taskId }: { taskId: string }) {
   const task = useCore((s) => s.tasks[taskId])
   const plan = useCore((state) => state.squadPlan)
   const [squad, setSquad] = useState(Boolean(task?.squadId || plan || useCore.getState().squadLaunch))
+  const [busy, setBusy] = useState(false)
+  const titleId = useId()
+  const dialog = useModalDialog(undefined, '.task-detail .title-input, .task-terminal-header .toolbar button, .task-board-new')
   useEffect(() => { if (!task) closeTaskLaunch() }, [task])
-  return task ? squad ? <SquadLaunchDialog task={task} onSingle={() => setSquad(false)} /> : <LaunchForm task={task} onSquad={() => setSquad(true)} /> : null
+  useLayoutEffect(() => {
+    const element = dialog.current
+    if (element && !element.contains(document.activeElement)) element.querySelector<HTMLElement>('.modal-close')?.focus()
+  }, [dialog, squad])
+  useOccludesBrowser()
+  if (!task) return null
+
+  return <dialog ref={dialog} className="modal task-launch-dialog" aria-labelledby={titleId}
+    onCancel={(event) => { event.preventDefault(); if (!busy) closeTaskLaunch() }}
+    onClick={(event) => { if (!squad && event.target === event.currentTarget && !busy) closeTaskLaunch() }}>
+    {squad
+      ? <SquadLaunchDialog task={task} titleId={titleId} busy={busy} setBusy={setBusy} onSingle={() => setSquad(false)} />
+      : <LaunchForm task={task} titleId={titleId} busy={busy} setBusy={setBusy} onSquad={() => setSquad(true)} />}
+  </dialog>
 }
 
-function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
-  useOccludesBrowser()
-  const dialog = useRef<HTMLDialogElement>(null)
+function LaunchForm({ task, titleId, busy, setBusy, onSquad }: { task: Task; titleId: string; busy: boolean; setBusy(busy: boolean): void; onSquad(): void }) {
   const installed = useInstalledAgents()
   const recommended = useRecommendation(installed)?.agent ?? null
   const [agent, setAgent] = useState<AgentKind | null>(task.agent)
@@ -44,38 +59,38 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
   const error = useCore((s) => s.error)
   const tasks = useCore((s) => s.tasks)
   const dependencies = task.dependsOn.flatMap((id) => tasks[id] ? [tasks[id]] : [])
-  const [busy, setBusy] = useState(false)
   const inPlace = useEditsInPlace(task)
   const conversation = useCore((s) => s.conversations[task.conversationId ?? ''])
-  // The provider the task runs on: settled with its conversation, picked here until it has one.
   const providers = useCore((s) => s.modelProviders)
+  const defaults = useCore((s) => s.accounts?.defaultModels)
+  const bindingsSupported = rpc?.features.includes('agent-model-bindings') ?? false
   const providersSupported = rpc?.features.includes('model-providers') ?? false
   const providerFixed = Boolean(task.conversationId)
-  const [providerId, setProviderId] = useState<string | null>(() => conversation?.modelProvider ?? task.launch.modelProvider ?? null)
-  const provider = providerFor(providers, providerId, agent)
-  const catalog = useAgentCatalog(agent, supported, provider)
+  const [bindingEdited, setBindingEdited] = useState(false)
+  const [providerIds, setProviderIds] = useState<Partial<Record<AgentKind, string | null>>>(() => task.agent ? {
+    [task.agent]: conversation ? conversation.modelProvider ?? null : task.launch.modelProvider ?? null
+  } : {})
   // What the task keeps (a core with Task.launch), else what its chat last ran in.
   const [choices, setChoices] = useState<Partial<Record<AgentKind, ModelChoice>>>(() => {
     if (!task.agent) return {}
     const chat = conversation?.agent === task.agent ? conversation.chatOptions : null
     return { [task.agent]: {
-      model: task.launch.model ?? chat?.model ?? undefined,
-      effort: task.launch.effort ?? chat?.effort ?? undefined
+      model: chat ? chat.model ?? undefined : task.launch.model ?? undefined,
+      effort: chat ? chat.effort ?? undefined : task.launch.effort ?? undefined
     } }
   })
   // Unpicked, each agent starts the task planning.
   const [modes, setModes] = useState<Partial<Record<AgentKind, ChatPermissionMode>>>(() =>
     task.agent && task.launch.permissionMode ? { [task.agent]: task.launch.permissionMode } : {})
 
-  useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    dismissError()
-    return () => element?.close()
-  }, [])
+  useEffect(dismissError, [])
 
   const choice = agent ? choices[agent] ?? {} : {}
-  const { model, modelId, effort } = resolveModel(catalog, choice)
+  const providerId = agent ? providerIds[agent] ?? null : null
+  const inherited = agent && bindingsSupported && !providerId && !choice.model && (!conversation?.chatOptions?.account || bindingEdited) ? defaults?.[agent] : undefined
+  const provider = providerFor(providers, providerId ?? inherited?.modelProvider, agent)
+  const catalog = useAgentCatalog(agent, supported, provider)
+  const { model, modelId, effort } = resolveModel(catalog, inherited ? { model: inherited.model, effort: inherited.effort ?? undefined } : choice)
   const offered = agent ? startModes(agent, model) : []
   const requestedMode = (agent ? modes[agent] : undefined) ?? 'plan'
   const mode = supported && offered.includes(requestedMode) && !checkStartMode(dependencies, requestedMode) ? requestedMode : 'plan'
@@ -89,32 +104,36 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
   // from then on is the app's, not the closed dialog's.
   const submit = async () => {
     // On a provider it spends the provider's plan, not the agent's own quota.
-    if (!agent || busy || blocker || (!provider && !await confirmQuota(agent, modelText(model)))) return
+    if (!agent || busy || blocker || (!(providerId ?? inherited?.modelProvider) && !await confirmQuota(agent, modelText(model), conversation?.chatOptions?.account))) return
     setBusy(true)
     dismissError()
     if ((agent !== task.agent || task.squadId) && !await updateTask(task.id, { agent, ...(task.squadId ? { squadId: null } : {}) })) {
       setBusy(false)
       return
     }
+    if (bindingsSupported && bindingEdited && task.conversationId && !await perform((rpc) => rpc.call('conversations.setModel', {
+      id: task.conversationId!, binding: choice.model ? { model: choice.model, modelProvider: providerId, effort: choice.effort ?? null } : null
+    }))) {
+      setBusy(false)
+      return
+    }
     const params = {
       id: task.id,
       ...(rpc?.features.includes('chat-options') ? { allowBypass: true } : {}),
-      ...(supported ? { permissionMode: mode, model: modelId ?? null, effort: effort ?? null } : {}),
-      ...(providersSupported && !providerFixed ? { modelProvider: provider?.id ?? null } : {})
+      ...(supported ? { permissionMode: mode, model: choice.model ?? null, effort: choice.effort ?? null } : {}),
+      ...(providersSupported && !providerFixed ? { modelProvider: providerId } : {})
     }
     closeTaskLaunch()
     await openChatWhileStarting(task.id, () => perform((connection) => connection.call('tasks.start', params)))
   }
 
   return (
-    <dialog ref={dialog} className="modal task-launch-dialog" aria-labelledby="task-launch-title"
-      onCancel={(event) => { event.preventDefault(); if (!busy) closeTaskLaunch() }}
-      onClick={(event) => { if (event.target === event.currentTarget && !busy) closeTaskLaunch() }}>
-      <form className="modal-body" onSubmit={(event) => { event.preventDefault(); void submit() }}>
-        <header className="modal-header">
-          <h2 id="task-launch-title">{t('TaskLaunchDialog.startTask')}</h2>
-          <button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} disabled={busy} onClick={closeTaskLaunch}><CloseIcon /></button>
-        </header>
+    <form className="modal-body modal-layout" onSubmit={(event) => { event.preventDefault(); void submit() }}>
+      <header className="modal-header">
+        <h2 id={titleId}>{t('TaskLaunchDialog.startTask')}</h2>
+        <button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} disabled={busy} onClick={closeTaskLaunch}><CloseIcon /></button>
+      </header>
+      <div className="modal-scroll">
         <p className="task-launch-name">{task.title}</p>
         {squadsSupported && <button type="button" className="link-button" disabled={busy} onClick={onSquad}>{t('SquadLaunchDialog.assignToDevelopmentSquad')}</button>}
         <fieldset className="task-launch-fields" disabled={busy}>
@@ -132,15 +151,16 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
               }}
             />
           </div>
-          {providersSupported && agent && servingProviders(providers, agent).length > 0 && (
-            <div className="task-launch-field"><span>{t('ProviderPicker.provider')}</span>
-              <ProviderPicker agent={agent} value={providerId} size="field" placement="below" disabled={providerFixed}
-                onChange={(next) => { setProviderId(next); setChoices({}) }} />
-            </div>
-          )}
           {supported && <>
             <div className="task-launch-field"><span>{t('AgentModelPicker.model')}</span>
-              <AgentModelPicker catalog={catalog} choice={choice} size="field" onChange={choose} />
+              {bindingsSupported && agent ? <BoundModelPicker agent={agent} size="field"
+                binding={choice.model ? { model: choice.model, modelProvider: providerId, effort: choice.effort ?? null } : null}
+                legacyProvider={providerId} legacyAccount={!bindingEdited ? conversation?.chatOptions?.account : null}
+                onChange={(binding) => {
+                  setBindingEdited(true)
+                  setProviderIds((known) => ({ ...known, [agent]: binding?.modelProvider ?? null }))
+                  choose(binding ? { model: binding.model, effort: binding.effort ?? undefined } : {})
+                }} /> : <AgentModelPicker catalog={catalog} choice={{ model: modelId, effort }} size="field" onChange={choose} />}
             </div>
             <div className="task-launch-field"><span>{t('TaskLaunchDialog.mode')}</span>
               <ChatPicker
@@ -163,14 +183,14 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
         </p>
         {inPlace && mode !== 'plan' && mode !== 'readOnly' && <p className="task-launch-description muted">{t('SquadLaunchDialog.thisProjectIsNotAGitRepositoryChanges')}</p>}
         <OtherProjectsHint agent={agent} projectCount={task.repos.length} />
-        {agent && !provider && <AgentQuotaHint agent={agent} model={modelText(model)} />}
+        {agent && !(providerId ?? inherited?.modelProvider) && <AgentQuotaHint agent={agent} model={modelText(model)} />}
         {blocker && <p className="modal-error">{reasonText(blocker, blocker)}</p>}
-        {error && <p className="modal-error" role="alert">{error}</p>}
-        <footer className="modal-footer">
-          <button type="button" className="button ghost" disabled={busy} onClick={closeTaskLaunch}>{t('ChatCommandSettings.cancel')}</button>
-          <button type="submit" className="button primary" disabled={busy || !agent || blocker !== null}>{busy ? t('DiscussionDraft.starting') : label}</button>
-        </footer>
-      </form>
-    </dialog>
+        {error && <p ref={revealModalError} className="modal-error" role="alert">{error}</p>}
+      </div>
+      <footer className="modal-footer">
+        <button type="button" className="button ghost" disabled={busy} onClick={closeTaskLaunch}>{t('ChatCommandSettings.cancel')}</button>
+        <button type="submit" className="button primary" disabled={busy || !agent || blocker !== null}>{busy ? t('DiscussionDraft.starting') : label}</button>
+      </footer>
+    </form>
   )
 }

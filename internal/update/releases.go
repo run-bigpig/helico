@@ -13,6 +13,8 @@ import (
 	"strings"
 
 	"github.com/Masterminds/semver/v3"
+
+	"helico/internal/protocol"
 )
 
 type asset struct {
@@ -32,7 +34,7 @@ type release struct {
 }
 
 func releaseVersion(tag string) (*semver.Version, error) {
-	return semver.StrictNewVersion(strings.TrimPrefix(tag, "v"))
+	return protocol.ParseAppVersion(tag)
 }
 
 func (r release) isPrerelease() bool {

@@ -50,13 +50,13 @@ export const freshMemory = (): Memory => ({ last: null, doneAt: new Map(), recen
 
 const RECENT = 3
 
-export function pickBit<Api>(bits: readonly Bit<Api>[], c: Context, memory: Memory): Bit<Api> | null {
+export function pickBit<T extends Omit<Bit<never>, 'run'>>(bits: readonly T[], c: Context, memory: Memory): T | null {
   for (const id of [c.urge === 'yield' ? 'yield' : null, c.message ? 'speak' : null, c.urge]) {
     const required = id && bits.find((bit) => bit.id === id && bit.score(c) > 0)
     if (required) return required
   }
   let total = 0
-  const weighted: { bit: Bit<Api>; weight: number }[] = []
+  const weighted: { bit: T; weight: number }[] = []
   for (const bit of bits) {
     const level = bit.weight?.[c.level] ?? 1
     if (level <= 0) continue

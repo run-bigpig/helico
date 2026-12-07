@@ -37,8 +37,8 @@
   {
     "id": "helico.pingcode",
     "name": "PingCode",
-    "description": "同步 PingCode 工作项，导入详情、评论和图片附件。",
-    "descriptionEn": "Sync PingCode work items and import details, comments, and image attachments.",
+    "description": "用个人访问令牌（PAT）连接 PingCode，选择项目并同步工作项、评论和图片附件。",
+    "descriptionEn": "Connect to PingCode with a personal access token (PAT) and choose projects to sync work items, comments, and image attachments.",
     "tagPrefix": "pingcode-v"
   }
 ]

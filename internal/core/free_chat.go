@@ -143,10 +143,11 @@ func (s *Server) createConversation(ctx context.Context, params json.RawMessage,
 			input.PermissionMode = "ask"
 		}
 	}
-	if provider, _, err := s.modelProviderForStage(ctx, input.ModelProvider, "", input.Agent, true); err != nil {
+	effective := s.resolveDefaultModel(input.Agent, input.taskChatOptions)
+	if provider, _, err := s.modelProviderForStage(ctx, effective.ModelProvider, "", input.Agent, true); err != nil {
 		return store.Conversation{}, err
 	} else if provider != nil {
-		if err := provider.validateOptions(input.Agent, input.Model, input.Effort); err != nil {
+		if err := provider.validateOptions(input.Agent, effective.Model, effective.Effort); err != nil {
 			return store.Conversation{}, err
 		}
 	}

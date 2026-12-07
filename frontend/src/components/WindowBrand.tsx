@@ -1,7 +1,7 @@
 import { t, useLocale } from '../i18n'
 import { setPreference, usePreferences } from '../preferences'
 import { useShortcutLabel } from '../keyboard-shortcuts'
-import helicoLogo from '../assets/helico.svg'
+import helicoLogo from '../assets/helico.webp'
 import { MenuLayoutIcon } from './icons'
 
 export function toggleSidebar(): void {

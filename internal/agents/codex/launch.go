@@ -14,25 +14,26 @@ var codexChannelDisabled = strings.Fields("shell_tool unified_exec shell_snapsho
 	"multi_agent multi_agent_v2 browser_use computer_use image_generation view_image memories skill_search skill_mcp_dependency_install " +
 	"goals code_mode code_mode_host sleep_tool tool_suggest recommended_plugins request_permissions_tool")
 
-// AppServerArgs returns the process arguments with the selected MCP overrides.
-func AppServerArgs(configs []string) []string {
-	args := []string{"app-server"}
-	if len(configs) == 0 {
-		return args
-	}
-	args = append(args, "-c", configs[0],
-		"-c", `mcp_servers.cua_repl={command="/usr/bin/true",enabled=false}`)
-	for _, config := range configs[1:] {
-		args = append(args, "-c", config)
-	}
-	return args
+// MCPServer is a stdio server supplied by Helico to a Codex thread.
+type MCPServer struct {
+	Name, Command string
+	Args          []string
 }
 
-// MCPConfig formats a Codex configuration override for a stdio MCP server.
-func MCPConfig(name, command string, args []string) string {
-	program, _ := json.Marshal(command)
-	arguments, _ := json.Marshal(args)
-	return fmt.Sprintf("mcp_servers.%s={command=%s,args=%s}", name, program, arguments)
+// MCPConfig adds Helico servers whose names are available in the native configuration.
+func MCPConfig(native map[string]struct{}, managed []MCPServer) map[string]any {
+	servers := make(map[string]map[string]any, len(managed))
+	for _, server := range managed {
+		if _, configured := native[server.Name]; configured {
+			// Codex merges same-name tables, so the native entry gets no override.
+			continue
+		}
+		servers[server.Name] = map[string]any{"command": server.Command, "args": server.Args}
+	}
+	if len(servers) == 0 {
+		return nil
+	}
+	return map[string]any{"mcp_servers": servers}
 }
 
 // ChannelArgs builds the locked-down App Server launch arguments for a channel.

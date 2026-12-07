@@ -481,7 +481,7 @@ func (s *Server) sendACPMessage(ctx context.Context, conn *daemon.Client, stage 
 		return map[string]any{"sessionId": stage.chat.threadID, "prompt": prompt}
 	}
 	logged := acpRequest(id, "session/prompt", params([]map[string]string{{"type": "text", "text": text}}))
-	wireText := stage.chat.withKnowledgeNote(text)
+	wireText := stage.chat.withResumeHistory(stage.chat.withKnowledgeNote(text))
 	if stage.chat.turns == 0 {
 		if handoff := stage.chat.acp.cursorHandoff; handoff != "" {
 			wireText = handoffPrefix + handoff + handoffSuffix + "\n\n" + wireText

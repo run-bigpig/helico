@@ -6,6 +6,7 @@ import {
   ranhelicos,
   recommendAgent,
   usageLevel,
+  usageAccount,
   type AgentKind,
   type AgentRecommendation,
   type AgentUsage,
@@ -111,9 +112,11 @@ function spaced(label: string): string {
 
 // Asked before starting an agent whose quota is used up: it would stall at once. Only a nudge; the
 // user may know better (a reset about to land, a credit to spend).
-export async function confirmQuota(agent: AgentKind, model?: string | null): Promise<boolean> {
+export async function confirmQuota(agent: AgentKind, model?: string | null, account?: string | null): Promise<boolean> {
   const now = Date.now()
-  const verdict = verdictOf(agent, now, model)
+  const verdict = account
+    ? quotaVerdict(useCore.getState().accountUsage.find((entry) => entry.agent === agent && usageAccount(entry) === account), now, model)
+    : verdictOf(agent, now, model)
   if (verdict.state !== 'exhausted' || !verdict.window) {
     return true
   }

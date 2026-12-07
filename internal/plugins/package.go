@@ -46,6 +46,7 @@ type manifest struct {
 	Contributes struct {
 		Sources []json.RawMessage `json:"sources"`
 		Pages   []json.RawMessage `json:"pages"`
+		Tools   []plugin.Tool     `json:"tools"`
 	} `json:"contributes"`
 	Entry struct {
 		Runtime string `json:"runtime"`
@@ -107,7 +108,7 @@ func readPackage(root, appVersion string) (packagedPlugin, error) {
 	if parsed.Entry.Runtime != "go" || len(parsed.Entry.Main) > 240 {
 		return candidate, errors.New("插件入口必须是 Go 原生可执行文件")
 	}
-	version, versionErr := semver.StrictNewVersion(appVersion)
+	version, versionErr := protocol.ParseAppVersion(appVersion)
 	constraint, constraintErr := semver.NewConstraint(parsed.Engines.Helico)
 	if versionErr != nil || constraintErr != nil || len(parsed.Engines.Helico) > 100 {
 		return candidate, errors.New("插件引擎版本无效")
@@ -230,7 +231,7 @@ func declarations(root string, parsed manifest) (plugin.Identity, error) {
 			return identity, errors.New("插件来源声明无效或重名")
 		}
 		if source.InboxFilters != nil && !source.InboxFilters.Valid() {
-			return identity, errors.New("插件收件箱筛选声明无效")
+			return identity, errors.New("插件工作项筛选声明无效")
 		}
 		fields := map[string]bool{}
 		for _, field := range source.Settings {
@@ -247,6 +248,11 @@ func declarations(root string, parsed manifest) (plugin.Identity, error) {
 		sources[source.ID] = true
 		identity.Sources = append(identity.Sources, source.ID)
 	}
+	tools, err := validateTools(parsed.Contributes.Tools, sources)
+	if err != nil {
+		return identity, err
+	}
+	identity.Tools = tools
 	for _, data := range parsed.Contributes.Pages {
 		var page struct{ ID, Label, Entry string }
 		if json.Unmarshal(data, &page) != nil || !contributionID.MatchString(page.ID) || pages[page.ID] ||

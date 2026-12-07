@@ -116,8 +116,12 @@ export function startOptions(): { allowBypass?: boolean } {
 }
 
 export async function continueConversation(id: string) {
-  const agent = useCore.getState().conversations[id]?.agent
-  if (agent && !await confirmQuota(agent)) return null
+  const { conversations, accounts } = useCore.getState()
+  const conversation = conversations[id]
+  const options = conversation?.chatOptions
+  const inherited = conversation && !conversation.modelProvider && !options?.model && !options?.account ? accounts?.defaultModels?.[conversation.agent] : undefined
+  const provider = conversation?.modelProvider ? conversation.route?.reason !== 'agent-unsupported' : Boolean(inherited?.modelProvider)
+  if (conversation && !provider && !await confirmQuota(conversation.agent, options?.model ?? inherited?.model, options?.account)) return null
   return perform((rpc) => rpc.call('conversations.continue', { id, ...startOptions() }))
 }
 

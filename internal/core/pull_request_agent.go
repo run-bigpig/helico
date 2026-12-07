@@ -5,26 +5,16 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"strings"
-	"time"
-
-	"github.com/google/uuid"
 
 	"helico/internal/protocol"
 	"helico/internal/store"
 )
 
 const pullRequestAgentTool = "helico_pull_request_create"
-const pullRequestApprovalWait = 20 * time.Second
 
 func pullRequestApprovalItem(id string, ask chatAsk) chatItem {
 	return chatItem{"kind": "approval", "requestId": id, "tool": pullRequestAgentTool, "title": ask.Title,
 		"detail": ask.Detail, "toolItemId": nil, "resolution": nil, "decisions": []string{"allow", "allowForSession", "deny"}}
-}
-
-type pullRequestDecision struct {
-	id         string
-	answered   chan struct{}
-	resolution string
 }
 
 type agentPullRequestRun struct {
@@ -121,7 +111,7 @@ func (s *Server) agentCreatePullRequest(ctx context.Context, client *client, raw
 			Fields pullRequestCreateFields
 		}{project.Path, request.pullRequestCreateFields}))
 		ask := chatAsk{Kind: "pull-request", Title: request.Title, Detail: request.From + " → " + request.Base}
-		outcome, err := s.approveAgentPullRequest(ctx, stage, key, ask)
+		outcome, err := s.approveExternalWrite(ctx, stage, key, ask)
 		if err != nil || outcome != "allowed" {
 			return agentPullRequestRun{Outcome: outcome}, err
 		}
@@ -151,96 +141,33 @@ func (s *Server) agentCreatePullRequest(ctx context.Context, client *client, raw
 	return agentPullRequestRun{Outcome: "created", Link: &link}, nil
 }
 
+func (s *Server) activeTaskToolStage(conversation store.Conversation, task protocol.Task) *chatSession {
+	if task.Status != protocol.Running || task.ConversationID == nil || *task.ConversationID != conversation.ID ||
+		conversation.SessionID == nil || conversation.ArchivedAt != nil {
+		return nil
+	}
+	value, found := s.chatSessions.Load(*conversation.SessionID)
+	if !found {
+		return nil
+	}
+	stage := value.(*chatSession)
+	stage.mu.Lock()
+	defer stage.mu.Unlock()
+	if stage.exited || stage.stopping || stage.starting || stage.conversationID != conversation.ID {
+		return nil
+	}
+	return stage
+}
+
 func (s *Server) pullRequestTurn(conversation store.Conversation, task protocol.Task) (*chatSession, error) {
-	if task.Status == protocol.Running && task.ConversationID != nil && *task.ConversationID == conversation.ID &&
-		conversation.SessionID != nil && conversation.ArchivedAt == nil {
-		if value, found := s.chatSessions.Load(*conversation.SessionID); found {
-			stage := value.(*chatSession)
-			stage.mu.Lock()
-			active := !stage.exited && !stage.stopping && !stage.starting
-			readOnly := stage.chat.permission == "plan" || stage.chat.permission == "readOnly"
-			stage.mu.Unlock()
-			if active && stage.conversationID == conversation.ID {
-				if readOnly {
-					return nil, protocol.Reject("read-only-workspace", "只读的会话不能开 PR。")
-				}
-				return stage, nil
-			}
+	if stage := s.activeTaskToolStage(conversation, task); stage != nil {
+		stage.mu.Lock()
+		readOnly := stage.chat.permission == "plan" || stage.chat.permission == "readOnly"
+		stage.mu.Unlock()
+		if readOnly {
+			return nil, protocol.Reject("read-only-workspace", "只读的会话不能开 PR。")
 		}
+		return stage, nil
 	}
 	return nil, protocol.Reject("chat-not-running", "the task conversation is not running")
-}
-
-func (s *Server) approveAgentPullRequest(ctx context.Context, stage *chatSession, key [32]byte, ask chatAsk) (string, error) {
-	stage.mu.Lock()
-	decision := stage.pullRequestApprovals[key]
-	if decision == nil {
-		decision = &pullRequestDecision{id: uuid.NewString(), answered: make(chan struct{})}
-		records := []chatRecord{{Dir: "ask", At: time.Now().UnixMilli(), RequestID: decision.id, Ask: &ask}}
-		if err := appendChatRecords(stage.logPath, records); err != nil {
-			stage.mu.Unlock()
-			return "", err
-		}
-		if stage.pullRequestApprovals == nil {
-			stage.pullRequestApprovals = make(map[[32]byte]*pullRequestDecision)
-		}
-		stage.pullRequestApprovals[key] = decision
-		if err := s.applyChatRecords(s.ctx, stage, records); err != nil {
-			delete(stage.pullRequestApprovals, key)
-			stage.mu.Unlock()
-			return "", err
-		}
-		go s.broadcastConversation(s.ctx, stage.conversationID)
-	}
-	stage.mu.Unlock()
-	timer := time.NewTimer(pullRequestApprovalWait)
-	defer timer.Stop()
-	select {
-	case <-decision.answered:
-		stage.mu.Lock()
-		defer stage.mu.Unlock()
-		if stage.pullRequestApprovals[key] != decision {
-			return "denied", nil
-		}
-		delete(stage.pullRequestApprovals, key)
-		return decision.resolution, nil
-	case <-stage.done:
-		return "denied", nil
-	case <-ctx.Done():
-		return "", ctx.Err()
-	case <-timer.C:
-		return "awaiting", nil
-	}
-}
-
-// The conversation's stage is locked by the response handler.
-func (s *Server) answerPullRequest(ctx context.Context, stage *chatSession, input conversationInput) error {
-	var resolution string
-	switch input.Decision {
-	case "allow":
-		resolution = "allowed"
-	case "allowForSession":
-		resolution = "allowedForSession"
-	case "deny":
-		resolution = "denied"
-	}
-	if input.Choice != "" || resolution == "" {
-		return protocol.Reject("chat-option-invalid", "this request does not offer that decision")
-	}
-	for _, decision := range stage.pullRequestApprovals {
-		if decision.id != input.RequestID || decision.resolution != "" {
-			continue
-		}
-		records := []chatRecord{{Dir: "answer", At: time.Now().UnixMilli(), RequestID: input.RequestID, Resolution: resolution}}
-		if err := appendChatRecords(stage.logPath, records); err != nil {
-			return err
-		}
-		decision.resolution = resolution
-		if resolution == "allowedForSession" {
-			decision.resolution = "allowed"
-		}
-		close(decision.answered)
-		return s.applyChatRecords(ctx, stage, records)
-	}
-	return protocol.Reject("chat-request-gone", "this request is no longer waiting for an answer")
 }

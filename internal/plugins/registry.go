@@ -14,7 +14,6 @@ import (
 
 	"helico/internal/fileops"
 	"helico/internal/privatejson"
-	"helico/internal/protocol"
 )
 
 type Origin struct {
@@ -57,7 +56,6 @@ const registryFilename = "active.json"
 
 type Registry struct {
 	root, appVersion string
-	bundledRoot      string
 	mu               sync.Mutex
 	operations       map[string][]*operation
 	releases         githubReleases
@@ -65,11 +63,7 @@ type Registry struct {
 }
 
 func NewRegistry(root, appVersion string) *Registry {
-	r := &Registry{root: root, appVersion: appVersion, releases: newGitHubReleases()}
-	if executable, err := os.Executable(); err == nil {
-		r.bundledRoot = protocol.ResourceDirectory(filepath.Dir(executable))
-	}
-	return r
+	return &Registry{root: root, appVersion: appVersion, releases: newGitHubReleases()}
 }
 
 func (r *Registry) SetSettingsLookup(lookup func(string) ([]map[string]string, error)) {
@@ -79,7 +73,7 @@ func (r *Registry) SetSettingsLookup(lookup func(string) ([]map[string]string, e
 }
 
 func (r *Registry) read() (state, error) {
-	saved := state{Version: 1, Plugins: []json.RawMessage{}, Owners: map[string]string{"jira": "builtin", "github": DefaultPluginID}}
+	saved := state{Version: 1, Plugins: []json.RawMessage{}, Owners: map[string]string{"jira": "builtin", "github": "helico.github"}}
 	body, err := os.ReadFile(filepath.Join(r.root, registryFilename))
 	if errors.Is(err, os.ErrNotExist) {
 		return saved, nil
@@ -180,12 +174,6 @@ func (r *Registry) install(ctx context.Context, origin Origin, expectedID string
 	case "github":
 		origin.Path = ""
 		err = r.releases.stage(ctx, origin, staging)
-	case "bundled":
-		if _, found := recommendation(expectedID); !found || r.bundledRoot == "" {
-			return Info{}, errors.New("请从推荐列表安装随附插件")
-		}
-		origin = Origin{Kind: "bundled"}
-		err = stagePackage(BundledPackage(r.bundledRoot, expectedID), staging)
 	default:
 		err = errors.New("请选择本机的 Go 插件目录、ZIP 包或 GitHub 仓库")
 	}
@@ -295,7 +283,7 @@ func (r *Registry) Update(ctx context.Context, id string) (Info, error) {
 	if err != nil {
 		return Info{}, err
 	}
-	index, record, active := findPlugin(saved, id)
+	index, record, _ := findPlugin(saved, id)
 	if index < 0 {
 		return Info{}, errors.New("未找到插件")
 	}
@@ -303,22 +291,7 @@ func (r *Registry) Update(ctx context.Context, id string) (Info, error) {
 	if err != nil {
 		return Info{}, err
 	}
-	var bundled Info
-	if _, recommended := recommendation(id); recommended && r.bundledRoot != "" && origin.Kind == "github" &&
-		(record.Origin.Kind == "bundled" || active.Entry.Runtime != "go" || record.Hashes[active.Version] == "") {
-		bundled, err = r.install(ctx, Origin{Kind: "bundled"}, id, true)
-		switch {
-		case err == nil && bundled.Version != active.Version:
-			return bundled, nil
-		case err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, errOlderPluginVersion):
-			return Info{}, err
-		}
-	}
-	info, err := r.installRecommendedRelease(ctx, origin, id, true)
-	if bundled.ID != "" && (errors.Is(err, noNativeRelease) || errors.Is(err, errOlderPluginVersion)) {
-		return bundled, nil
-	}
-	return info, err
+	return r.install(ctx, origin, id, true)
 }
 
 func (r *Registry) commit(saved state, index int, record installed) error {

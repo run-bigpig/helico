@@ -74,6 +74,7 @@ Description: helico desktop
 		{"build/linux/postinst", "DEBIAN/postinst", 0755},
 		{"build/linux/postrm", "DEBIAN/postrm", 0755},
 		{"build/linux/launcher", "usr/bin/helico", 0755},
+		{"build/linux/image-launcher", "usr/bin/helico-image", 0755},
 		{"build/linux/dev.helico.desktop", "usr/share/applications/dev.helico.desktop", 0644},
 		{"build/linux/helico.png", "usr/share/pixmaps/helico.png", 0644},
 		{"LICENSE", "usr/share/doc/helico/copyright", 0644},
@@ -118,7 +119,7 @@ func archivePayload(payload, archive string) error {
 func validatePayload(payload string) error {
 	root := "mcp-runtime/node-v" + protocol.MCPNodeVersion + "/"
 	required := []string{
-		"helico", "helico-core", "helico-daemon", "helico-helper", "helico-channel-gateway", "helico-mcp",
+		"helico", "helico-core", "helico-daemon", "helico-helper", "helico-channel-gateway", "helico-mcp", "helico-image",
 		root + "bin/node", root + "bin/npm", root + "bin/npx",
 	}
 	if err := remotebundle.ValidateArchive(filepath.Join(payload, "remote", "linux-arm64.tar.gz")); err != nil {

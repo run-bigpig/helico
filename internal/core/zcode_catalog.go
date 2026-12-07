@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,20 +16,6 @@ import (
 
 func zcodeCommand(launcher string, paths []string) (string, []string) {
 	return cli.ExternalNode(launcher, paths, filepath.Join("zcode-app-cli", "bin", "zcode.js"))
-}
-
-func zcodeSignedIn(home string) bool {
-	dir := filepath.Join(home, ".zcode", "v2")
-	providers := strings.TrimSpace(os.Getenv("ZCODE_PERSONAL_PROVIDER_CONFIG_FILE"))
-	if providers == "" {
-		providers = filepath.Join(dir, "provider_config.json")
-	}
-	for _, path := range []string{providers, filepath.Join(dir, "credentials.json")} {
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
-			return true
-		}
-	}
-	return false
 }
 
 func (s *Server) readZCodeCatalog(ctx context.Context) *chatCatalog {

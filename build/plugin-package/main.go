@@ -12,11 +12,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"strings"
 
 	"github.com/run-bigpig/helico-plugins/packaging"
-
-	"helico/internal/plugins"
 )
 
 const pluginModule = "github.com/run-bigpig/helico-plugins"
@@ -28,59 +25,25 @@ func main() {
 	goarch := flag.String("goarch", runtime.GOARCH, "target GOARCH")
 	output := flag.String("out", "bin/plugins", "output directory")
 	source := flag.String("source", "", "local checkout of "+pluginModule)
-	bundled := flag.Bool("bundled", false, "build the default plugin under the target payload")
 	flag.Parse()
 	if (*goos != "linux" && *goos != "windows" && *goos != "darwin") ||
 		(*goarch != "amd64" && *goarch != "arm64") {
 		log.Fatal("unsupported native plugin target")
 	}
-	names := flag.Args()
-	if *bundled {
-		if len(names) != 0 {
-			log.Fatal("bundled mode builds the default plugin without a plugin argument")
-		}
-		names = []string{strings.TrimPrefix(plugins.DefaultPluginID, "helico.")}
-	} else if len(names) != 1 || !pluginName.MatchString(names[0]) {
-		log.Fatal("usage: plugin-package [-goos OS] [-goarch ARCH] [-out DIR] [-source DIR] (-bundled | plugin)")
+	if flag.NArg() != 1 || !pluginName.MatchString(flag.Arg(0)) {
+		log.Fatal("usage: plugin-package [-goos OS] [-goarch ARCH] [-out DIR] [-source DIR] plugin")
 	}
 	sourceDir, err := pluginSource(*source)
 	if err != nil {
 		log.Fatal(err)
 	}
-	generated := make(map[string]bool, len(names))
-	for _, name := range names {
-		options := packaging.Options{Source: sourceDir, Name: name, GOOS: *goos, GOARCH: *goarch, Output: *output}
-		if *bundled {
-			destination := plugins.BundledPackage(*output, "helico."+name)
-			options.Output, options.ArchiveName = filepath.Dir(destination), filepath.Base(destination)
-		}
-		filename, err := packaging.Build(options)
-		if err != nil {
-			log.Fatal(err)
-		}
-		generated[filepath.Base(filename)] = true
-		fmt.Println(filename)
-	}
-	if *bundled {
-		if err := removeObsoleteBundles(filepath.Join(*output, plugins.BundledDirectory), generated); err != nil {
-			log.Fatal(err)
-		}
-	}
-}
-
-func removeObsoleteBundles(directory string, generated map[string]bool) error {
-	files, err := os.ReadDir(directory)
+	filename, err := packaging.Build(packaging.Options{
+		Source: sourceDir, Name: flag.Arg(0), GOOS: *goos, GOARCH: *goarch, Output: *output,
+	})
 	if err != nil {
-		return err
+		log.Fatal(err)
 	}
-	for _, file := range files {
-		if file.Type().IsRegular() && strings.HasSuffix(file.Name(), ".zip") && !generated[file.Name()] {
-			if err := os.Remove(filepath.Join(directory, file.Name())); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	fmt.Println(filename)
 }
 
 func pluginSource(local string) (string, error) {

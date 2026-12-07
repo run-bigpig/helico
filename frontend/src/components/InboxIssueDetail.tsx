@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { RpcError, type SourceComment, type SourceIssue, type SourceIssuePreview } from '@helico/protocol'
 import { useCore } from '../core-store'
+import { sourceGalleryImages } from '../attachment-images'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { t } from '../i18n'
 import { dayAndTime, reasonText } from '../labels'
@@ -144,6 +145,7 @@ export function InboxIssueDetail({ provider, instance, name, issue, modal, panel
 
   const shown = preview?.issue ?? issue
   const snapshot = preview?.snapshot
+  const gallery = snapshot ? sourceGalleryImages(snapshot) : []
   const titleId = `${ids}-title`
   const content = <>
     <header className="inbox-issue-toolbar">
@@ -168,8 +170,21 @@ export function InboxIssueDetail({ provider, instance, name, issue, modal, panel
       {failure && <div className="inbox-issue-error" role="alert"><p>{failure}</p><button type="button" className="button" onClick={() => setAttempt(attempt + 1)}>{t('InboxIssueDetail.retry')}</button></div>}
       {!preview && !failure && <p className="inbox-issue-loading" role="status"><Spinner />{t('InboxIssueDetail.loading')}</p>}
       {snapshot && tab === 'description' && <>
-        <MarkdownEditor key={`${snapshot.fetchedAt}:${snapshot.imagesFetchedAt}`} value={snapshot.markdown || t('SourceSnapshotCard.originalContentIsEmpty')} label={t('InboxIssueDetail.description')} hint="" readOnly />
-        {snapshot.images.length > 0 && <section className="inbox-issue-images" aria-label={t('InboxIssueDetail.images')}><h3>{t('InboxIssueDetail.images')} <span>{snapshot.images.length}</span></h3><ImageStrip images={snapshot.images} onOpen={setViewing} /></section>}
+        <MarkdownEditor
+          key={`${snapshot.fetchedAt}:${snapshot.imagesFetchedAt}`}
+          value={snapshot.inlineMarkdown || snapshot.markdown || t('SourceSnapshotCard.originalContentIsEmpty')}
+          sourceImages={snapshot.inlineMarkdown ? { images: snapshot.images, open: setViewing } : undefined}
+          label={t('InboxIssueDetail.description')}
+          hint=""
+          readOnly
+        />
+        {gallery.length > 0 && <section className="inbox-issue-images" aria-label={t('InboxIssueDetail.images')}>
+          <h3>{t('InboxIssueDetail.images')} <span>{gallery.length}</span></h3>
+          <ImageStrip images={gallery} onOpen={(index) => {
+            const image = gallery[index]
+            if (image) setViewing(snapshot.images.indexOf(image))
+          }} />
+        </section>}
         {imagesLoading && <p className="inbox-issue-loading" role="status"><Spinner />{t('InboxIssueDetail.loadingImages')}</p>}
         {imageFailure && <div className="inbox-issue-error" role="alert"><p>{t('InboxIssueDetail.imagesFailed', { reason: imageFailure })}</p><button type="button" className="button" onClick={() => setImageAttempt(imageAttempt + 1)}>{t('InboxIssueDetail.retry')}</button></div>}
       </>}

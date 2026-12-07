@@ -10,7 +10,7 @@ func (s *Server) broadcast(method string, params any) {
 	s.clientsMu.Lock()
 	defer s.clientsMu.Unlock()
 	for c := range s.clients {
-		if c.channelToolID.Load() != nil || c.pullRequestToolID.Load() != nil || c.terminalToolID.Load() != nil || c.dshTools.Load() != nil || c.piTools.Load() != nil ||
+		if c.channelToolID.Load() != nil || c.pullRequestToolID.Load() != nil || c.pluginToolID.Load() != nil || c.terminalToolID.Load() != nil || c.dshTools.Load() != nil || c.piTools.Load() != nil ||
 			c.gateway && (c.mobileID.Load() == nil || !mobileNotification(method)) {
 			continue
 		}

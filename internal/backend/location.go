@@ -64,8 +64,10 @@ type DesktopBackend struct {
 	configFile   string
 }
 
-func NewDesktopBackend(home string) *DesktopBackend {
+func NewDesktopBackend(home string, activateInstalled bool) *DesktopBackend {
 	ctx, cancel := context.WithCancel(context.Background())
+	local := NewLauncher(home)
+	local.activateInstalled = activateInstalled
 	bundles := os.Getenv("HELICO_LINUX_BACKEND")
 	var nativeBundle string
 	if bundles == "" {
@@ -78,7 +80,7 @@ func NewDesktopBackend(home string) *DesktopBackend {
 		}
 	}
 	return &DesktopBackend{
-		local: NewLauncher(home), lifetime: ctx, stop: cancel, bundles: bundles, nativeBundle: nativeBundle, configFile: filepath.Join(home, "backend.json"),
+		local: local, lifetime: ctx, stop: cancel, bundles: bundles, nativeBundle: nativeBundle, configFile: filepath.Join(home, "backend.json"),
 	}
 }
 

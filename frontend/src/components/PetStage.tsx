@@ -572,7 +572,7 @@ export function PetStage({ skin, level, mood, message = null, reduced = false, h
         const was = previousMood
         previousMood = latest.current.mood
         interrupt()
-        if (previousMood === 'waiting' || was === 'running') urge = 'greet'
+        if (previousMood !== 'waiting' && was === 'running') urge = 'greet'
       }
       if (previousMessage !== latest.current.message?.key) { previousMessage = latest.current.message?.key; interrupt() }
       if (blocked && urge !== 'yield') { interrupt(); urge = 'yield' }

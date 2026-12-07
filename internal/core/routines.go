@@ -17,13 +17,14 @@ import (
 )
 
 type routineTarget struct {
-	Kind         string   `json:"kind"`
-	Agent        string   `json:"agent"`
-	ProjectPaths []string `json:"projectPaths"`
-	Text         string   `json:"text"`
-	Images       []string `json:"images,omitzero"`
-	Model        *string  `json:"model,omitempty"`
-	Effort       *string  `json:"effort,omitempty"`
+	Kind          string   `json:"kind"`
+	Agent         string   `json:"agent"`
+	ProjectPaths  []string `json:"projectPaths"`
+	Text          string   `json:"text"`
+	Images        []string `json:"images,omitzero"`
+	Model         *string  `json:"model,omitempty"`
+	ModelProvider *string  `json:"modelProvider,omitempty"`
+	Effort        *string  `json:"effort,omitempty"`
 }
 
 func (s *Server) routineCall(ctx context.Context, method string, raw json.RawMessage) (any, error) {
@@ -176,7 +177,7 @@ func (s *Server) editRoutine(routine *store.Routine, patch routinePatch) error {
 		target.Text = strings.Trim(target.Text, taskTextWhitespace)
 	}
 	if target.Agent == "auto" {
-		target.Model, target.Effort = nil, nil
+		target.Model, target.Effort, target.ModelProvider = nil, nil, nil
 	} else if err := checkScheduledAgent(target.Agent); err != nil {
 		return err
 	}
@@ -381,7 +382,8 @@ func (s *Server) fireRoutine(ctx context.Context, run store.ScheduledRun, id, mo
 	}
 	conversation, err := s.db.Conversation(ctx, run.ID)
 	if rejectionReason(err) == "conversation-not-found" {
-		permission, err := s.scheduledPermission(ctx, run.Agent, mode, target.Model, nil, nil)
+		model := s.resolveDefaultModel(run.Agent, taskChatOptions{Model: target.Model, ModelProvider: target.ModelProvider, Effort: target.Effort})
+		permission, err := s.scheduledPermission(ctx, run.Agent, mode, model.Model, model.ModelProvider, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -389,6 +391,9 @@ func (s *Server) fireRoutine(ctx context.Context, run store.ScheduledRun, id, mo
 			"permissionMode": permission, "allowBypass": mode == "bypass"}
 		if target.Model != nil {
 			fields["model"] = *target.Model
+		}
+		if target.ModelProvider != nil {
+			fields["modelProvider"] = *target.ModelProvider
 		}
 		if target.Effort != nil {
 			fields["effort"] = *target.Effort

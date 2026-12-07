@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { BUILTIN_PET_ID, comparePetVersions, RpcError } from '@helico/protocol'
+import { showDesktopPet, useDesktopPet } from '../desktop-pet'
 import { getLocale, t, useLocale } from '../i18n'
 import { setPreference, usePreferences } from '../preferences'
-import { BUILTIN_PET, cancelPet, installPet, refreshPets, removePet, usePetLibrary, usePetLibraryStore } from '../pet-library'
+import { BUILTIN_PET, cancelPet, installPet, refreshPets, removePet, usePetLibrary, usePetLibraryStore, usePetResource } from '../pet-library'
 import { Segmented, SettingsGroup, SettingsRow } from './SettingsControls'
-import { PetCreationGuide } from './PetCreationGuide'
 import { SparkIcon } from './icons'
+import { PetSprite } from './PetSprite'
 import './pet-settings.css'
 
 export function petName(id: string): string {
@@ -64,29 +65,45 @@ export function PetStylePicker({ labelId }: { labelId: string }) {
 
 export function PetSettings() {
   const size = usePreferences((s) => s.petSize)
+  const style = usePreferences((s) => s.petStyle)
+  const resource = usePetResource(style)
   const level = usePreferences((s) => s.petLevel)
+  const display = useDesktopPet((state) => state.display)
+  const hidden = display === 'hidden'
+  const activityDescription = display === 'inactive' ? 'Pet.activityDescription' : 'Pet.desktopActivityDescription'
   const styleId = useId()
   return (
     <>
-      <section className="pet-style-section" aria-labelledby={styleId}>
-        <h3 id={styleId} className="settings-subsection-title"><SparkIcon />{t('Pet.style')}</h3>
-        <PetStylePicker labelId={styleId} />
-      </section>
-      <PetCreationGuide />
-      <SettingsGroup>
-        <SettingsRow label={t('Pet.activity')} description={t('Pet.activityDescription')} control={(labelId) => (
+      <SettingsGroup title={t('Pet.currentPet')} icon={<SparkIcon />}>
+        <SettingsRow label={petName(style)} control={() => (
+          <span className="pet-size-preview" style={{ width: size }}>
+            <PetSprite resource={resource} pose="idle" walking={false} lookX={0} lookY={0} reduced size={size} />
+          </span>
+        )} />
+      </SettingsGroup>
+      <SettingsGroup title={t('Pet.displayAndActivity')}>
+        {hidden && <SettingsRow label={t('Pet.desktop')} control={() => (
+          <button type="button" className="button secondary" onClick={() => { void showDesktopPet().catch(() => {}) }}>{t('Pet.showDesktop')}</button>
+        )} />}
+        <SettingsRow label={t('Pet.activity')} description={t(activityDescription)} control={(labelId) => (
           <Segmented labelId={labelId} value={level} options={[
             { value: 'off', label: t('Pet.off') }, { value: 'quiet', label: t('Pet.quiet') },
             { value: 'medium', label: t('Pet.medium') }, { value: 'lively', label: t('Pet.lively') }
           ]} onChange={(value) => setPreference('petLevel', value)} />
         )} />
         <SettingsRow label={t('Pet.size')} description={t('Pet.sizeDescription')} control={(labelId) => (
-          <span className="pet-size-control">
-            <input type="range" min={60} max={192} step={4} value={size} aria-labelledby={labelId} onChange={(e) => setPreference('petSize', Number(e.target.value))} />
-            <output>{size} px</output>
-          </span>
+          <div className="pet-size-setting">
+            <span className="pet-size-control">
+              <input type="range" min={60} max={192} step={4} value={size} aria-labelledby={labelId} onChange={(e) => setPreference('petSize', Number(e.target.value))} />
+              <output>{size} px</output>
+            </span>
+          </div>
         )} />
       </SettingsGroup>
+      <section className="pet-style-section" aria-labelledby={styleId}>
+        <h3 id={styleId} className="settings-subsection-title"><SparkIcon />{t('Pet.resources')}</h3>
+        <PetStylePicker labelId={styleId} />
+      </section>
     </>
   )
 }

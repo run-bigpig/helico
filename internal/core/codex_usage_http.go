@@ -133,7 +133,14 @@ func sortUsageCredits(credits []usageResetCredit) {
 }
 
 func codexUsageJSON(ctx context.Context, transport http.RoundTripper, address string, auth codexUsageCredentials) (json.RawMessage, string) {
-	return requestUsageJSON(ctx, transport, address, codexUsageHeaders(auth), nil)
+	return requestUsageJSON(ctx, codexUsageTransport(transport), address, codexUsageHeaders(auth), nil)
+}
+
+func codexUsageTransport(transport http.RoundTripper) http.RoundTripper {
+	if transport != nil {
+		return transport
+	}
+	return defaultCodexUsageTransport
 }
 
 func codexUsageHeaders(auth codexUsageCredentials) http.Header {
@@ -194,7 +201,7 @@ func consumeCodexCredit(ctx context.Context, transport http.RoundTripper, auth c
 	}
 	headers := codexUsageHeaders(auth)
 	headers.Set("Content-Type", "application/json")
-	raw, problem := requestUsageJSONWithin(ctx, transport, codexResetCreditsURL+"/consume", headers, bytes.NewReader(body), 30*time.Second)
+	raw, problem := requestUsageJSONWithin(ctx, codexUsageTransport(transport), codexResetCreditsURL+"/consume", headers, bytes.NewReader(body), 30*time.Second)
 	switch problem {
 	case "auth-expired":
 		return "", errors.New("登录凭据已过期，运行一次 codex 刷新后再试")

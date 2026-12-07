@@ -69,6 +69,12 @@ for (const { zh, en } of Object.values(MESSAGES)) {
   SEARCH_TEXT.set(zh, text)
   SEARCH_TEXT.set(en, text)
 }
+// Keep the familiar helper search term alongside its functional label.
+const helper = MESSAGES['HelperPanel.helper']
+const helperSearchText = `${helper.zh} ${helper.en} 小助手`
+SEARCH_TEXT.set(helper.zh, helperSearchText)
+SEARCH_TEXT.set(helper.en, helperSearchText)
+SEARCH_TEXT.set('小助手', helperSearchText)
 export function messageSearchText(text: string): string {
   return SEARCH_TEXT.get(text) ?? text
 }

@@ -1,0 +1,79 @@
+/* Only the stop-button state mounts these layers. Both disappear with that state;
+   neither changes layout, receives pointer events, or animates an entire surface. */
+.chat-input-flow {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.chat-input-flow rect {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-dasharray: 3 47;
+  opacity: 0.75;
+  animation: composer-runtime-flow 5s linear infinite;
+}
+@keyframes composer-runtime-flow { to { stroke-dashoffset: -100; } }
+
+.chat-turn-flow {
+  position: absolute;
+  z-index: 1;
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--accent);
+  animation: turn-runtime-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.chat-turn-flow path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.chat-turn-flow-track { opacity: 0.16; }
+/* Reveal the track and both flowing strokes together, from the bubble to the
+   reply. Normalized length keeps the progress stable as the endpoints move. */
+.chat-turn-flow .chat-turn-flow-reveal {
+  stroke: white;
+  stroke-width: 6;
+  stroke-linecap: butt;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: turn-runtime-reveal 0.6s cubic-bezier(0.25, 0.1, 0.25, 1) both;
+}
+.chat-turn-flow[data-connected] .chat-turn-flow-reveal {
+  stroke-dashoffset: 0;
+  animation: none;
+}
+.chat-turn-flow .chat-turn-flow-stream {
+  stroke-dasharray: 16 110;
+  opacity: 0.65;
+  animation: turn-runtime-flow 2.2s linear infinite;
+}
+.chat-turn-flow .chat-turn-flow-glow { stroke-width: 3; opacity: 0.1; }
+.chat-view[data-runtime] .chat-user-footer { position: relative; z-index: 2; }
+@keyframes turn-runtime-flow { to { stroke-dashoffset: -126; } }
+@keyframes turn-runtime-in { from { opacity: 0; } }
+@keyframes turn-runtime-reveal { to { stroke-dashoffset: 0; } }
+
+:root[data-resting] .chat-input-flow rect,
+:root[data-resting] .chat-turn-flow,
+:root[data-resting] .chat-turn-flow .chat-turn-flow-reveal,
+:root[data-resting] .chat-turn-flow-stream { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .chat-input-flow,
+  .chat-turn-flow-stream { display: none; }
+  .chat-input-flow rect,
+  .chat-turn-flow,
+  .chat-turn-flow .chat-turn-flow-reveal,
+  .chat-turn-flow .chat-turn-flow-stream { animation: none; }
+  .chat-turn-flow .chat-turn-flow-reveal { stroke-dashoffset: 0; }
+}

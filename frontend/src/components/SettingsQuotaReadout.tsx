@@ -20,8 +20,8 @@ export function SettingsQuotaReadout({ usage }: { usage: AgentUsage | undefined 
           <div className="settings-quota-window" key={`${window.kind}/${window.model}`} data-level={usageLevel(window.usedPercent)}>
             <span>{windowLabel(window)}</span>
             {resetting ? <span className="settings-quota-note">{t('UsageBar.resettingSoon')}</span> : <>
-              <meter min={0} max={100} value={shownPercent(window, display)} aria-label={`${windowLabel(window)} ${valueLabel}`} />
               <span className="settings-quota-value">{valueLabel}</span>
+              <progress max={100} value={shownPercent(window, display)} aria-label={`${windowLabel(window)} ${valueLabel}`} />
             </>}
             {!resetting && window.resetsAt !== null && <span className="settings-quota-reset">{resetText(window, now)}</span>}
           </div>

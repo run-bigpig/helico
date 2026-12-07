@@ -36,7 +36,7 @@ function KpiCard({ kpi, range }: { kpi: Kpi; range: number }) {
           <span className="dashboard-kpi-since">{kpi.note ?? t('DashboardKpis.noDataForThePreviousDays', { range: range })}</span>
         )}
       </span>
-      {kpi.trend ? <Sparkline values={kpi.trend} /> : <span className="dashboard-spark" />}
+      {kpi.trend && <Sparkline values={kpi.trend} />}
     </div>
   )
 }

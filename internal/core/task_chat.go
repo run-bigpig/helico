@@ -61,6 +61,8 @@ type taskChatOptions struct {
 	ModelProvider  *string `json:"modelProvider,omitempty"`
 	Account        *string `json:"account,omitempty"`
 	provider       *modelProviderLaunch
+	inheritedModel bool
+	resumeHistory  string
 	knowledge      *knowledgeBase
 	skills         string
 	fork           *nativeChatFork
@@ -258,6 +260,15 @@ func (s *Server) startTaskChat(ctx context.Context, task protocol.Task, raw map[
 			return task, protocol.Reject("model-provider-fixed", "任务的服务商在第一次启动时已定下")
 		}
 		options.ModelProvider = existing.ModelProvider
+		if existing.AuthenticationAgent == *task.Agent {
+			options.Account = existing.ChatOptions.Account
+			if _, sent := raw["model"]; !sent {
+				options.Model = existing.ChatOptions.Model
+			}
+			if _, sent := raw["effort"]; !sent {
+				options.Effort = existing.ChatOptions.Effort
+			}
+		}
 		if existing.SessionID != nil {
 			value, attached := s.chatSessions.Load(*existing.SessionID)
 			activity := s.conversationView(existing).Chat
@@ -267,7 +278,13 @@ func (s *Server) startTaskChat(ctx context.Context, task protocol.Task, raw map[
 			planningStage = value.(*chatSession)
 		}
 	}
-	provider, _, err := s.modelProviderForStage(ctx, options.ModelProvider, conversationID, *task.Agent, task.ConversationID == nil)
+	savedOptions := options
+	options = s.resolveDefaultModel(*task.Agent, options)
+	routeConversation := conversationID
+	if options.inheritedModel {
+		routeConversation = ""
+	}
+	provider, _, err := s.modelProviderForStage(ctx, options.ModelProvider, routeConversation, *task.Agent, task.ConversationID == nil || options.inheritedModel)
 	if err != nil {
 		return task, err
 	}
@@ -325,7 +342,7 @@ func (s *Server) startTaskChat(ctx context.Context, task protocol.Task, raw map[
 					}
 				}
 			} else if squad == nil {
-				current.Launch = taskLaunchRecord(current.Launch, raw, options)
+				current.Launch = taskLaunchRecord(current.Launch, raw, savedOptions)
 			}
 			copy(current.Repos, ws.Repos)
 			return nil
@@ -349,7 +366,10 @@ func (s *Server) startTaskChat(ctx context.Context, task protocol.Task, raw map[
 	}
 	launch := taskChatLaunch(task, conversationID, ws, planOnly)
 	_, _, launch.Readable = s.taskImageContext(task)
-	launch.ModelProvider = options.ModelProvider
+	launch.ModelProvider = savedOptions.ModelProvider
+	if existing.AuthenticationAgent != "" {
+		launch.ChatOptions = existing.StoredChatOptions
+	}
 	if squad != nil {
 		launch.WorkspaceReadOnly = !planOnly
 		if squad.profile != nil {
@@ -461,7 +481,9 @@ func storedChatOptions(agentKind string, previous json.RawMessage, options taskC
 	if err != nil {
 		agent = make(map[string]json.RawMessage)
 	}
-	agent["model"], agent["effort"] = encodeJSON(options.Model), encodeJSON(options.Effort)
+	if !options.inheritedModel {
+		agent["model"], agent["effort"] = encodeJSON(options.Model), encodeJSON(options.Effort)
+	}
 	if options.Account != nil {
 		agent["account"] = encodeJSON(options.Account)
 	}
@@ -512,7 +534,7 @@ func resolveWorkspacePaths(ws *taskWorkspace) error {
 }
 
 func (s *Server) initializeTaskCodex(ctx context.Context, conn *daemon.Client, stage *chatSession, cwd string,
-	options taskChatOptions, resume *string, profileRaw json.RawMessage, channelInstructions string) error {
+	options taskChatOptions, resume *string, profileRaw json.RawMessage, channelInstructions string, servers []codex.MCPServer) error {
 	_, err := s.callCodex(ctx, conn, stage, codex.Initialize())
 	if err != nil {
 		return err
@@ -527,6 +549,13 @@ func (s *Server) initializeTaskCodex(ctx context.Context, conn *daemon.Client, s
 	thread := codex.ThreadOptions{
 		CWD: cwd, ApprovalPolicy: mode.approval, Sandbox: mode.sandbox, Model: options.Model,
 		Resume: resume, ChannelInstructions: channelInstructions,
+	}
+	if len(servers) != 0 {
+		config, err := s.callCodex(ctx, conn, stage, jsonrpc.Request("helico-config", "config/read", map[string]string{"cwd": cwd}))
+		if err != nil {
+			return err
+		}
+		thread.Config = codex.MCPConfig(codex.SummarizeConfig(config.Result).Config.MCPServers, servers)
 	}
 	if options.fork != nil {
 		thread.FromTurn = &options.fork.at
@@ -546,7 +575,7 @@ func (s *Server) initializeTaskCodex(ctx context.Context, conn *daemon.Client, s
 		}
 		return err
 	}
-	s.loadStageCodexCatalog(ctx, conn, stage)
+	s.loadStageCodexCatalog(ctx, conn, stage, len(servers) == 0)
 	stage.mu.Lock()
 	defer stage.mu.Unlock()
 	if stage.exited || stage.chat.threadID == "" || resume != nil && (stage.chat.threadID == *resume) == (options.fork != nil) {
@@ -670,8 +699,15 @@ func (s *Server) sendChatTurnWithMode(ctx context.Context, conn *daemon.Client, 
 			"mode": collaboration, "settings": map[string]any{"model": model, "reasoning_effort": effort, "developer_instructions": nil},
 		}
 	}
-	frame := jsonrpc.Request(fmt.Sprintf("helico-turn-%d", stage.chat.turns+1), "turn/start", params)
-	return s.sendChatFrame(ctx, conn, stage, encodeJSON(frame), nil, ref, imageInfo, references)
+	id := fmt.Sprintf("helico-turn-%d", stage.chat.turns+1)
+	frame := jsonrpc.Request(id, "turn/start", params)
+	var wire json.RawMessage
+	if stage.chat.resumeHistory != "" {
+		note := map[string]any{"type": "text", "text": stage.chat.withResumeHistory(""), "text_elements": []any{}}
+		params["input"] = append([]map[string]any{note}, input...)
+		wire = encodeJSON(jsonrpc.Request(id, "turn/start", params))
+	}
+	return s.sendChatFrame(ctx, conn, stage, encodeJSON(frame), wire, ref, imageInfo, references)
 }
 
 func (s *Server) codexTurnInput(text string, images []string) ([]map[string]any, []chatImage, error) {

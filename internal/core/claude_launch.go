@@ -235,8 +235,13 @@ func (s *Server) sendClaudeMessage(ctx context.Context, conn *daemon.Client, sta
 		return encodeJSON(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": content}})
 	}
 	logged := user(text)
+	wireText := stage.chat.withResumeHistory(text)
 	if len(ids) == 0 {
-		return s.sendChatFrame(ctx, conn, stage, logged, nil, ref, nil, references)
+		var wire json.RawMessage
+		if wireText != text {
+			wire = user(wireText)
+		}
+		return s.sendChatFrame(ctx, conn, stage, logged, wire, ref, nil, references)
 	}
 	images, err := s.chatImagesForAgent(stage.chat.agent, ids)
 	if err != nil {
@@ -266,8 +271,8 @@ func (s *Server) sendClaudeMessage(ctx context.Context, conn *daemon.Client, sta
 			"type": "image", "source": map[string]any{"type": "base64", "media_type": info.MIME, "data": bytes},
 		})
 	}
-	if text != "" {
-		content = append(content, map[string]any{"type": "text", "text": text})
+	if wireText != "" {
+		content = append(content, map[string]any{"type": "text", "text": wireText})
 	}
 	return s.sendChatFrame(ctx, conn, stage, logged, user(content), ref, images, references)
 }

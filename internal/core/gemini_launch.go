@@ -19,9 +19,6 @@ func (s *Server) geminiLaunch(ctx context.Context, launch store.ChatLaunch, opti
 	if err != nil {
 		return "", nil, prepared, err
 	}
-	if !geminiSignedIn(s.home) {
-		return "", nil, prepared, protocol.Reject("gemini-sign-in-required", "请先在终端运行 gemini 登录 Google 账号，或设置 GEMINI_API_KEY")
-	}
 	// Gemini can auto-approve writes without an ACP permission request.
 	if len(launch.References) > 0 {
 		return "", nil, prepared, protocol.Reject("gemini-permissions-unavailable", "Gemini CLI 尚不能保护只读参考目录")

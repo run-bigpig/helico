@@ -60,9 +60,25 @@ func Models(raw json.RawMessage, configured string) []Model {
 	return models
 }
 
+// ConfigSummary retains the fields Helico needs from config/read.
+type ConfigSummary struct {
+	Config struct {
+		Model      *string             `json:"model"`
+		MCPServers map[string]struct{} `json:"mcp_servers,omitempty"`
+	} `json:"config"`
+}
+
+// SummarizeConfig drops settings that are not needed by the model picker or MCP launch.
+func SummarizeConfig(raw json.RawMessage) ConfigSummary {
+	var result ConfigSummary
+	_ = json.Unmarshal(raw, &result)
+	return result
+}
+
 // ConfiguredModel reads the configured model from a config/read response.
 func ConfiguredModel(raw json.RawMessage) string {
-	var result struct{ Config struct{ Model string } }
-	_ = json.Unmarshal(raw, &result)
-	return result.Config.Model
+	if model := SummarizeConfig(raw).Config.Model; model != nil {
+		return *model
+	}
+	return ""
 }

@@ -3,7 +3,9 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"time"
 
+	"helico/internal/agents/accounts"
 	"helico/internal/protocol"
 	"helico/internal/store"
 )
@@ -18,42 +20,62 @@ func (s *Server) requireConversationAccount(agent, account string, provider *str
 	return nil
 }
 
-func (s *Server) setConversationAccount(ctx context.Context, raw json.RawMessage) (store.Conversation, error) {
+func (s *Server) setConversationModel(ctx context.Context, raw json.RawMessage) (store.Conversation, error) {
 	fields, err := object(raw)
 	var input struct {
 		ID      string
-		Account *string
+		Binding *accounts.ModelBinding
 	}
-	if err != nil || json.Unmarshal(raw, &input) != nil || !scheduleUUID(input.ID) ||
-		len(fields["account"]) == 0 || input.Account != nil && !agentAccountID.MatchString(*input.Account) {
-		return store.Conversation{}, invalid("invalid conversation or account")
+	if err != nil || len(fields["binding"]) == 0 || json.Unmarshal(raw, &input) != nil || !scheduleUUID(input.ID) {
+		return store.Conversation{}, invalid("invalid conversation model binding")
 	}
-	if _, launching := s.chatLaunching.LoadOrStore(input.ID, struct{}{}); launching {
-		return store.Conversation{}, protocol.Reject("conversation-running", "conversation-running")
+	s.agentDelegation.mu.Lock()
+	defer s.agentDelegation.mu.Unlock()
+	release, err := s.lockConversationLaunches([]string{input.ID})
+	if err != nil {
+		return store.Conversation{}, err
 	}
-	defer s.chatLaunching.Delete(input.ID)
+	defer release()
 	conversation, err := s.db.Conversation(ctx, input.ID)
 	if err != nil {
 		return conversation, err
 	}
-	if err := s.guardAgentCallConversation(ctx, conversation, "conversations.setAccount"); err != nil {
+	if err := s.guardAgentCallConversation(ctx, conversation, "conversations.setModel"); err != nil {
 		return conversation, err
 	}
 	switch {
-	case string(conversation.Channel) != "null":
-		return conversation, protocol.Reject("channel-managed", "this conversation answers a chat platform")
-	case conversation.SquadRunID != nil || conversation.ParentConversationID != nil:
-		return conversation, protocol.Reject("squad-managed", "本次运行沿用团队配置")
+	case conversation.ArchivedAt != nil:
+		return conversation, protocol.Reject("conversation-archived", "take the conversation out of the archive first")
+	case s.investigationPreparation(conversation) != nil:
+		return conversation, protocol.Reject("conversation-preparing", "the issue is still being fetched")
+	case string(conversation.Channel) != "null", string(conversation.Profile) != "null", conversation.WorkspaceReadOnly,
+		conversation.SquadRunID != nil, conversation.HelperOf != nil, conversation.DiscussionID != nil:
+		return conversation, protocol.Reject("conversation-auth-managed", "此会话的模型由运行配置指定")
 	}
-	if input.Account != nil {
-		if err := s.requireConversationAccount(conversation.Agent, *input.Account, conversation.ModelProvider); err != nil {
+	if conversation.TaskID != nil {
+		task, taskDone, err := s.beginTaskOperation(ctx, *conversation.TaskID, "run-in-progress")
+		if err != nil {
 			return conversation, err
 		}
+		defer taskDone()
+		if task.SquadID != nil || !sameText(task.ConversationID, &conversation.ID) || task.Status == protocol.Abandoned {
+			return conversation, protocol.Reject("conversation-auth-managed", "此任务当前无法更换模型")
+		}
 	}
-	if sameText(input.Account, conversation.ChatOptions.Account) {
+	var provider, model, effort *string
+	if input.Binding != nil {
+		if err := s.validateModelBinding(ctx, conversation.Agent, *input.Binding); err != nil {
+			return conversation, err
+		}
+		provider, model, effort = input.Binding.ModelProvider, &input.Binding.Model, input.Binding.Effort
+	}
+	if sameText(conversation.ModelProvider, provider) && conversation.ChatOptions.Account == nil &&
+		sameText(conversation.ChatOptions.Model, model) && sameText(conversation.ChatOptions.Effort, effort) {
 		return s.conversationView(conversation), nil
 	}
-	restart := false
+	changedAt := time.Now().UnixMilli()
+	s.beginLimitUserAction(input.ID)
+	defer s.endLimitUserAction(input.ID)
 	if conversation.SessionID != nil {
 		conn, err := s.readyDaemon(ctx)
 		if err != nil {
@@ -63,36 +85,19 @@ func (s *Server) setConversationAccount(ctx context.Context, raw json.RawMessage
 		if err != nil {
 			return conversation, err
 		}
-		if conversation.SessionID != nil {
-			value, found := s.chatSessions.Load(*conversation.SessionID)
-			if !found {
-				return conversation, protocol.Reject("chat-not-running", "the conversation is awaiting daemon replay")
-			}
-			stage := value.(*chatSession)
-			selected := s.effectiveAccount(conversation.Agent, input.Account)
-			stage.mu.Lock()
-			busy := stage.activity() != "idle" || len(stage.chat.queue) != 0
-			change := !stage.usesModelProvider && stageAccount(stage) != selected
-			stage.mu.Unlock()
-			if busy {
-				return conversation, protocol.Reject("chat-busy", "请在回合结束后切换账号")
-			}
-			if change {
-				conversation, err = s.stopChatWithPolicy(ctx, conn, stage, stopIdleChat)
-				if err != nil {
-					return conversation, err
-				}
-				restart = conversation.TaskID == nil
-			}
+		if err := s.stopForHandoff(ctx, conn, conversation, stopIdleChat, "chat-busy"); err != nil {
+			return conversation, err
 		}
 	}
-	patch := map[string]any{conversation.Agent: map[string]*string{"account": input.Account}}
-	if err := s.db.PatchConversationChatOptions(ctx, input.ID, conversation.SessionID, encodeJSON(patch)); err != nil {
+	if conversation.AutoInvestigationID != nil {
+		if err := s.automatic.TakeOver(ctx, input.ID); err != nil {
+			return conversation, err
+		}
+	}
+	if err := s.db.SetConversationModel(ctx, conversation, provider, model, effort); err != nil {
 		return conversation, err
 	}
-	if restart {
-		return s.launchFreeChat(ctx, input.ID, nil)
-	}
+	s.releaseScheduledConversation(ctx, input.ID, changedAt)
 	s.broadcastConversation(ctx, input.ID)
 	conversation, err = s.db.Conversation(ctx, input.ID)
 	return s.conversationView(conversation), err

@@ -67,7 +67,7 @@ const LIGHT_ANSI: AnsiPalette = {
 // Chrome colors come from the app's CSS tokens, so the terminal reads as part of the page.
 export function terminalTheme(): ITheme {
   return {
-    background: token('--surface'),
+    background: document.documentElement.dataset.backdrop === 'photo' ? '#00000000' : token('--surface'),
     foreground: token('--text'),
     cursor: token('--accent'),
     cursorAccent: token('--surface'),

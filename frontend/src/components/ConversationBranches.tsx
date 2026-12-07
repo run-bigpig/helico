@@ -1,14 +1,15 @@
 import { localized, t, tr } from '../i18n'
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { checkSwitchBranch, type CommitPushResult, type CommitResult, type Conversation, type GitTarget, type ProjectBranches, type ProjectHead } from '@helico/protocol'
-import { perform, useCore } from '../core-store'
+import { useEffect, useId, useLayoutEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { checkSwitchBranch, RpcError, type Conversation, type GitTarget, type ProjectBranches, type ProjectHead, type RpcConnection } from '@helico/protocol'
+import { DECLINED, perform, useCore, withProjectTrust } from '../core-store'
 import { reasonText } from '../labels'
 import { shortRef } from '../task-starts'
 import { BranchStatusDetails } from './BranchStatus'
 import { folderName, heldBranchText, HeldBranchNote, holderLabel } from './BranchHolder'
 import { CommitMessageButton } from './CommitMessageButton'
-import { BranchIcon, CheckIcon, CommitIcon, PlusIcon, PushIcon } from './icons'
+import { BranchIcon, CheckIcon, CloseIcon, CommitIcon, PlusIcon, PushIcon } from './icons'
 import { isShortcut, useShortcutLabel } from '../keyboard-shortcuts'
+import { focusModalError, useModalDialog } from '../use-modal-dialog'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { commitSubject, commitWithWrittenMessage, useCanWriteCommitMessage, useWritingCommit } from '../written-commits'
 
@@ -62,7 +63,7 @@ function SwitchList({ option, onPick, onLeave }: { option: ProjectBranches; onPi
       {option.sharedWith.length > 0 && (
         <p className="branch-action-note" data-warn>{tr('ConversationBranches.alsoUseThisDirectoryAndWillSeeDifferent', { value1: option.sharedWith.map((title) => t('ConversationBranches.conversation', { title: title })).join('、') })}</p>
       )}
-      <input className="input menu-search" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={onKey} placeholder={t('ConversationBranches.searchBranchesEnterToSwitchToTheFirst')} aria-label={t('ConversationBranches.searchBranches')} />
+      <input className="input menu-search" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={onKey} placeholder={t('ConversationBranches.searchBranchesEnterToSwitchToTheFirst')} aria-label={t('ConversationBranches.searchBranches')} />
       <ul className="menu-list branch-action-list">
         {refs.map((ref) => {
           const holder = option.elsewhere[ref]
@@ -84,124 +85,147 @@ function SwitchList({ option, onPick, onLeave }: { option: ProjectBranches; onPi
   )
 }
 
-function CreateForm({ onCreate }: { onCreate: (name: string) => void }) {
+function CreateForm({ busy, feedback, onCreate, onClose }: { busy: boolean; feedback: ReactNode; onCreate: (name: string) => void; onClose: () => void }) {
   const [name, setName] = useState('')
   const submit = () => {
-    if (name.trim()) onCreate(name.trim())
+    if (!busy && name.trim()) onCreate(name.trim())
   }
   return (
-    <div className="branch-action branch-action-create">
-      <input
-        className="input"
-        autoFocus
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') submit()
-        }}
-        placeholder={t('ConversationBranches.newBranchNameEGFixLogin')}
-        aria-label={t('ConversationBranches.newBranchName')}
-      />
-      <button type="button" className="button" disabled={!name.trim()} onClick={submit}>{t('ConversationBranches.createAndSwitch')}</button>
-      <p className="branch-action-note">{t('ConversationBranches.branchFromTheCurrentCommitCarryingUncommittedChanges')}</p>
-    </div>
+    <>
+      <div className="modal-scroll">
+        <input
+          className="input"
+          value={name}
+          disabled={busy}
+          onChange={(event) => setName(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.repeat && !event.nativeEvent.isComposing) submit()
+          }}
+          placeholder={t('ConversationBranches.newBranchNameEGFixLogin')}
+          aria-label={t('ConversationBranches.newBranchName')}
+        />
+        <p className="branch-action-note">{t('ConversationBranches.branchFromTheCurrentCommitCarryingUncommittedChanges')}</p>
+        {feedback}
+      </div>
+      <footer className="modal-footer branch-dialog-footer">
+        <button type="button" className="button ghost" disabled={busy} onClick={onClose}>{t('ChatCommandSettings.cancel')}</button>
+        <button type="button" className="button primary" disabled={busy || !name.trim()} aria-busy={busy || undefined} onClick={submit}>{t('ConversationBranches.createAndSwitch')}</button>
+      </footer>
+    </>
   )
 }
 
 // The message gets room for a subject and a body. With the steps on their own, it can be kept
 // local; ⌘Enter commits and pushes, as the main button does. Left empty, the agent writes it.
-function CommitForm({ target, steps, busy, onCommit }: { target: GitTarget; steps: boolean; busy: boolean; onCommit: (message: string, push: boolean) => void }) {
+function CommitForm({ target, steps, busy, feedback, committed, onCommit, onRetryPush, onClose }: {
+  target: GitTarget; steps: boolean; busy: boolean; feedback: ReactNode; committed: boolean
+  onCommit: (message: string, push: boolean) => void; onRetryPush: () => void; onClose: () => void
+}) {
   const submitKey = useShortcutLabel('submit-form')
   const [message, setMessage] = useState('')
   const writable = useCanWriteCommitMessage(target)
-  const ready = !busy && (Boolean(message.trim()) || writable)
+  const ready = !busy && !committed && (Boolean(message.trim()) || writable)
   const submit = (push: boolean) => {
     if (ready) onCommit(message.trim(), push)
   }
   return (
-    <div className="branch-action branch-commit">
-      <textarea
-        className="input branch-commit-message"
-        autoFocus
-        rows={6}
-        value={message}
-        maxLength={10_000}
-        onChange={(event) => setMessage(event.target.value)}
-        onKeyDown={(event) => {
-          if (!event.repeat && isShortcut('submit-form', event.nativeEvent)) {
-            event.preventDefault()
-            submit(true)
-          }
-        }}
-        placeholder={writable ? t('ConversationBranches.commitMessageTitleOnTheFirstLineBlank') : t('ConversationBranches.commitMessageTitleOnTheFirstLineBlank_595')}
-        aria-label={t('ConversationBranches.commitMessage')}
-      />
-      <p className="branch-action-note">{tr('ConversationBranches.commitAllChangesInThisRepositoryWithoutAn', { value1: steps ? t('ConversationBranches.commitPushAlsoPushesTheCurrentBranch') : t('ConversationBranches.thenPushTheCurrentBranch') })}</p>
-      <div className="branch-commit-buttons">
-        <CommitMessageButton target={target} disabled={busy} onMessage={setMessage} />
-        {steps && <button type="button" className="button" disabled={!ready} onClick={() => submit(false)}>Commit</button>}
-        <button type="button" className="button primary" disabled={!ready} title={submitKey || undefined} onClick={() => submit(true)}>Commit &amp; Push</button>
+    <>
+      <div className="modal-scroll">
+        <textarea
+          className="input branch-commit-message"
+          rows={6}
+          value={message}
+          maxLength={10_000}
+          disabled={busy || committed}
+          onChange={(event) => setMessage(event.target.value)}
+          onKeyDown={(event) => {
+            if (!event.repeat && !event.nativeEvent.isComposing && isShortcut('submit-form', event.nativeEvent)) {
+              event.preventDefault()
+              submit(true)
+            }
+          }}
+          placeholder={writable ? t('ConversationBranches.commitMessageTitleOnTheFirstLineBlank') : t('ConversationBranches.commitMessageTitleOnTheFirstLineBlank_595')}
+          aria-label={t('ConversationBranches.commitMessage')}
+        />
+        {!committed && <CommitMessageButton target={target} disabled={busy} onMessage={setMessage} />}
+        {!committed && <p className="branch-action-note">{tr('ConversationBranches.commitAllChangesInThisRepositoryWithoutAn', { value1: steps ? t('ConversationBranches.commitPushAlsoPushesTheCurrentBranch') : t('ConversationBranches.thenPushTheCurrentBranch') })}</p>}
+        {feedback}
       </div>
-    </div>
+      <footer className="modal-footer branch-dialog-footer">
+        <button type="button" className="button ghost" disabled={busy} onClick={onClose}>{t(committed ? 'BackdropPicker.close' : 'ChatCommandSettings.cancel')}</button>
+        {committed ? steps && <button type="button" className="button primary" disabled={busy} aria-busy={busy || undefined} onClick={onRetryPush}>{t('ConversationBranches.retryPush')}</button> : <>
+          {steps && <button type="button" className="button" disabled={!ready} onClick={() => submit(false)}>{t('GitInspector.commit')}</button>}
+          <button type="button" className="button primary" disabled={!ready} aria-busy={busy || undefined} title={submitKey || undefined} onClick={() => submit(true)}>{t('GitInspector.commitAndPush')}</button>
+        </>}
+      </footer>
+    </>
   )
 }
 
-function PushForm({ head, busy, onPush }: { head: ProjectHead; busy: boolean; onPush: () => void }) {
+function PushForm({ head, busy, feedback, onPush, onClose }: { head: ProjectHead; busy: boolean; feedback: ReactNode; onPush: () => void; onClose: () => void }) {
   const what = head.upstream
     ? t('ConversationBranches.pushCommitsOnTo', { value1: head.branch, value2: head.ahead ?? 0, value3: head.upstream })
     : t('ConversationBranches.hasNoUpstreamItWillPushToOrigin', { value1: head.branch })
   return (
-    <div className="branch-action branch-commit">
-      <p className="branch-push-what">{what}</p>
-      {(head.changes ?? 0) > 0 && <p className="branch-action-note" data-warn>{tr('ConversationBranches.uncommittedChangesWillNotBePushed', { value1: head.changes })}</p>}
-      <div className="branch-commit-buttons">
-        <button type="button" className="button primary" autoFocus disabled={busy} onClick={onPush}>Push</button>
+    <>
+      <div className="modal-scroll">
+        <p className="branch-push-what">{what}</p>
+        {(head.changes ?? 0) > 0 && <p className="branch-action-note" data-warn>{tr('ConversationBranches.uncommittedChangesWillNotBePushed', { value1: head.changes })}</p>}
+        {feedback}
       </div>
-    </div>
+      <footer className="modal-footer branch-dialog-footer">
+        <button type="button" className="button ghost" disabled={busy} onClick={onClose}>{t('ChatCommandSettings.cancel')}</button>
+        <button type="button" className="button primary" disabled={busy} aria-busy={busy || undefined} onClick={onPush}>{t('GitPush.title')}</button>
+      </footer>
+    </>
   )
 }
 
 type BranchAction = 'switch' | 'create' | 'commit' | 'push'
 
-const ACTION_TITLE: Record<BranchAction, string> = localized(() => ({ switch: t('ConversationBranches.switchBranch'), create: t('ConversationBranches.newBranch'), commit: 'Commit', push: 'Push' }))
+const ACTION_TITLE: Record<BranchAction, string> = localized(() => ({ switch: t('ConversationBranches.switchBranch'), create: t('ConversationBranches.newBranch'), commit: t('GitInspector.commit'), push: t('GitPush.title') }))
 
 // One branch action in a dialog of its own, over the popover. It stays inside the popover's DOM, so
 // pressing in it is not a click outside, and keeps Escape to itself, so the popover stays open
 // under it and shows how the action went.
-function BranchActionDialog({ action, head, onClose, children }: { action: BranchAction; head: ProjectHead; onClose: () => void; children: ReactNode }) {
+function BranchActionDialog({ action, head, busy, fallback, onClose, children }: {
+  action: BranchAction; head: ProjectHead; busy: boolean; fallback: string; onClose: () => void; children: ReactNode
+}) {
   useOccludesBrowser()
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    // showModal takes the focus to the first button, the close; the action's field wants it.
-    element?.querySelector<HTMLElement>('input, textarea, .button.primary')?.focus()
-    return () => element?.close()
-  }, [])
+  const dialog = useModalDialog(undefined, fallback)
+  const titleId = useId()
+  const contextId = useId()
+  useLayoutEffect(() => {
+    dialog.current?.querySelector<HTMLElement>('input, textarea, .branch-dialog-footer .button.ghost')?.focus()
+  }, [dialog])
   return (
     <dialog
       ref={dialog}
       className="modal branch-dialog"
-      aria-label={`${ACTION_TITLE[action]} · ${folderName(head.path)}`}
+      aria-labelledby={titleId}
+      aria-describedby={contextId}
       onCancel={(event) => {
         event.preventDefault()
-        onClose()
+        if (!busy) onClose()
       }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') event.stopPropagation()
       }}
       // The backdrop is the dialog itself; its content sits in .modal-body.
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose()
+        if (!busy && event.target === event.currentTarget) onClose()
       }}
     >
-      <div className="modal-body">
+      <div className="modal-body modal-layout">
         <header className="modal-header">
           <div>
-            <h2>{ACTION_TITLE[action]}</h2>
-            <p className="branch-dialog-where muted">{folderName(head.path)}{head.branch ? t('ConversationBranches.currentlyOn', { value1: head.branch }) : ''}</p>
+            <h2 id={titleId}>{ACTION_TITLE[action]}</h2>
+            <p id={contextId} className="branch-dialog-where muted">
+              <span title={head.path}>{folderName(head.path)}</span>
+              {head.branch && <span title={head.branch}>{t('ConversationBranches.currentlyOn', { value1: head.branch })}</span>}
+            </p>
           </div>
-          <button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} onClick={onClose}>×</button>
+          <button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} disabled={busy} onClick={onClose}><CloseIcon /></button>
         </header>
         {children}
       </div>
@@ -218,29 +242,39 @@ function ProjectActions({ conversation, head, option, onChanged }: {
   const commitPush = useCore((s) => s.rpc?.features.includes('conversation-commit-push') ?? false)
   // An older core does both in one; the steps on their own come with conversation-commit-steps.
   const steps = useCore((s) => s.rpc?.features.includes('conversation-commit-steps') ?? false)
+  const actionsId = useId()
   const [open, setOpen] = useState<BranchAction | null>(null)
-  const [busy, setBusy] = useState(false)
-  // What is under way after its dialog went: a switch or a push can take a while.
-  const [working, setWorking] = useState<string | null>(null)
+  const [progress, setProgress] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [partialCommit, setPartialCommit] = useState<string | null>(null)
+  const busy = progress !== null
+  const close = () => setOpen(null)
   const writing = useWritingCommit({ kind: 'conversation', id: conversation.id, project: head.path })
   if (!option?.git) return null
   const blocker = checkSwitchBranch(conversation)
-  const done = <T,>(note: (result: T) => string) => (result: T | null) => {
-    setBusy(false)
-    if (result) {
-      setOpen(null)
+  const run = async <T,>(status: string, task: (rpc: RpcConnection) => Promise<T>, note: (result: T) => string) => {
+    if (busy) return
+    setProgress(status)
+    setError(null)
+    try {
+      const { rpc } = useCore.getState()
+      if (!rpc) throw new Error(t('coreStore.notConnectedToHelicoCore'))
+      const result = await withProjectTrust(rpc, task)
+      close()
       onChanged(note(result))
+    } catch (failure) {
+      if (failure === DECLINED) return
+      const message = failure instanceof Error ? failure.message : String(failure)
+      if (failure instanceof RpcError && failure.reason === 'git-push-after-commit-failed') {
+        setPartialCommit(message)
+        onChanged('')
+      } else {
+        setError(failure instanceof RpcError && failure.reason ? reasonText(failure.reason, message) : message)
+      }
+    } finally {
+      setProgress(null)
     }
   }
-  // The dialog goes at once, and the bar says what is under way until it ends.
-  const background = async <T,>(status: string, task: () => Promise<T | null>, note: (result: T) => string) => {
-    setOpen(null)
-    setWorking(status)
-    const result = await task()
-    setWorking(null)
-    if (result) onChanged(note(result))
-  }
-  const run = (task: () => Promise<unknown>, branch: string) => void background(t('ConversationBranches.switching', { branch }), task, () => switchedNote(branch))
   const project = { id: conversation.id, project: head.path }
   const target: GitTarget = { kind: 'conversation', ...project }
   const commit = async (message: string, push: boolean) => {
@@ -256,15 +290,22 @@ function ProjectActions({ conversation, head, option, onChanged }: {
       }
       return
     }
-    setBusy(true)
+    const status = t('ConversationBranches.committing')
     if (push || !steps) {
-      done<CommitPushResult>((result) => t('ConversationBranches.committedAndPushedTo_608', { value1: result.commit, value2: result.upstream }))(await perform((rpc) => rpc.call('conversations.commitPush', { ...project, message })))
+      await run(status, (rpc) => rpc.call('conversations.commitPush', { ...project, message }),
+        (result) => t('ConversationBranches.committedAndPushedTo_608', { value1: result.commit, value2: result.upstream }))
     } else {
-      done<CommitResult>((result) => t('ConversationBranches.committedNotPushedYet_609', { value1: result.commit }))(await perform((rpc) => rpc.call('conversations.commit', { ...project, message })))
+      await run(status, (rpc) => rpc.call('conversations.commit', { ...project, message }),
+        (result) => t('ConversationBranches.committedNotPushedYet_609', { value1: result.commit }))
     }
   }
-  const push = () => void background(t('ConversationBranches.pushing', { value1: head.branch }), () => perform((rpc) => rpc.call('conversations.push', project)),
+  const push = () => void run(t('ConversationBranches.pushing', { value1: head.branch }), (rpc) => rpc.call('conversations.push', project),
     (result) => t('ConversationBranches.pushedTo', { value1: result.branch, value2: result.upstream }))
+  const feedback = <>
+    {partialCommit && <p className="modal-error" role="alert" tabIndex={-1} ref={focusModalError}>{partialCommit}</p>}
+    {error && <p className="modal-error" role="alert" tabIndex={-1} ref={focusModalError}>{error}</p>}
+    {progress && <p className="branch-action-note" role="status">{progress}</p>}
+  </>
   const hint = blocker ? reasonText(blocker, blocker) : undefined
   const commitHint = hint ?? (!head.branch ? t('ConversationBranches.noCurrentBranch') : head.changes === 0 ? t('ConversationBranches.noChangesToCommit') : undefined)
   // Nothing to push: a tracked branch with no commit past its upstream.
@@ -278,31 +319,43 @@ function ProjectActions({ conversation, head, option, onChanged }: {
       data-primary={primary || undefined}
       aria-haspopup="dialog"
       aria-expanded={open === action}
-      disabled={busy || working !== null || writing || !enabled}
+      disabled={busy || writing || !enabled}
       title={title}
-      onClick={() => setOpen(action)}
+      onClick={() => { setError(null); setPartialCommit(null); setOpen(action) }}
     >
       {content}
     </button>
   )
   return (
     <>
-      <div className="branch-actions">
+      <div className="branch-actions" id={actionsId} tabIndex={-1}>
         {button('switch', blocker === null, hint, <>{tr('ConversationBranches.switch', { value1: <BranchIcon /> })}</>)}
         {button('create', blocker === null, hint, <>{tr('ConversationBranches.new', { value1: <PlusIcon /> })}</>)}
-        {commitPush && button('commit', canCommit, commitHint, <><CommitIcon />{steps ? 'Commit' : 'Commit & Push'}</>, canCommit)}
-        {commitPush && steps && button('push', canPush, pushHint, <><PushIcon />Push</>, !canCommit && canPush && (head.ahead ?? 0) > 0)}
-        {blocker ? <span className="branch-actions-blocked">{hint}</span> : writing ? <span className="branch-actions-blocked">{t('ConversationBranches.writingCommitMessageThenCommitting')}</span>
-          : working && <span className="branch-actions-blocked" role="status">{working}</span>}
+        {commitPush && button('commit', canCommit, commitHint, <><CommitIcon />{t(steps ? 'GitInspector.commit' : 'GitInspector.commitAndPush')}</>, canCommit)}
+        {commitPush && steps && button('push', canPush, pushHint, <><PushIcon />{t('GitPush.title')}</>, !canCommit && canPush && (head.ahead ?? 0) > 0)}
+        {blocker ? <span className="branch-actions-blocked">{hint}</span> : writing && <span className="branch-actions-blocked">{t('ConversationBranches.writingCommitMessageThenCommitting')}</span>}
       </div>
       {open && (
-        <BranchActionDialog action={open} head={head} onClose={() => setOpen(null)}>
-          {open === 'switch' && (
-            <SwitchList option={option} onPick={(ref) => run(() => perform((rpc) => rpc.call('conversations.switchBranch', { ...project, ref })), localName(ref))} onLeave={() => setOpen(null)} />
-          )}
-          {open === 'create' && <CreateForm onCreate={(name) => run(() => perform((rpc) => rpc.call('conversations.createBranch', { ...project, name })), name)} />}
-          {open === 'commit' && <CommitForm target={target} steps={steps} busy={busy} onCommit={(message, alsoPush) => void commit(message, alsoPush)} />}
-          {open === 'push' && <PushForm head={head} busy={busy} onPush={push} />}
+        <BranchActionDialog action={open} head={head} busy={busy} fallback={`[id="${actionsId}"]`} onClose={close}>
+          {open === 'switch' && <>
+            <div className="modal-scroll">
+              <fieldset className="branch-action-fields" disabled={busy}>
+                <SwitchList option={option} onPick={(ref) => {
+                  const branch = localName(ref)
+                  void run(t('ConversationBranches.switching', { branch }), (rpc) => rpc.call('conversations.switchBranch', { ...project, ref }), () => switchedNote(branch))
+                }} onLeave={close} />
+              </fieldset>
+              {feedback}
+            </div>
+            <footer className="modal-footer branch-dialog-footer">
+              <button type="button" className="button ghost" disabled={busy} onClick={close}>{t('ChatCommandSettings.cancel')}</button>
+            </footer>
+          </>}
+          {open === 'create' && <CreateForm busy={busy} feedback={feedback} onClose={close} onCreate={(name) => {
+            void run(t('ConversationBranches.switching', { branch: name }), (rpc) => rpc.call('conversations.createBranch', { ...project, name }), () => switchedNote(name))
+          }} />}
+          {open === 'commit' && <CommitForm target={target} steps={steps} busy={busy} feedback={feedback} committed={partialCommit !== null} onClose={close} onCommit={(message, alsoPush) => void commit(message, alsoPush)} onRetryPush={push} />}
+          {open === 'push' && <PushForm head={head} busy={busy} feedback={feedback} onClose={close} onPush={push} />}
         </BranchActionDialog>
       )}
     </>

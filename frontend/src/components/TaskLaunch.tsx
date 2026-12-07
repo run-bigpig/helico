@@ -5,6 +5,9 @@ import { updateTask, useCore, useTaskLaunchSupported } from '../core-store'
 import { ChatModelPicker } from './ChatPicker'
 import { effortLabel, startModes } from './ChatOptionsBar'
 
+import { BoundModelPicker } from './BoundModelPicker'
+import { providerFor } from '../model-provider-choice'
+
 export type TaskLaunch = ResolvedModel & {
   // undefined while core is asked, null when the agent lists none.
   catalog: ChatCatalog | null | undefined
@@ -13,27 +16,33 @@ export type TaskLaunch = ResolvedModel & {
   mode: ChatPermissionMode
   // Unfinished dependencies leave planning only.
   planOnly: boolean
+  bindingSupported: boolean
 }
 
 // How the task starts from its details: as its launch says, within what its agent and model offer
 // now. null when not `enabled`, when core does not keep a launch, or when there is no agent to start.
 export function useTaskLaunch(task: Task, dependencies: readonly Task[], enabled = true): TaskLaunch | null {
   const supported = useTaskLaunchSupported() && enabled
-  const catalog = useAgentCatalog(task.agent, supported && task.status === 'pending')
+  const bindingSupported = useCore((s) => s.rpc?.features.includes('agent-model-bindings') ?? false)
+  const defaults = useCore((s) => s.accounts?.defaultModels)
+  const providers = useCore((s) => s.modelProviders)
+  const inherited = task.agent && !task.launch.model && !task.launch.modelProvider ? defaults?.[task.agent] : undefined
+  const provider = providerFor(providers, task.launch.modelProvider ?? inherited?.modelProvider, task.agent)
+  const catalog = useAgentCatalog(task.agent, supported && task.status === 'pending', provider)
   if (!supported || !task.agent) return null
-  const resolved = resolveModel(catalog, { model: task.launch.model ?? undefined, effort: task.launch.effort ?? undefined })
+  const resolved = resolveModel(catalog, { model: task.launch.model ?? inherited?.model, effort: task.launch.effort ?? inherited?.effort ?? undefined })
   const offered = startModes(task.agent, resolved.model)
   const wanted = task.launch.permissionMode ?? 'plan'
   // Auto depends on the model, so the task's mode stands until the catalog says otherwise.
   const takes = offered.includes(wanted) || catalog === undefined
   const mode = takes && !checkStartMode(dependencies, wanted) ? wanted : 'plan'
-  return { ...resolved, catalog, offered, mode, planOnly: checkStartMode(dependencies, 'ask') !== null }
+  return { ...resolved, catalog, offered, mode, bindingSupported, planOnly: checkStartMode(dependencies, 'ask') !== null }
 }
 
 // What a start sends: the mode it shows, and the model and effort as the catalog takes them. Before
 // the catalog is in, core uses the task's own.
 export function launchOptions(launch: TaskLaunch): TaskLaunchOptions {
-  return launch.catalog
+  return launch.catalog && !launch.bindingSupported
     ? { permissionMode: launch.mode, model: launch.modelId ?? null, effort: launch.effort ?? null }
     : { permissionMode: launch.mode }
 }
@@ -58,9 +67,13 @@ export function useEditsInPlace(task: Task, enabled = true): boolean {
 // shows by name, so the button always says what will run.
 export function TaskModelPicker({ task, launch }: { task: Task; launch: TaskLaunch }) {
   const { catalog } = launch
+  const save = (next: TaskLaunchOptions) => updateTask(task.id, { launch: { ...task.launch, ...next } })
+  if (task.agent && launch.bindingSupported && !task.conversationId) return <BoundModelPicker agent={task.agent} size="large" placement="below"
+    binding={task.launch.model ? { model: task.launch.model, modelProvider: task.launch.modelProvider ?? null, effort: task.launch.effort ?? null } : null}
+    legacyProvider={task.launch.modelProvider}
+    onChange={(binding) => save({ model: binding?.model ?? null, modelProvider: binding?.modelProvider ?? null, effort: binding?.effort ?? null })} />
   if (!catalog?.models.length) return null
   const shown = launch.modelId ?? launch.defaultModel?.id ?? null
-  const save = (next: TaskLaunchOptions) => void updateTask(task.id, { launch: { ...task.launch, ...next } })
   return (
     <ChatModelPicker
       models={catalog.models.map((each) => ({ value: each.id, label: each.label, description: each.description, efforts: each.efforts.map((one) => ({ value: one, label: effortLabel(one) })) }))}

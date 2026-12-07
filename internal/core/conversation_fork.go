@@ -298,7 +298,9 @@ func (s *Server) forkConversation(ctx context.Context, source store.Conversation
 		ChatOptions: conversation.StoredChatOptions, ModelProvider: conversation.ModelProvider, WorkspaceReadOnly: conversation.WorkspaceReadOnly,
 	}
 	options := resumedChatOptions(conversation, false, conversation.AllowBypass)
-	options.provider, _, err = s.modelProviderForStage(ctx, conversation.ModelProvider, id, agent, false)
+	options.ModelProvider = conversation.ModelProvider
+	options = s.resolveDefaultModel(agent, options)
+	options.provider, _, err = s.providerForConversation(ctx, conversation)
 	if err != nil {
 		return conversation, err
 	}

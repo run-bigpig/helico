@@ -112,14 +112,12 @@ function TaskDetailBody({ task }: { task: Task }) {
           <input className="input title-input" {...title} maxLength={200} aria-label={t('ConversationList.title')} />
           <Lineage task={task} tasks={tasks} />
           <div className="task-detail-actions">
+            <TaskStatusMenu task={task} />
             <TaskSteps task={task} labelled />
           </div>
         </div>
 
         <aside className="task-detail-side" aria-label={t('TaskDetail.taskProperties')}>
-          <div className="task-props">
-            <TaskStatusMenu task={task} />
-          </div>
           <dl className="props">
             <dt>{t('ChatMentionMenu.project')}</dt>
             <dd>

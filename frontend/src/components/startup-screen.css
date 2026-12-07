@@ -1,0 +1,127 @@
+.startup-screen {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 300px;
+  overflow: auto;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.startup-screen-drag {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 52px;
+  -webkit-app-region: drag;
+  --wails-draggable: drag;
+}
+
+.startup-screen-content {
+  width: min(300px, calc(100% - 48px));
+  padding: 48px 0 112px;
+}
+
+.startup-screen-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.startup-screen-brand img { display: block; }
+
+.startup-screen-brand h1 {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 550;
+  line-height: 1.4;
+  letter-spacing: .02em;
+}
+
+.startup-screen-steps {
+  display: grid;
+  gap: 13px;
+  width: fit-content;
+  margin: 38px auto 0;
+  padding: 0;
+  list-style: none;
+}
+
+.startup-screen-steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 20px;
+  transition: color 160ms ease;
+}
+
+.startup-screen-steps [data-state='active'] { color: var(--text); }
+.startup-screen-steps [data-state='complete'] { color: var(--text-muted); }
+
+.startup-screen-indicator {
+  display: grid;
+  flex: 0 0 16px;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+
+.startup-screen-indicator > span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--border-2);
+}
+
+.startup-screen-indicator svg { width: 14px; height: 14px; }
+
+[data-state='active'] > .startup-screen-indicator > span {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--accent-bg);
+  border-top-color: var(--accent);
+  border-right-color: var(--accent);
+  background: transparent;
+  animation: startup-screen-spin 1s linear infinite;
+}
+
+.startup-screen-notice {
+  position: absolute;
+  inset: auto 24px 28px;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  color: var(--text-muted);
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.startup-screen-notice p { margin: 0; max-width: 560px; }
+.startup-screen-error { color: var(--text-muted); overflow-wrap: anywhere; max-height: 3.2em; overflow: auto; user-select: text; }
+
+.startup-screen-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@keyframes startup-screen-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .startup-screen-steps li { transition: none; }
+  [data-state='active'] > .startup-screen-indicator > span { animation: none; }
+}
+
+:root[data-fullscreen] .startup-screen-drag {
+  -webkit-app-region: no-drag;
+  --wails-draggable: no-drag;
+}

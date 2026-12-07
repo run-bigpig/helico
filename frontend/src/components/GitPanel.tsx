@@ -19,6 +19,7 @@ const opened = new Map<string, GitProject>()
 
 export function GitPanel({ windowed = false }: { windowed?: boolean }) {
   const rpc = useCore((s) => s.rpc)
+  const connection = useCore((s) => s.connection)
   const location = useCore((s) => s.gitLocation)
   const maximized = useCore((s) => s.gitMaximized)
   const revision = useCore((s) => s.gitRevision)
@@ -70,9 +71,11 @@ export function GitPanel({ windowed = false }: { windowed?: boolean }) {
   return <aside className="side-panel git-panel" aria-label="Git" data-maximized={maximized || undefined}>
     <header className="terminal-panel-header git-panel-header">
       <span className="git-panel-title"><GitIcon /> Git</span>
-      <PanelWindowButton kind="git" windowed={windowed} />
-      {!windowed && <button type="button" className="tool-button" aria-label={maximized ? t('BrowserSidePanel.restore') : t('BrowserSidePanel.maximize')} data-tooltip={maximized ? t('BrowserSidePanel.restore') : t('BrowserSidePanel.maximize')} onClick={() => setGitMaximized(!maximized)}>{maximized ? <RestoreIcon /> : <MaximizeIcon />}</button>}
-      <button type="button" className="tool-button" aria-label={t('GitPage.close')} data-tooltip={t('GitPage.close')} onClick={windowed ? hideThisPanel : toggleGitPanel}><CloseIcon /></button>
+      <div className="panel-window-actions">
+        <PanelWindowButton kind="git" windowed={windowed} />
+        {!windowed && <button type="button" className="tool-button" aria-label={maximized ? t('BrowserSidePanel.restore') : t('BrowserSidePanel.maximize')} data-tooltip={maximized ? t('BrowserSidePanel.restore') : t('BrowserSidePanel.maximize')} onClick={() => setGitMaximized(!maximized)}>{maximized ? <RestoreIcon /> : <MaximizeIcon />}</button>}
+        <button type="button" className="tool-button" aria-label={t('GitPage.close')} data-tooltip={t('GitPage.close')} onClick={windowed ? hideThisPanel : toggleGitPanel}><CloseIcon /></button>
+      </div>
     </header>
     {/* Project and workspace on one line, read as a path: helico / dev. */}
     <div className="git-project-bar git-page-projects">
@@ -94,7 +97,8 @@ export function GitPanel({ windowed = false }: { windowed?: boolean }) {
     </div>
     {project && !active && <p className="git-message" role="alert">{t('GitPage.workspaceGone')}</p>}
     {error && <p className="git-message" role="alert">{error} <button className="button" onClick={() => setRetry((value) => value + 1)}>{t('ChatContextMenu.retry')}</button></p>}
-    {!rpc?.features.includes('git-projects') ? <p className="inspector-empty muted">{t('GitPage.unsupported')}</p>
+    {!rpc ? <p className="inspector-empty muted" role="status">{t(connection === 'waiting-for-core' ? 'SettingsPage.waitingForCoreToStart' : 'SettingsPage.connecting')}</p>
+      : !rpc.features.includes('git-projects') ? <p className="inspector-empty muted">{t('GitPage.unsupported')}</p>
       : !selected ? <div className="git-page-empty"><GitIcon /><strong>{t('GitPage.emptyTitle')}</strong><p>{t('GitPage.emptyDescription')}</p></div>
         : !project && !error ? <p className="git-message muted">{t('GitInspector.loadingProject')}</p>
           : active && !error && <div className="git-manager"><GitRepository key={active} target={{ kind: 'project', project: active }} refresh={retry} /></div>}

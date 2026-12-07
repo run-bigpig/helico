@@ -195,7 +195,7 @@ func (s *Server) limitResumeInput(conversation store.Conversation, item chatItem
 		Agent: conversation.Agent, Limit: usageLimitRef(item), ReportedAt: at}
 	_ = json.Unmarshal(encodeJSON(item["resetsAt"]), &input.ResetsAt)
 	if input.ResetsAt == nil {
-		_, view, _ := s.modelProviderForStage(s.ctx, conversation.ModelProvider, conversation.ID, conversation.Agent, false)
+		_, view, _ := s.providerForConversation(s.ctx, conversation)
 		if view == nil || view.Reason != "served" {
 			window, _, _ := s.scheduledQuota(input.Agent, account, time.Now().UnixMilli())
 			if window != nil && window.UsedPercent >= 100 {

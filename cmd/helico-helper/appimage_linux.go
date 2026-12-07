@@ -83,7 +83,7 @@ func stageAppImage(pack, cache, release, id string) error {
 	if hex.EncodeToString(hash.Sum(nil)) != id {
 		return errors.New("AppImage payload checksum mismatch")
 	}
-	for _, exe := range []string{"helico", "helico-core", "helico-daemon", "helico-mcp"} {
+	for _, exe := range []string{"helico", "helico-core", "helico-daemon", "helico-mcp", "helico-image"} {
 		info, err := root.Stat(exe)
 		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
 			return fmt.Errorf("AppImage payload is missing %s", exe)

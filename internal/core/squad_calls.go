@@ -216,7 +216,7 @@ func (s *Server) squadCallTargets(ctx context.Context, parent store.Conversation
 		}
 		for _, member := range target.Squad.Members {
 			if slices.Contains(settings.DisabledAgents, member.Agent) {
-				target.Reason = new("团队成员使用的外部智能体已停用")
+				target.Reason = new("团队成员使用的Agent已停用")
 			}
 		}
 		mode := squadCallMode(parent, target.Squad, "bypass", parent.AllowBypass)
@@ -252,7 +252,7 @@ func (s *Server) squadMemberAllowed(member squadMember) error {
 		return err
 	}
 	if slices.Contains(settings.DisabledAgents, member.Agent) {
-		return protocol.Reject("agent-disabled", "成员使用的外部智能体已停用")
+		return protocol.Reject("agent-disabled", "成员使用的Agent已停用")
 	}
 	if s.squadMemberQuota(member, time.Now().UnixMilli()).State == "exhausted" {
 		return protocol.Reject("agent-quota-exhausted", member.Name+" 的额度已用完，请改派其他成员或等待额度恢复")

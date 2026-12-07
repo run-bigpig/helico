@@ -14,9 +14,6 @@ import (
 )
 
 func (s *Server) readGeminiCatalog(ctx context.Context) *chatCatalog {
-	if !geminiSignedIn(s.home) {
-		return nil
-	}
 	program, args, err := requireGemini(ctx)
 	if err != nil {
 		return nil
@@ -46,7 +43,7 @@ func (s *Server) readCodeBuddyCatalog(ctx context.Context) *chatCatalog {
 
 func (s *Server) readAntigravityCatalog(ctx context.Context) *chatCatalog {
 	program := antigravity.Executable(s.dataHome)
-	if program == "" || !antigravitySignedIn(s.home) {
+	if program == "" || !isTrue(antigravitySignedIn(s.home)) {
 		return nil
 	}
 	args, env := antigravityOptions()

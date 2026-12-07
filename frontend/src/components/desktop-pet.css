@@ -1,0 +1,91 @@
+:root[data-window='desktop-pet'],
+:root[data-window='desktop-pet'] body {
+  background: transparent;
+  overflow: hidden;
+  margin: 0;
+}
+
+.desktop-pet {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.desktop-pet[data-grabbed] { cursor: grabbing; }
+.desktop-pet-sprite { position: absolute; display: block; pointer-events: none; }
+.desktop-pet-sprite[data-flipped] { transform: scaleX(-1); }
+.desktop-pet .pet-art-profile, .desktop-pet .pet-art-pose { transition: none; }
+
+.desktop-pet-bubble {
+  --bubble-paper: #fff9ee;
+  --bubble-line: #b99b78;
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  padding: 5px 13px;
+  border: 1px solid var(--bubble-line);
+  border-radius: 12px;
+  background: var(--bubble-paper);
+  color: #392719;
+  text-align: left;
+  font: 600 13px/18px "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+
+.desktop-pet-bubble[data-actionable] { cursor: pointer; }
+.desktop-pet-bubble[data-actionable]:hover { --bubble-paper: #fff1da; }
+
+.desktop-pet-bubble::before,
+.desktop-pet-bubble::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: var(--bubble-tail-x);
+  transform: translateX(-50%);
+  width: 16px;
+  height: 9px;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background: var(--bubble-line);
+  pointer-events: none;
+}
+
+.desktop-pet-bubble::after {
+  top: calc(100% - 1px);
+  width: 13px;
+  height: 8px;
+  background: var(--bubble-paper);
+}
+
+.desktop-pet-bubble[data-below]::before,
+.desktop-pet-bubble[data-below]::after {
+  top: auto;
+  bottom: 100%;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.desktop-pet-bubble[data-below]::after { bottom: calc(100% - 1px); }
+
+.desktop-pet-message,
+.desktop-pet-topic {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-pet-topic {
+  color: #705641;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 15px;
+}

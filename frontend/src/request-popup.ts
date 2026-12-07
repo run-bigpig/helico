@@ -31,7 +31,7 @@ export function popupQueue(s: Pick<Snapshot, 'tasks' | 'conversations'>, closed:
 // one, most recently active first. A chat held up on the user is on the card instead.
 export type ActivityEntry = { conversationId: string; title: string; target: ActionableTarget; agent: AgentKind; state: 'running' | 'replied' }
 
-export function islandActivity(s: Pick<Snapshot, 'tasks' | 'conversations'>, unseen: ReadonlySet<string>): ActivityEntry[] {
+export function islandActivity(s: Pick<Snapshot, 'tasks' | 'conversations' | 'squadRuns'>, unseen: ReadonlySet<string>): ActivityEntry[] {
   // A task the user closed has nothing left to read, as in the inbox.
   const closed = (task: Snapshot['tasks'][string] | undefined) => task?.status === 'done' || task?.status === 'abandoned'
   const settled = new Set(Object.values(s.tasks).flatMap((task) => closed(task) && task.conversationId ? [task.conversationId] : []))
@@ -41,7 +41,8 @@ export function islandActivity(s: Pick<Snapshot, 'tasks' | 'conversations'>, uns
       const read = settled.has(conversation.id) || closed(conversation.taskId ? s.tasks[conversation.taskId] : undefined)
       const state: ActivityEntry['state'] | null = working(conversation) ? 'running' : unseen.has(conversation.id) && !read ? 'replied' : null
       if (!state) return []
-      const { title, target } = named(conversation, s.tasks)
+      const { title, target } = named(conversation, s.tasks, s.squadRuns)
+      if (conversation.squadRunId && target.kind === 'task' && closed(s.tasks[target.id])) return []
       return [{ conversation, entry: { conversationId: conversation.id, title, target: target.kind === 'task' ? target : { kind: 'conversation' as const, id: conversation.id }, agent: conversation.agent, state } }]
     })
     .sort((a, b) => b.conversation.updatedAt - a.conversation.updatedAt)

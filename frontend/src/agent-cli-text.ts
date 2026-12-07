@@ -16,7 +16,9 @@ export function cliStatusText(status: AgentCliStatus): string {
     case 'available': return t('agentCli.available')
     case 'managed': return status.channel === 'desktop' ? t('agentCli.appManaged') : t('agentCli.selfManaged')
     case 'missing': return t('agentCli.missing')
-    case 'unknown': return status.latestVersion ? t('agentCli.latestUncompared', { version: status.latestVersion }) : t('agentCli.unknown')
+    case 'unknown': return status.latestVersion
+      ? t(status.channel === 'unknown' ? 'agentCli.referenceLatest' : 'agentCli.latestUncompared', { version: status.latestVersion })
+      : t('agentCli.unknown')
   }
 }
 

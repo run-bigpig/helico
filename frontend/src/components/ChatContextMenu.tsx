@@ -1,8 +1,10 @@
+import { ImageMenuItems } from './ImageMenuItems'
+import type { ViewerImage } from './ImageViewer'
 import { t, tr } from '../i18n'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from 'react'
 import { canHaveHelper, LANGUAGE_NAMES, type Conversation, type ResolvedFile } from '@helico/protocol'
 import { handToHelper } from '../helper-conversations'
-import { useCore, useTranslateSupported } from '../core-store'
+import { useCore, useChatImagesSupported, useTranslateSupported } from '../core-store'
 import { usePreferences } from '../preferences'
 import { translate, translationKey, useTranslations } from '../translation'
 import { canRevealFile } from '../desktop-bridge'
@@ -18,7 +20,7 @@ export const ChatFilesContext = createContext<ChatFileScope | null>(null)
 export function useChatFiles(): ChatFileScope | null { return useContext(ChatFilesContext) }
 
 // `translating`: the selection, once the user asked for it in their language; the menu then shows that.
-type Menu = { at: MenuPoint; selection: string; text: string; code: string | null; href: string | null; reference: FileReference | null; file: ResolvedFile | null; resolving: boolean; error: string | null; translating?: string }
+type Menu = { image: { image: ViewerImage; url: string | null } | null; at: MenuPoint; selection: string; text: string; code: string | null; href: string | null; reference: FileReference | null; file: ResolvedFile | null; resolving: boolean; error: string | null; translating?: string }
 
 export function selectedChatText(root: HTMLElement): string {
   const selection = document.getSelection()
@@ -30,17 +32,26 @@ export function useChatContextMenu(list: RefObject<HTMLDivElement | null>, scope
   const parent = useCore((state) => state.conversations[scope.conversationId])
   const [menu, setMenu] = useState<Menu | null>(null)
   const translateSupported = useTranslateSupported()
+  const imagesSupported = useChatImagesSupported()
   const sequence = useRef(0)
   const close = useCallback(() => { sequence.current++; setMenu(null) }, [])
   useEffect(() => { close(); return () => { sequence.current++ } }, [scope.conversationId, close])
   const openMenu = (target: Element, at: MenuPoint) => {
     if (!list.current) return
+    const picture = target.closest<HTMLElement>('.chat-image-button, .chat-browser-shot, .chat-preview-image, .chat-preview-shot')
+    const img = picture?.querySelector('img')
+    const imageId = picture?.dataset.imageId
+    const imagePath = picture?.dataset.filePath
+    const image = img || imageId ? {
+      image: { id: imageId ?? imagePath ?? img?.src ?? '', name: imagePath?.split(/[\\/]/).at(-1) ?? '', width: img?.naturalWidth ?? 0, height: img?.naturalHeight ?? 0, ...(imagePath ? { path: imagePath } : {}) },
+      url: img?.currentSrc || img?.src || null
+    } : null
     const path = target.closest<HTMLElement>('[data-file-path]')?.dataset.filePath
     const reference = path ? { path, line: Number(target.closest<HTMLElement>('[data-file-line]')?.dataset.fileLine) || null } : null
     const href = target.closest<HTMLAnchorElement>('a[href]')?.getAttribute('href') ?? null
     const code = target.closest('.chat-code pre')
     const state: Menu = {
-      at, selection: selectedChatText(list.current), text: copyRegionText(target, list.current) ?? '',
+      at, image, selection: selectedChatText(list.current), text: copyRegionText(target, list.current) ?? '',
       code: code?.textContent?.replace(/\n$/, '') ?? null,
       href: href && ['web', 'app'].includes(linkTarget(href)?.kind ?? '') ? href : null,
       reference, file: null, resolving: reference !== null && filePreviewSupported(), error: null
@@ -73,6 +84,7 @@ export function useChatContextMenu(list: RefObject<HTMLDivElement | null>, scope
       <SelectionTranslation conversationId={scope.conversationId} text={menu.translating} onClose={close} />
     </ContextMenu>
     : <ContextMenu at={menu.at} scrollBoundary={list.current} label={t('ChatContextMenu.chatContent')} onClose={close}>
+    {menu.image && <ImageMenuItems image={menu.image.image} url={menu.image.url} conversationId={imagesSupported ? scope.conversationId : undefined} onClose={close} />}
     <HandToHelperItem parent={parent} selection={menu.selection} inspector={scope.inspector} onClose={close} />
     {menu.selection.trim() && translateSupported && <MenuItem label={t('ChatContextMenu.translate')} icon={<TranslateIcon />} onSelect={() => setMenu({ ...menu, translating: menu.selection.trim() })} />}
     {menu.selection && <MenuItem label={t('ChatContextMenu.copySelection')} icon={<CopyIcon />} onSelect={() => copy(menu.selection)} />}
@@ -83,7 +95,7 @@ export function useChatContextMenu(list: RefObject<HTMLDivElement | null>, scope
     {menu.reference && !filePreviewSupported() && canRevealFile() && <MenuItem label={t('ChatContextMenu.showInFileManager')} icon={<FolderIcon />} onSelect={() => { close(); if (menu.reference) void showChatFile(scope, menu.reference) }} />}
     {menu.resolving && <div className="menu-label" role="status">{t('ChatContextMenu.findingFile')}</div>}
     {menu.error && <div className="menu-label" role="status">{menu.error}</div>}
-    {!menu.selection && !menu.text && menu.code === null && !menu.reference && !menu.href && <MenuItem label={t('ChatContextMenu.nothingToCopy')} disabled onSelect={close} />}
+    {!menu.image && !menu.selection && !menu.text && menu.code === null && !menu.reference && !menu.href && <MenuItem label={t('ChatContextMenu.nothingToCopy')} disabled onSelect={close} />}
   </ContextMenu>)
   return { onContextMenu, onKeyDown, onPointerDown, menu: content, open: menu !== null }
 }

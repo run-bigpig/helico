@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import {
   CHANNEL_DEFAULTS, CHANNEL_PLATFORMS, ChannelInput, agentDescriptor, channelPlatform,
   type AgentKind, type Channel, type ChannelCredentialKey, type ChannelPlatform, type ChannelRequest
@@ -9,6 +9,7 @@ import { timeAgo } from '../conversation-state'
 import { perform, useCore } from '../core-store'
 import { t } from '../i18n'
 import { agentLabel } from '../labels'
+import { focusModalError, useModalDialog } from '../use-modal-dialog'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { CopyButton } from './CopyButton'
 import { ChannelRequestDetail } from './ChannelRequestDetail'
@@ -33,6 +34,7 @@ export function channelStateText(channel: Pick<Channel, 'state' | 'error' | 'ten
 }
 
 export function AgentChannels({ profileId, agent, hasProvider }: { profileId: string | null; agent: AgentKind; hasProvider: boolean }) {
+  const headingId = useId()
   const supported = useChannelsSupported()
   const all = useChannels()
   const readiness = useChannelReadiness()
@@ -56,11 +58,13 @@ export function AgentChannels({ profileId, agent, hasProvider }: { profileId: st
     <header className="agent-card-head">
       <span className="agent-card-icon"><ChatIcon /></span>
       <div>
-        <h3 className="agent-profile-resource-heading">{t('AgentChannels.title')}<span className="agent-profile-info" tabIndex={0} aria-label={t('AgentChannels.hintDetail')} data-tooltip={t('AgentChannels.hintDetail')} data-tooltip-side="top"><InfoIcon /></span></h3>
+        <h3 id={headingId} className="agent-profile-resource-heading" tabIndex={-1}>{t('AgentChannels.title')}<span className="agent-profile-info" tabIndex={0} aria-label={t('AgentChannels.hintDetail')} data-tooltip={t('AgentChannels.hintDetail')} data-tooltip-side="top"><InfoIcon /></span></h3>
         <p>{t('AgentChannels.hint')}</p>
       </div>
-      {able && profileId && missing.map((platform) =>
-        <button key={platform} type="button" className="button" onClick={() => setOpen({ id: null, platform, view: 'edit' })}><PlusIcon />{t('AgentChannels.add', { platform: channelPlatform(platform).label })}</button>)}
+      {able && profileId && missing.length > 0 && <div className="agent-channel-add-actions">
+        {missing.map((platform) =>
+          <button key={platform} type="button" className="button" onClick={() => setOpen({ id: null, platform, view: 'edit' })}><PlusIcon />{t('AgentChannels.add', { platform: channelPlatform(platform).label })}</button>)}
+      </div>}
     </header>
     {able && readiness?.daemon === 'outdated' && <p className="agent-channel-warning" role="alert">{t('AgentChannels.daemonOutdated', { pid: readiness.pid ?? '?' })}</p>}
     {able && !profileId && <p className="agent-channel-empty">{t('AgentChannels.saveFirst')}</p>}
@@ -76,7 +80,7 @@ export function AgentChannels({ profileId, agent, hasProvider }: { profileId: st
       </li>)}
     </ul>}
     {able && profileId && open?.view === 'edit' && <ChannelDialog key={open.id ?? open.platform} profileId={profileId} platform={open.platform} agent={agent} hasProvider={hasProvider}
-      channel={channels.find((each) => each.id === open.id) ?? null} onClose={() => setOpen(null)} />}
+      channel={channels.find((each) => each.id === open.id) ?? null} fallback={`[id="${headingId}"]`} onClose={() => setOpen(null)} />}
   </section>
 }
 
@@ -113,15 +117,13 @@ type Draft = {
 }
 
 // Its own view, with its own save: a channel is kept apart from the agent's form.
-function ChannelDialog({ profileId, platform, channel, agent, hasProvider, onClose }: { profileId: string; platform: ChannelPlatform; channel: Channel | null; agent: AgentKind; hasProvider: boolean; onClose: () => void }) {
+function ChannelDialog({ profileId, platform, channel, agent, hasProvider, fallback, onClose }: {
+  profileId: string; platform: ChannelPlatform; channel: Channel | null; agent: AgentKind; hasProvider: boolean
+  fallback: string; onClose: () => void
+}) {
   useOccludesBrowser()
-  const dialog = useRef<HTMLDialogElement>(null)
+  const dialog = useModalDialog(undefined, fallback)
   const titleId = useId()
-  useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    return () => element?.close()
-  }, [])
   const formId = useId()
   const descriptor = channelPlatform(platform)
   const all = useChannels()
@@ -145,6 +147,7 @@ function ChannelDialog({ profileId, platform, channel, agent, hasProvider, onClo
   const query = filter.trim().toLowerCase()
   const shown = query ? offered.filter((project) => project.toLowerCase().includes(query)) : offered
   const save = async () => {
+    if (busy) return
     const credentials = Object.fromEntries(descriptor.credentials.flatMap(({ key }) => (draft.credentials[key]?.trim() ? [[key, draft.credentials[key].trim()]] : [])))
     const parsed = ChannelInput.safeParse({
       ...(channel ? { id: channel.id } : {}), profileId, platform, enabled: channel?.enabled ?? true, credentials,
@@ -161,7 +164,7 @@ function ChannelDialog({ profileId, platform, channel, agent, hasProvider, onClo
   }
   // Enter in a field here saves the channel, not the agent's form around it.
   const onEnter = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== 'Enter') return
+    if (event.key !== 'Enter' || event.repeat || event.nativeEvent.isComposing) return
     event.preventDefault()
     void save()
   }
@@ -169,75 +172,77 @@ function ChannelDialog({ profileId, platform, channel, agent, hasProvider, onClo
     <div className="squad-field"><label htmlFor={`${formId}-${key}`}>{label}</label><input id={`${formId}-${key}`} className="input" type="number" min={min} max={max} value={draft[key]} onKeyDown={onEnter} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} /></div>
   const title = t(channel ? 'AgentChannels.editTitle' : 'AgentChannels.add', { platform: descriptor.label })
   return <dialog ref={dialog} className="modal agent-channel-dialog" aria-labelledby={titleId}
-    onCancel={(event) => { event.preventDefault(); onClose() }}
-    onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
-    <div className="modal-body">
-    <header className="modal-header"><h2 id={titleId}>{title}</h2><button type="button" className="icon-button modal-close" aria-label={t('AgentChannels.cancel')} onClick={onClose}><CloseIcon /></button></header>
-    <div className="agent-channel-steps">
-    <div className="agent-channel-step">
-      <h4><span className="agent-channel-step-number" aria-hidden="true">1</span>{t('AgentChannels.step1')}</h4>
-      <p className="squad-block-hint muted">{t(`AgentChannels.${platform}.create`)}</p>
-      <div className="agent-channel-step-actions">
-        <a className="button" href={descriptor.console} target="_blank" rel="noreferrer">{t('AgentChannels.openConsole')}</a>
-        {descriptor.manifest && <CopyButton text={descriptor.manifest} label={t('AgentChannels.copyManifest')}>{t('AgentChannels.copyManifest')}</CopyButton>}
+    onCancel={(event) => { event.preventDefault(); if (!busy) onClose() }}
+    onClick={(event) => { if (!busy && event.target === event.currentTarget) onClose() }}>
+    <div className="modal-body modal-layout">
+      <header className="modal-header"><h2 id={titleId}>{title}</h2><button type="button" className="icon-button modal-close" aria-label={t('AgentChannels.cancel')} disabled={busy} onClick={onClose}><CloseIcon /></button></header>
+      <div className="modal-scroll">
+        <fieldset className="agent-channel-steps" disabled={busy}>
+          <div className="agent-channel-step">
+            <h4><span className="agent-channel-step-number" aria-hidden="true">1</span>{t('AgentChannels.step1')}</h4>
+            <p className="squad-block-hint muted">{t(`AgentChannels.${platform}.create`)}</p>
+            <div className="agent-channel-step-actions">
+              <a className="button" href={descriptor.console} target="_blank" rel="noreferrer">{t('AgentChannels.openConsole')}</a>
+              {descriptor.manifest && <CopyButton text={descriptor.manifest} label={t('AgentChannels.copyManifest')}>{t('AgentChannels.copyManifest')}</CopyButton>}
+            </div>
+          </div>
+          <div className="agent-channel-step">
+            <h4><span className="agent-channel-step-number" aria-hidden="true">2</span>{t('AgentChannels.step2')}</h4>
+            <p className="squad-block-hint muted">{t(`AgentChannels.${platform}.tokens`)}</p>
+            <div className="agent-channel-grid">
+              {descriptor.credentials.map(({ key, label, prefix }) => <div key={key} className="squad-field">
+                <label htmlFor={`${formId}-${key}`}>{label}</label>
+                <input id={`${formId}-${key}`} className="input" type="password" autoComplete="off" spellCheck={false} placeholder={channel?.stored.includes(key) ? t('AgentChannels.tokenStored') : prefix ? `${prefix}…` : ''}
+                  value={draft.credentials[key] ?? ''} onKeyDown={onEnter} onChange={(event) => setDraft({ ...draft, credentials: { ...draft.credentials, [key]: event.target.value } })} />
+              </div>)}
+            </div>
+          </div>
+          <div className="agent-channel-step">
+            <h4><span className="agent-channel-step-number" aria-hidden="true">3</span>{t('AgentChannels.step3')}{draft.projectPaths.length > 0 && <span className="agent-channel-step-count">{t('AgentChannels.projectsPicked', { count: draft.projectPaths.length })}</span>}</h4>
+            <p className="squad-block-hint muted">{t('AgentChannels.projectsHint')}</p>
+            {offered.length > FILTER_FROM && <input className="input" type="search" value={filter} onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault() }} onChange={(event) => setFilter(event.target.value)} placeholder={t('AgentChannels.filterProjects')} aria-label={t('AgentChannels.filterProjects')} />}
+            {offered.length === 0 ? <p className="squad-block-hint muted">{t('AgentChannels.noProjects')}</p> : <div className="agent-channel-projects">
+              {shown.map((project) => <label key={project} className="agent-profile-check" title={project}>
+                <input type="checkbox" checked={draft.projectPaths.includes(project)} onChange={(event) => setDraft({ ...draft, projectPaths: event.target.checked ? [...draft.projectPaths, project] : draft.projectPaths.filter((each) => each !== project) })} />
+                <span className="agent-channel-project">{folder(project)} <span className="muted">{project}</span></span>
+              </label>)}
+              {shown.length === 0 && <p className="squad-block-hint muted">{t('AgentChannels.noMatch')}</p>}
+            </div>}
+            {taskCreationSupported && <>
+              <label className="agent-profile-check"><input type="checkbox" checked={draft.allowTaskCreation} onChange={(event) => setDraft({ ...draft, allowTaskCreation: event.target.checked })} />{t('AgentChannels.allowTaskCreation')}</label>
+              <p className="squad-block-hint muted">{t('AgentChannels.taskCreationHint')}</p>
+            </>}
+          </div>
+          <div className="agent-channel-step">
+            <h4><span className="agent-channel-step-number" aria-hidden="true">4</span>{t('AgentChannels.step4')}</h4>
+            <div className="agent-channel-grid">
+              <div className="squad-field"><label htmlFor={`${formId}-users`}>{t('AgentChannels.users')}</label><textarea id={`${formId}-users`} className="input" rows={3} spellCheck={false} value={draft.users} onChange={(event) => setDraft({ ...draft, users: event.target.value })} /></div>
+              <div className="squad-field"><label htmlFor={`${formId}-places`}>{t('AgentChannels.places')}</label><textarea id={`${formId}-places`} className="input" rows={3} spellCheck={false} value={draft.places} onChange={(event) => setDraft({ ...draft, places: event.target.value })} /></div>
+            </div>
+            <p className="squad-block-hint muted">{t(`AgentChannels.${platform}.ids`)}</p>
+            <label className="agent-profile-check"><input type="checkbox" checked={draft.allowDirect} onChange={(event) => setDraft({ ...draft, allowDirect: event.target.checked })} />{t('AgentChannels.allowDirect')}</label>
+          </div>
+          <div className="agent-channel-step">
+            <h4><span className="agent-channel-step-number" aria-hidden="true">5</span>{t('AgentChannels.step5')}</h4>
+            <div className="agent-channel-grid agent-channel-limits">
+              {number('dailyPerUser', t('AgentChannels.dailyPerUser'), 1, 500)}
+              {number('dailyTotal', t('AgentChannels.dailyTotal'), 1, 10_000)}
+              {number('maxConcurrent', t('AgentChannels.maxConcurrent'), 1, 5)}
+              {number('turnTimeoutSec', t('AgentChannels.turnTimeout'), 30, 1800)}
+            </div>
+            {!hasProvider && <p className="squad-block-hint muted">{t('AgentChannels.quotaHint', { agent: agentLabel(agent) })}</p>}
+          </div>
+          <ul className="agent-channel-notes muted">
+            <li>{t('AgentChannels.instructionsHint')}</li>
+            <li>{t('AgentChannels.offlineHint')}</li>
+          </ul>
+        </fieldset>
+        {error && <p className="modal-error" role="alert" tabIndex={-1} ref={focusModalError}>{error}</p>}
       </div>
-    </div>
-    <div className="agent-channel-step">
-      <h4><span className="agent-channel-step-number" aria-hidden="true">2</span>{t('AgentChannels.step2')}</h4>
-      <p className="squad-block-hint muted">{t(`AgentChannels.${platform}.tokens`)}</p>
-      <div className="agent-channel-grid">
-        {descriptor.credentials.map(({ key, label, prefix }) => <div key={key} className="squad-field">
-          <label htmlFor={`${formId}-${key}`}>{label}</label>
-          <input id={`${formId}-${key}`} className="input" type="password" autoComplete="off" spellCheck={false} placeholder={channel?.stored.includes(key) ? t('AgentChannels.tokenStored') : prefix ? `${prefix}…` : ''}
-            value={draft.credentials[key] ?? ''} onKeyDown={onEnter} onChange={(event) => setDraft({ ...draft, credentials: { ...draft.credentials, [key]: event.target.value } })} />
-        </div>)}
-      </div>
-    </div>
-    <div className="agent-channel-step">
-      <h4><span className="agent-channel-step-number" aria-hidden="true">3</span>{t('AgentChannels.step3')}{draft.projectPaths.length > 0 && <span className="agent-channel-step-count">{t('AgentChannels.projectsPicked', { count: draft.projectPaths.length })}</span>}</h4>
-      <p className="squad-block-hint muted">{t('AgentChannels.projectsHint')}</p>
-      {offered.length > FILTER_FROM && <input className="input" type="search" value={filter} onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault() }} onChange={(event) => setFilter(event.target.value)} placeholder={t('AgentChannels.filterProjects')} aria-label={t('AgentChannels.filterProjects')} />}
-      {offered.length === 0 ? <p className="squad-block-hint muted">{t('AgentChannels.noProjects')}</p> : <div className="agent-channel-projects">
-        {shown.map((project) => <label key={project} className="agent-profile-check" title={project}>
-          <input type="checkbox" checked={draft.projectPaths.includes(project)} onChange={(event) => setDraft({ ...draft, projectPaths: event.target.checked ? [...draft.projectPaths, project] : draft.projectPaths.filter((each) => each !== project) })} />
-          <span className="agent-channel-project">{folder(project)} <span className="muted">{project}</span></span>
-        </label>)}
-        {shown.length === 0 && <p className="squad-block-hint muted">{t('AgentChannels.noMatch')}</p>}
-      </div>}
-      {taskCreationSupported && <>
-        <label className="agent-profile-check"><input type="checkbox" checked={draft.allowTaskCreation} onChange={(event) => setDraft({ ...draft, allowTaskCreation: event.target.checked })} />{t('AgentChannels.allowTaskCreation')}</label>
-        <p className="squad-block-hint muted">{t('AgentChannels.taskCreationHint')}</p>
-      </>}
-    </div>
-    <div className="agent-channel-step">
-      <h4><span className="agent-channel-step-number" aria-hidden="true">4</span>{t('AgentChannels.step4')}</h4>
-      <div className="agent-channel-grid">
-        <div className="squad-field"><label htmlFor={`${formId}-users`}>{t('AgentChannels.users')}</label><textarea id={`${formId}-users`} className="input" rows={3} spellCheck={false} value={draft.users} onChange={(event) => setDraft({ ...draft, users: event.target.value })} /></div>
-        <div className="squad-field"><label htmlFor={`${formId}-places`}>{t('AgentChannels.places')}</label><textarea id={`${formId}-places`} className="input" rows={3} spellCheck={false} value={draft.places} onChange={(event) => setDraft({ ...draft, places: event.target.value })} /></div>
-      </div>
-      <p className="squad-block-hint muted">{t(`AgentChannels.${platform}.ids`)}</p>
-      <label className="agent-profile-check"><input type="checkbox" checked={draft.allowDirect} onChange={(event) => setDraft({ ...draft, allowDirect: event.target.checked })} />{t('AgentChannels.allowDirect')}</label>
-    </div>
-    <div className="agent-channel-step">
-      <h4><span className="agent-channel-step-number" aria-hidden="true">5</span>{t('AgentChannels.step5')}</h4>
-      <div className="agent-channel-grid agent-channel-limits">
-        {number('dailyPerUser', t('AgentChannels.dailyPerUser'), 1, 500)}
-        {number('dailyTotal', t('AgentChannels.dailyTotal'), 1, 10_000)}
-        {number('maxConcurrent', t('AgentChannels.maxConcurrent'), 1, 5)}
-        {number('turnTimeoutSec', t('AgentChannels.turnTimeout'), 30, 1800)}
-      </div>
-      {!hasProvider && <p className="squad-block-hint muted">{t('AgentChannels.quotaHint', { agent: agentLabel(agent) })}</p>}
-    </div>
-    <ul className="agent-channel-notes muted">
-      <li>{t('AgentChannels.instructionsHint')}</li>
-      <li>{t('AgentChannels.offlineHint')}</li>
-    </ul>
-    </div>
-    {error && <p className="modal-error" role="alert">{error}</p>}
-    <footer className="modal-footer agent-channel-footer">
-      <button type="button" className="button ghost" disabled={busy} onClick={onClose}>{t('AgentChannels.cancel')}</button>
-      <button type="button" className="button primary" disabled={busy} onClick={() => void save()}>{t('AgentChannels.save')}</button>
-    </footer>
+      <footer className="modal-footer agent-channel-footer">
+        <button type="button" className="button ghost" disabled={busy} onClick={onClose}>{t('AgentChannels.cancel')}</button>
+        <button type="button" className="button primary" disabled={busy} aria-busy={busy || undefined} onClick={() => void save()}>{t('AgentChannels.save')}</button>
+      </footer>
     </div>
   </dialog>
 }

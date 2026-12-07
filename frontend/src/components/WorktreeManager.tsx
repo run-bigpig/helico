@@ -53,7 +53,7 @@ function RowState({ row, cleaning, failure }: { row: WorktreeRow; cleaning: RowC
     return <span className="worktree-state" data-failed title={text}>{text}</span>
   }
   const state = worktreeState(row)
-  return <span className="worktree-state" data-warn={state.warn || undefined}>{state.text}</span>
+  return <span className="worktree-state" title={state.text} data-warn={state.warn || undefined}>{state.text}</span>
 }
 
 function Row({ row, now, checked, onToggle, cleaning, failure, locked }: { row: WorktreeRow; now: number; checked: boolean | null; onToggle: () => void; cleaning?: RowCleaning; failure?: string; locked: boolean }) {
@@ -123,7 +123,7 @@ export function WorktreeManager() {
   // Unpicked paths; everything that can be cleaned starts picked.
   const [unpicked, setUnpicked] = useState<ReadonlySet<string>>(new Set())
   const [showActive, setShowActive] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const busy = cleaning !== null
   // An agent ending changes no task, so nothing else would say its worktree is free now.
   useEffect(() => refreshWorktrees(0), [])
   useEffect(() => {
@@ -140,12 +140,13 @@ export function WorktreeManager() {
       return next
     })
   const clean = async () => {
+    if (busy) return
     const start = live
-    setBusy(true)
-    setFreed(null)
-    const done = await cleanWithConfirm(picked, t('WorktreeManager.worktrees', { value1: picked.length }), (next) => setCleaning({ rows: start, progress: next }))
+    const done = await cleanWithConfirm(picked, t('WorktreeManager.worktrees', { value1: picked.length }), (next) => {
+      setFreed(null)
+      setCleaning({ rows: start, progress: next })
+    })
     setCleaning(null)
-    setBusy(false)
     if (!done) return
     setFailures(done.failed)
     const bytes = start.reduce((sum, row) => sum + (done.removed.has(row.worktree.path) ? row.worktree.size ?? 0 : 0), 0)
@@ -154,12 +155,8 @@ export function WorktreeManager() {
 
   return (
     <section className="worktrees-page" aria-label="Worktree">
-      <header className="worktrees-header">
-        <div className="worktrees-heading">
-          <h2>Worktree</h2>
-          <p className="muted">{tr('WorktreeManager.totalUsedCleanable', { value1: summary.count, value2: formatBytes(summary.bytes), value3: summary.counting ? t('WorktreeManager.stillCalculating') : '', value4: summary.cleanable })}</p>
-          <p className="muted">{tr('WorktreeManager.cleanupDeletesOnlyWorktreeDirectories', { CLEAN_NOTE: CLEAN_NOTE() })}</p>
-        </div>
+      <header className="worktrees-header workspace-page-header">
+        <div className="worktrees-heading"><h2>Worktree</h2></div>
         {freed !== null && <span className="worktrees-freed" role="status"><CheckIcon />{t('WorktreeManager.freed', { size: formatBytes(freed) })}</span>}
         <button type="button" className="button primary worktrees-clean" data-cleaning={progress ? '' : undefined} disabled={busy || picked.length === 0} onClick={() => void clean()}>
           {progress
@@ -170,6 +167,13 @@ export function WorktreeManager() {
           <CloseIcon />
         </button>
       </header>
+      {list !== null && rows.length > 0 && (
+        <dl className="worktrees-summary">
+          <div><dt>{t('WorktreeManager.totalCount')}</dt><dd>{summary.count}</dd></div>
+          <div><dt>{t('WorktreeManager.diskUsed')}</dt><dd>{formatBytes(summary.bytes)}{summary.counting && <small>{t('WorktreeManager.stillCalculating')}</small>}</dd></div>
+          <div><dt>{t('WorktreeManager.cleanable')}</dt><dd>{summary.cleanable}</dd></div>
+        </dl>
+      )}
       {list === null ? (
         <p className="worktrees-empty muted">{t('DashboardPanel.loading')}</p>
       ) : rows.length === 0 ? (
@@ -181,13 +185,13 @@ export function WorktreeManager() {
             <section key={group.id} className="worktree-group" aria-label={GROUP_TEXT[group.id].title}>
               <h3 className="worktree-group-title">
                 {GROUP_TEXT[group.id].title} · {group.rows.filter((row) => !progress?.removed.has(row.worktree.path)).length}
-                <span className="muted"> · {GROUP_TEXT[group.id].note}</span>
                 {group.id === 'active' && (
                   <button type="button" className="link-button" aria-expanded={!collapsed} onClick={() => setShowActive(!showActive)}>
                     {collapsed ? t('FileSource.expand') : t('ChatPlan.collapse')}
                   </button>
                 )}
               </h3>
+              <p className="worktree-group-note muted">{GROUP_TEXT[group.id].note}</p>
               {!collapsed && (
                 <ul className="worktree-list">
                   {group.rows.map((row) => (

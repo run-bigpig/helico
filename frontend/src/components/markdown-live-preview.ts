@@ -1,9 +1,11 @@
 import { t } from '../i18n'
 import { syntaxTree } from '@codemirror/language'
-import { Prec, type EditorState, type Range, type TransactionSpec } from '@codemirror/state'
+import { Facet, Prec, type EditorState, type Range, type TransactionSpec } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType, keymap, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { PRIMARY_KEY_LABEL, hasPrimaryModifier } from '../shortcut-keys'
+import type { TaskImage } from '@helico/protocol'
+import { acquireImageUrl } from '../attachment-images'
 
 // Live preview: Markdown renders in place and its markup is hidden. A mark shows again only while
 // the cursor touches it (the `-` of a list item, the `**` of bold), so the line being written keeps
@@ -12,6 +14,55 @@ import { PRIMARY_KEY_LABEL, hasPrimaryModifier } from '../shortcut-keys'
 
 const OPEN_LINK_HINT = () => t('markdownLivePreview.clickToOpen', { PRIMARY_KEY_LABEL: PRIMARY_KEY_LABEL })
 const INLINE_MARKS = new Set(['EmphasisMark', 'StrikethroughMark', 'CodeMark'])
+
+export type SourceImageDisplay = { images: readonly TaskImage[]; open: (index: number) => void }
+export const sourceImageDisplay = Facet.define<SourceImageDisplay, SourceImageDisplay | undefined>({ combine: ([options]) => options })
+
+const releaseSourceImage = new WeakMap<HTMLElement, () => void>()
+
+class SourceImageWidget extends WidgetType {
+  constructor(readonly alt: string, readonly options: SourceImageDisplay, readonly index: number) {
+    super()
+  }
+
+  override eq(other: SourceImageWidget): boolean {
+    return this.alt === other.alt && this.options === other.options && this.index === other.index
+  }
+
+  override toDOM(view: EditorView): HTMLElement {
+    const wrapper = view.dom.ownerDocument.createElement('span')
+    wrapper.textContent = this.alt
+    const source = this.options.images[this.index]
+    if (!source) return wrapper
+    wrapper.className = 'cm-lp-source-image'
+    const handle = acquireImageUrl(source.id)
+    let active = true
+    releaseSourceImage.set(wrapper, () => {
+      active = false
+      handle.release()
+    })
+    void handle.url.then((url) => {
+      if (!active || !url) return
+      const button = wrapper.ownerDocument.createElement('button')
+      button.type = 'button'
+      const image = wrapper.ownerDocument.createElement('img')
+      image.alt = this.alt
+      image.src = url
+      image.width = source.width
+      image.height = source.height
+      button.addEventListener('click', () => this.options.open(this.index))
+      button.append(image)
+      wrapper.replaceChildren(button)
+      view.requestMeasure()
+    })
+    return wrapper
+  }
+
+  override destroy(dom: HTMLElement): void {
+    releaseSourceImage.get(dom)?.()
+    releaseSourceImage.delete(dom)
+  }
+}
 
 class BulletWidget extends WidgetType {
   override eq(): boolean {
@@ -177,8 +228,19 @@ function buildDecorations(view: EditorView): DecorationSet {
           }
           return
         }
-        case 'Image':
+        case 'Image': {
+          const options = state.facet(sourceImageDisplay)
+          const url = node.getChild('URL')
+          if (!options || !url || doc.lineAt(node.from).to < node.to) return false
+          const target = text(url)
+          const id = target.startsWith('helico-attachment:') ? target.slice('helico-attachment:'.length) : null
+          if (id === null && !target.startsWith('helico-source-image:')) return false
+          const index = options.images.findIndex((image) => image.id === id)
+          const alt = text(node).match(/^!\[((?:\\.|[^\]\\])*)\]/)?.[1]?.replace(/\\(.)/g, '$1') || t('InboxIssueDetail.images')
+          const widget = new SourceImageWidget(alt, options, index)
+          out.push(Decoration.replace({ widget }).range(node.from, node.to))
           return false
+        }
         case 'ListMark': {
           const item = node.parent
           const task = item?.getChild('Task')

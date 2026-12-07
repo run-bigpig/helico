@@ -53,6 +53,7 @@ var cliMaintenanceSources = map[string]cliMaintenanceSource{
 	"pi": {pkg: "@earendil-works/pi-coding-agent", packageArgs: []string{"--ignore-scripts"},
 		unixRoots: []string{".local/share/pi"}, windowsRoots: []string{"AppData/Local/pi"},
 		nativeArgs: []string{"update", "--self"}, latestURL: "https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest"},
+	"dsh":      {latestURL: "https://registry.npmjs.org/@deepseek-ai/dsh/latest"},
 	"codearts": {unixRoots: []string{".codeartsdoer/installers"}, windowsRoots: []string{".codeartsdoer/installers"}, nativeArgs: []string{"upgrade"}},
 	"zcode":    {pkg: "zcode-app-cli"}, "kimi": {pkg: "@moonshot-ai/kimi-code"},
 	"gemini": {pkg: "@google/gemini-cli"}, "codebuddy": {pkg: "@tencent-ai/codebuddy-code"},
@@ -165,6 +166,10 @@ func resolveCLITarget(ctx context.Context, home, agent string, environment envir
 		return base
 	}
 	source := cliMaintenanceSources[agent]
+	base.latestURL, base.tagPrefix = source.latestURL, source.tagPrefix
+	if base.latestURL == "" && source.pkg != "" {
+		base.latestURL = "https://registry.npmjs.org/" + source.pkg + "/latest"
+	}
 	if source.pkg != "" {
 		var proofs []cliTarget
 		for _, manager := range []string{"npm", "pnpm", "bun"} {

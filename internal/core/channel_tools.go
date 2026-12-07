@@ -26,6 +26,12 @@ func (s *Server) checkScopedClient(ctx context.Context, client *client, method s
 		}
 		return nil
 	}
+	if client.pluginToolID.Load() != nil {
+		if method == "pluginTools.list" || method == "pluginTools.call" {
+			return nil
+		}
+		return protocol.Reject("plugin-tool-scope", "this connection only serves plugin tools")
+	}
 	if id := client.pullRequestToolID.Load(); id != nil {
 		return s.checkPullRequestToolScope(ctx, *id, method, params)
 	}
@@ -79,6 +85,16 @@ func (s *Server) checkScopedClient(ctx context.Context, client *client, method s
 			return protocol.Reject("pi-tool-scope", "connect with a Pi stage using the current protocol")
 		}
 		client.piTools.Store(&agentToolScope{conversationID: hello.Client.ConversationID, stageID: hello.Client.StageID})
+		return nil
+	}
+	if hello.Client.Kind == "plugin-tools" {
+		if !firstCall || hello.ProtocolVersion == nil || *hello.ProtocolVersion != protocol.Version || !channelUUID(hello.Client.ConversationID) {
+			return protocol.Reject("plugin-tool-scope", "connect with a conversation using the current protocol")
+		}
+		if _, err := s.db.Conversation(ctx, hello.Client.ConversationID); err != nil {
+			return err
+		}
+		client.pluginToolID.Store(&hello.Client.ConversationID)
 		return nil
 	}
 	if hello.Client.Kind == "pull-request-tools" {

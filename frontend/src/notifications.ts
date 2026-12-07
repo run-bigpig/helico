@@ -1,5 +1,5 @@
 import { attentionCount, noticesBetween, unseenConversations, type Notice } from './attention'
-import { openConversationTarget, openUsageCard, selectTask, setInboxOpen, setInboxTab, setInspectorOpen, setRoutinesOpen, setTaskInspectorTab, useCore } from './core-store'
+import { maximizedUtilityPanel, openAttentionItem, openConversationTarget, openUsageCard, selectTask, setInboxOpen, setInboxTab, setInspectorOpen, setRoutinesOpen, setTaskInspectorTab, useCore } from './core-store'
 import { prNoticesBetween } from './pr-notices'
 import { canNotify, canShowIsland, canShowRequestPopup, notify, onNotificationClick, setBadge, setRequestPopupMode, tellRequestPopupAttention, wantRequestPopup, whenMainWindowIsAway } from './desktop-bridge'
 import { inboxNoticesBetween } from './inbox-news'
@@ -57,7 +57,10 @@ export function startNotifications(): void {
     })
   })
   onNotificationClick((target) => {
-    if (target.kind === 'task') selectTask(target.id)
+    if (target.kind === 'task') {
+      if (target.conversationId) openAttentionItem({ target, conversationId: target.conversationId })
+      else selectTask(target.id)
+    }
     else if (target.kind === 'pullRequest') { selectTask(target.taskId); setInspectorOpen(true); setTaskInspectorTab('pullRequest') }
     else if (target.kind === 'conversation') openConversationTarget(target.id)
     else if (target.kind === 'usage') openUsageCard(target.agent)
@@ -65,6 +68,9 @@ export function startNotifications(): void {
       setInboxOpen(true)
       setInboxTab(target.key)
     } else setRoutinesOpen(true, 'routines')
+    if ((target.kind === 'task' || target.kind === 'conversation') && maximizedUtilityPanel(useCore.getState())) {
+      useCore.setState({ browserMaximized: false, terminalMaximized: false, portsMaximized: false, filesMaximized: false, gitMaximized: false })
+    }
   })
 }
 

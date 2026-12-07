@@ -1,7 +1,7 @@
 import { AgentKind, ChatPermissionMode, LanguagePreference, TranslateLanguage } from '@helico/protocol'
 import { z } from 'zod'
 import { create } from 'zustand'
-import { BACKDROPS } from './backdrops'
+import { BackgroundPhoto } from './photo-background'
 import { PALETTES } from './palettes'
 import { PROJECT_COLORS } from './project-colors'
 import { MarkdownThemeLibrary, MarkdownThemeSelection } from './markdown-theme-packs'
@@ -36,8 +36,12 @@ const Preferences = z.object({
   projectNames: z.record(z.string(), z.string().max(MAX_PROJECT_NAME)).catch({}),
   markdownTheme: MarkdownThemeSelection.catch('default'),
   markdownThemePacks: MarkdownThemeLibrary,
-  // Experimental: the gradient behind the sidebar and status bar; none keeps the flat canvas.
-  backdrop: z.enum(['none', ...BACKDROPS]).catch('none'),
+  // Removed gradient selections fall back to a solid frame without resetting other preferences.
+  backdrop: z.enum(['none', 'photo']).catch('none'),
+  backgroundPhoto: BackgroundPhoto.nullable().catch(null),
+  backgroundOverlay: z.number().min(60).max(95).catch(82),
+  backgroundBlur: z.number().int().min(0).max(20).catch(4),
+  backgroundFit: z.enum(['cover', 'contain']).catch('cover'),
   petStyle: PetStylePreference,
   petLevel: PetLevelPreference,
   petSize: PetSizePreference,
@@ -68,7 +72,7 @@ const Preferences = z.object({
   // Off, a finished turn's work stays in view rather than behind how long it worked.
   foldTurns: z.boolean().catch(true),
   showUsage: z.boolean().catch(true),
-  // Hidden only from the status bar; quota tracking and agent availability stay unchanged.
+  // Hidden only from the external agent's badge; tracking and availability stay unchanged.
   hiddenUsageAgents: z.array(AgentKind).catch([]),
   // Off, nothing is said when the window is not in front; the dock count stays.
   notifications: z.boolean().catch(true),
@@ -209,7 +213,9 @@ function load(): Preferences {
   }
   islandChosen = typeof saved === 'object' && saved !== null && 'island' in saved && IslandPreference.safeParse(saved.island).success
   const parsed = Preferences.safeParse(saved)
-  return parsed.success ? parsed.data : Preferences.parse({})
+  const preferences = parsed.success ? parsed.data : Preferences.parse({})
+  if (!preferences.backgroundPhoto) preferences.backdrop = 'none'
+  return preferences
 }
 
 // What each preference is before the user changes it, for a setting's 恢复默认.
@@ -254,4 +260,24 @@ usePreferences.subscribe((preferences, previous) => {
 export function setPreference<K extends keyof Preferences>(key: K, value: Preferences[K]): void {
   if (key === 'island') islandChosen = true
   usePreferences.setState({ [key]: value })
+}
+
+// Import is committed to storage before it is applied, so a full or blocked store does not
+// silently accept a photo that would disappear on restart. Preserve other windows' changes.
+export function saveBackgroundPhoto(photo: BackgroundPhoto | null): boolean {
+  const changed = { backgroundPhoto: photo, backdrop: photo ? 'photo' as const : 'none' as const }
+  try {
+    let stored: unknown = {}
+    try {
+      stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')
+    } catch {
+      // An unreadable record is replaced, as in the regular preference writer.
+    }
+    const base = typeof stored === 'object' && stored !== null && !Array.isArray(stored) ? stored : {}
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...base, ...changed }))
+  } catch {
+    return false
+  }
+  usePreferences.setState(changed)
+  return true
 }

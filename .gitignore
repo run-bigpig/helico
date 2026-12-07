@@ -1,10 +1,35 @@
+# Build output and caches
 /bin/
+/output/
+/pet-release/
+/helico
+/helico.exe
+/.task/
+/.cache/
+/.pnpm-store/
 node_modules/
 /frontend/dist/
+*.tsbuildinfo
+__pycache__/
+*.pyc
+.venv/
 *.log
 *.test
 *.test.exe
 coverage/
+
+# Local environment and OS files
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+!.env.*.example
+!.env.*.sample
+!.env.*.template
+.DS_Store
+Thumbs.db
+Desktop.ini
 
 # Local tests, fixtures, and acceptance builds
 *_test.go
@@ -22,7 +47,33 @@ __snapshots__/
 # Local development notes and captures
 /AGENTS.md
 /20261127-173820.jpg
+/screenshot-*.png
+/screenshot-*.jpg
+/.codex/
+/.agents/
+
+# Public guides and README assets
 /docs/*
-!/docs/GETTING-STARTED*.md
+!/docs/GETTING-STARTED.md
+!/docs/GETTING-STARTED.en.md
 !/docs/assets/
+/docs/assets/*
+!/docs/assets/guide/
+/docs/assets/guide/*
+!/docs/assets/guide/*.png
+!/docs/assets/readme/
+/docs/assets/readme/*
+!/docs/assets/readme/*.webp
 !/docs/branding/
+/docs/branding/*
+!/docs/branding/pets/
+/docs/branding/pets/*
+!/docs/branding/pets/creating-your-pet.md
+!/docs/branding/pets/creating-your-pet.en.md
+
+# Pet authoring tools are maintained in helico-pets
+/build/pet-art/
+
+# Native plugin development belongs to helico-plugins
+/plugins/
+/sdk/

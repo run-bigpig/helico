@@ -3,6 +3,7 @@ import { setRoutinesOpen, useCore, useSchedulesSupported, type RoutinesTab } fro
 import { RoutinesSection } from './RoutinesSection'
 import { SchedulesPanel } from './SchedulesPanel'
 import './agent-profiles.css'
+import './automation.css'
 
 const TABS: ReadonlyArray<{ value: RoutinesTab; label: string }> = localized(() => ([{ value: 'routines', label: t('RoutinesEntry.scheduled') }, { value: 'schedules', label: t('OverviewView.schedules') }]))
 
@@ -13,19 +14,19 @@ export function RoutinesView() {
   const schedulesSupported = useSchedulesSupported()
   const chosen = useCore((s) => s.routinesTab)
   const tab = schedulesSupported ? chosen : 'routines'
+  const navigation = schedulesSupported && (
+    <nav className="agents-tabs" aria-label={t('Navigation.automation')}>
+      <div className="agents-tabs-inner">
+        {TABS.map((each) => (
+          <button key={each.value} type="button" className="button ghost" aria-pressed={tab === each.value} onClick={() => setRoutinesOpen(true, each.value)}>{each.label}</button>
+        ))}
+      </div>
+    </nav>
+  )
   return (
     <section className="agents-hub">
-      {schedulesSupported && (
-        <nav className="agents-tabs" aria-label={t('RoutinesEntry.scheduled')}>
-          <div className="agents-tabs-inner">
-            {TABS.map((each) => (
-              <button key={each.value} type="button" className="button ghost" aria-pressed={tab === each.value} onClick={() => setRoutinesOpen(true, each.value)}>{each.label}</button>
-            ))}
-          </div>
-        </nav>
-      )}
       <section className="worktrees-page routines-page" aria-label={TABS.find((each) => each.value === tab)?.label}>
-        {tab === 'schedules' ? <SchedulesPanel /> : <RoutinesSection />}
+        {tab === 'schedules' ? <SchedulesPanel navigation={navigation} /> : <RoutinesSection navigation={navigation} />}
       </section>
     </section>
   )

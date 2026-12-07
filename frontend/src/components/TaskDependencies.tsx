@@ -27,12 +27,12 @@ export function TaskDependencies({ columns, children }: { columns: readonly Boar
       board.querySelectorAll<HTMLElement>('.task-board-column').forEach((column, index) => {
         const rect = relative(column.getBoundingClientRect())
         const header = column.querySelector('.task-board-column-title')?.getBoundingClientRect()
-        const clip = { ...rect, top: header ? header.bottom - bounds.top : rect.top, bottom: rect.top + column.clientHeight }
+        const clip = { ...rect, top: Math.max(0, header ? header.bottom - bounds.top : rect.top), bottom: Math.min(bounds.height, rect.bottom) }
         column.querySelectorAll<HTMLElement>('[data-task-id]').forEach((card) => {
           if (card.dataset.taskId) cards.set(card.dataset.taskId, { rect: relative(card.getBoundingClientRect()), column: clip, index })
         })
       })
-      const next = dependencyLines(shown, cards, board.clientHeight - 12)
+      const next = dependencyLines(shown, cards)
       setLines((previous) => previous.length === next.length && previous.every((line, index) => {
         const other = next[index]
         return other && line.from === other.from && line.to === other.to && line.path === other.path

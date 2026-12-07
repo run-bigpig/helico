@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -23,22 +24,25 @@ type IssuePreview struct {
 }
 
 type sourceConnection struct {
-	provider   plugins.Source
-	settings   map[string]string
-	credential *store.Credential
-	account    *string
-	state      *inboxState
+	provider    plugins.Source
+	settings    map[string]string
+	credential  *store.Credential
+	account     *string
+	state       *inboxState
+	toolScopes  []string
+	fingerprint string
 }
 
 func (s *Service) requireSource(ctx context.Context, ref Ref) (sourceConnection, error) {
-	provider, config, credential, status, state, err := s.ready(ctx, ref)
+	provider, config, credential, status, state, err := s.ready(ctx, ref, false)
 	if err != nil {
 		return sourceConnection{}, err
 	}
 	if credential == nil || state.ctx.Err() != nil {
-		return sourceConnection{}, &plugin.Problem{Code: "not-configured", Message: ref.Provider + " is not set up, enabled and signed in"}
+		return sourceConnection{}, &plugin.Problem{Code: "not-configured", Message: ref.Provider + " is not set up and signed in"}
 	}
-	return sourceConnection{provider: provider, settings: config.Settings, credential: credential, account: status.Account, state: state}, nil
+	return sourceConnection{provider: provider, settings: config.Settings, credential: credential, account: status.Account, state: state,
+		toolScopes: config.ToolGrant.allowed(provider, config.Settings, credential), fingerprint: connectionFingerprint(provider, config.Settings, credential)}, nil
 }
 
 func (s *Service) runIssueCall(ctx context.Context, connection sourceConnection, operation pluginv1.Operation, params map[string]any) (json.RawMessage, error) {
@@ -84,6 +88,21 @@ func (s *Service) Issue(ctx context.Context, ref Ref, key string, images bool) (
 	return s.fetch(ctx, connection, key, images, true)
 }
 
+var sourceImageReference = regexp.MustCompile(`\(helico-source-image:([A-Za-z0-9][A-Za-z0-9_-]{0,159})\)`)
+
+func bindSourceImages(markdown string, references map[string]string) string {
+	if len(references) == 0 {
+		return markdown
+	}
+	return sourceImageReference.ReplaceAllStringFunc(markdown, func(link string) string {
+		reference := strings.TrimSuffix(strings.TrimPrefix(link, "(helico-source-image:"), ")")
+		if id := references[reference]; id != "" {
+			return "(helico-attachment:" + id + ")"
+		}
+		return link
+	})
+}
+
 func (s *Service) fetch(ctx context.Context, connection sourceConnection, key string, images, preview bool) (IssuePreview, error) {
 	params := map[string]any{"key": key}
 	if !images {
@@ -95,12 +114,14 @@ func (s *Service) fetch(ctx context.Context, connection sourceConnection, key st
 	}
 	var response struct {
 		protocol.SourceIssue
+		InlineMarkdown string
 		Markdown       string
 		ImagesDeferred int
 		CommentState   json.RawMessage
 		Images         []struct {
-			Name   string
-			Base64 []byte
+			Name      string
+			Base64    []byte
+			Reference string
 		}
 	}
 	if json.Unmarshal(raw, &response) != nil {
@@ -120,6 +141,7 @@ func (s *Service) fetch(ctx context.Context, connection sourceConnection, key st
 		snapshot.CommentState = response.CommentState
 	}
 	seen := map[string]bool{}
+	references := map[string]string{}
 	total, lost := 0, 0
 	for i, image := range response.Images {
 		total += len(image.Base64)
@@ -131,6 +153,9 @@ func (s *Service) fetch(ctx context.Context, connection sourceConnection, key st
 		if err != nil {
 			lost++
 			continue
+		}
+		if image.Reference != "" {
+			references[image.Reference] = info.ID
 		}
 		if !seen[info.ID] {
 			name := strings.Map(func(character rune) rune {
@@ -151,6 +176,13 @@ func (s *Service) fetch(ctx context.Context, connection sourceConnection, key st
 		note = fmt.Sprintf("\n\n（还有 %d 张图片没能保存）", lost)
 	}
 	snapshot.Markdown = protocol.ClipText(response.Markdown, 50_000-len([]rune(note))) + note
+	if len(references) > 0 {
+		snapshot.ImageReferences = references
+	}
+	if response.InlineMarkdown != "" {
+		body := bindSourceImages(response.InlineMarkdown, references)
+		snapshot.InlineMarkdown = protocol.ClipText(body, 50_000-len([]rune(note))) + note
+	}
 	return IssuePreview{Issue: response.SourceIssue, Snapshot: snapshot, ImagesDeferred: response.ImagesDeferred,
 		CommentsSupported: connection.provider.CommentSync == 1}, nil
 }

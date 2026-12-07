@@ -1,4 +1,5 @@
 import { localized, t, tr } from '../i18n'
+import type { CSSProperties } from 'react'
 import type { DashboardDay } from '@helico/protocol'
 import { activity, dayLabel, heatLevels, monthLabels, streaks, weeks } from '../dashboard-model'
 
@@ -18,8 +19,8 @@ export function ActivityHeatmap({ days }: { days: readonly DashboardDay[] }) {
         <span className="dashboard-panel-note">{tr('ActivityHeatmap.activeOnDaysOverThePastYearLongest', { active: active, longest: longest })}</span>
       </header>
       <div className="dashboard-heatmap-scroll">
-        <div className="dashboard-heatmap-body">
-          <div className="dashboard-heatmap" style={{ gridTemplateColumns: `auto repeat(${columns.length}, var(--heat-cell))` }}>
+        <div className="dashboard-heatmap-body" style={{ '--heat-weeks': Math.max(1, columns.length) } as CSSProperties}>
+          <div className="dashboard-heatmap">
             <span />
             {months.map((month, index) => <span key={index} className="dashboard-heatmap-month">{month}</span>)}
             <div className="dashboard-heatmap-weekdays">

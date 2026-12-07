@@ -59,7 +59,7 @@ export function ArchivedConversationSettings() {
   return (
     <>
       <div className="session-import-toolbar">
-        <input className="input session-import-search" value={query} onChange={(event) => { setQuery(event.target.value); setExpanded(new Map()) }}
+        <input className="input session-import-search" type="search" value={query} onChange={(event) => { setQuery(event.target.value); setExpanded(new Map()) }}
           placeholder={t('ArchivedConversationSettings.search')} aria-label={t('ArchivedConversationSettings.search')} />
       </div>
       <div className="session-import-list-actions">
@@ -110,8 +110,10 @@ function ArchivedGroupRows({ group, chosen, busy, expanded, toggle, onExpand }: 
           aria-label={t('ArchivedConversationSettings.selectProject', { value1: name })} />
         <button type="button" className="session-import-folder-toggle" aria-expanded={expanded} aria-controls={listId} onClick={onExpand}>
           <ChevronRightIcon />
-          <span className="settings-project-name">{name}</span>
-          {group.project && <span className="settings-project-path mono" title={group.project}>{group.project}</span>}
+          <span className="session-import-folder-identity">
+            <span className="settings-project-name" title={name}>{name}</span>
+            {group.project && <span className="settings-project-path mono" title={group.project}>{group.project}</span>}
+          </span>
           <span className="session-import-count">{t('ArchivedConversationSettings.count', { count: ids.length })}</span>
           {selected > 0 && <span className="session-import-selected">{t('SessionImportSettings.selectedCount', { count: selected })}</span>}
         </button>

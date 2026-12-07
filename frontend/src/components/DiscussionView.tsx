@@ -11,7 +11,7 @@ import { ChatMarkdown } from './ChatMarkdown'
 import { sendsMessage } from './ChatComposer'
 import { DiscussionDot } from './DiscussionActions'
 import { DiscussionRequests, openMember } from './AgentRequests'
-import { AgentIcon, CloseIcon, EnterIcon, PlayIcon, StopIcon } from './icons'
+import { AgentIcon, CloseIcon, CopyIcon, EnterIcon, PlayIcon, StopIcon } from './icons'
 import { ProjectPicker, projectNames } from './ProjectPicker'
 import { Spinner } from './Spinner'
 import { TitleEditor } from './TitleEditor'
@@ -118,7 +118,7 @@ function MemberChip({ member, chair, seat, onMention, leaveBlocker, onLeave }: {
         onClick={() => void openMember(member)}
       >
         <span className="discussion-member-mark"><AgentIcon agent={member.agent} /></span>
-        <span className="discussion-member-name">{member.name}</span>
+        <span className="discussion-member-name" title={member.name}>{member.name}</span>
         {seat ? <span className="discussion-member-chair" data-seat={chair ? 'lead' : undefined}>{seat}</span> : chair && <span className="discussion-member-chair">{t('DiscussionView.chair')}</span>}
         <span className="discussion-member-status">
           {member.status === 'working' && <Spinner />}
@@ -542,10 +542,9 @@ export function DiscussionView({ id }: { id: string }) {
           {renaming
             ? <TitleEditor title={discussion.title} label={t('DiscussionView.groupChatTitle')} onSave={(title) => void renameDiscussion(id, title)} onDone={() => setRenaming(false)} />
             : <button type="button" className="terminal-view-title conversation-title" title={t('ConversationView.clickToRename', { value1: discussion.title })} onClick={() => setRenaming(true)}>{discussion.title}</button>}
-          <span className="muted">（{discussion.members.length}）</span>
           {steps && <span className="discussion-format">{research ? t('discussionFormats.research') : t('discussionFormats.review')}</span>}
-          <span className="muted">{discussionProgress(discussion)}</span>
-          {!projectsEditable && discussion.projectPaths.length > 0 && <span className="muted" title={discussion.projectPaths.join('\n')}>{projectNames(discussion.projectPaths)}</span>}
+          <span className="discussion-progress">{discussionProgress(discussion)}</span>
+          {!projectsEditable && discussion.projectPaths.length > 0 && <span className="muted header-project" title={discussion.projectPaths.join('\n')}>{projectNames(discussion.projectPaths)}</span>}
           {discussion.anonymous && <span className="muted">{t('DiscussionView.anonymousPeerReview')}</span>}
           {archived && <span className="archived-tag">{t('ConversationList.archived')}</span>}
         </div>
@@ -557,7 +556,7 @@ export function DiscussionView({ id }: { id: string }) {
               {label}
             </button>
           ))}
-          <button type="button" className="button discussion-action" data-tooltip={t('DiscussionView.startAnotherGroupChatWithTheseMembersProjects')} onClick={() => openDiscussionDraft(discussion)}>{t('DiscussionView.newGroupWithSameMembers')}</button>
+          <button type="button" className="tool-button" aria-label={t('DiscussionView.newGroupWithSameMembers')} data-tooltip={t('DiscussionView.startAnotherGroupChatWithTheseMembersProjects')} onClick={() => openDiscussionDraft(discussion)}><CopyIcon /></button>
           <span className="toolbar-separator" aria-hidden="true" />
           <button type="button" className="tool-button" aria-label={t('BackdropPicker.close')} data-tooltip={t('BackdropPicker.close')} onClick={openOverview}><CloseIcon /></button>
         </div>

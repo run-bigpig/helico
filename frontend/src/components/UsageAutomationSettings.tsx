@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { UsageAutomationPolicy, agentDescriptor, type AgentAccount, type UsageAutomationState } from '@helico/protocol'
+import { UsageAutomationPolicy, activeAccount, agentDescriptor, type AgentAccount, type AgentKind, type UsageAutomationState } from '@helico/protocol'
 import { accountName } from '../agent-accounts'
 import { perform, setSettingsOpen, useAccountsSupported, useCore } from '../core-store'
 import { getLocale, t } from '../i18n'
@@ -40,7 +40,7 @@ function PolicyForm({ account, policy, saved }: { account: AgentAccount; policy?
   </form>
 }
 
-export function UsageAutomationSettings({ embedded = false }: { embedded?: boolean }) {
+export function UsageAutomationSettings({ embedded = false, agent }: { embedded?: boolean; agent?: AgentKind }) {
   const rpc = useCore((state) => state.rpc)
   const accounts = useCore((state) => state.accounts)
   const [state, setState] = useState<UsageAutomationState | null>(null)
@@ -58,8 +58,11 @@ export function UsageAutomationSettings({ embedded = false }: { embedded?: boole
   }, [rpc, reload])
   if (!rpc?.features.includes('usage-analytics')) return null
   if (!state) return <div className="settings-loading" role="status">{problem ? <>{t('SettingsPage.automationLoadFailed')}<button type="button" className="button" onClick={() => setReload((value) => value + 1)}>{t('ChatContextMenu.retry')}</button></> : t('SettingsPage.automationLoading')}</div>
-  const eligible = accounts?.accounts.filter((entry) => agentDescriptor(entry.agent).quotaAutomation) ?? []
-  const account = eligible.find((entry) => `${entry.agent}/${entry.id}` === selected) ?? eligible[0]
+  const eligible = accounts?.accounts.filter((entry) => (!agent || entry.agent === agent) && agentDescriptor(entry.agent).quotaAutomation) ?? []
+  const account = eligible.find((entry) => `${entry.agent}/${entry.id}` === selected)
+    ?? eligible.find((entry) => agent && entry.id === activeAccount(accounts, agent))
+    ?? eligible[0]
+  const recent = state.recent.filter((entry) => !agent || entry.agent === agent)
   if (!eligible.length) return <div className="settings-loading"><p>{t('SettingsPage.automationNoAccounts')}</p>{accountsSupported && <button type="button" className="button" onClick={() => setSettingsOpen(true, 'accounts')}>{t('AgentAccounts.manage')}</button>}</div>
   return <SettingsGroup title={embedded ? undefined : t('UsageAnalytics.automation')} icon={<BoltIcon />}>
     {problem && <div className="settings-loading" role="status"><span>{t('SettingsPage.automationLoadFailed')}</span><button type="button" className="button" onClick={() => setReload((value) => value + 1)}>{t('ChatContextMenu.retry')}</button></div>}
@@ -67,7 +70,7 @@ export function UsageAutomationSettings({ embedded = false }: { embedded?: boole
       {eligible.map((entry) => <option key={`${entry.agent}/${entry.id}`} value={`${entry.agent}/${entry.id}`}>{agentLabel(entry.agent)} · {accountName(entry)}</option>)}
     </select>} />
     {account && <PolicyForm key={`${account.agent}/${account.id}`} account={account} policy={state.policies.find((policy) => policy.agent === account.agent && policy.account === account.id)} saved={setState} />}
-    {state.recent.length > 0 && <details className="usage-automation-history"><summary>{t('UsageAnalytics.recentActions')}</summary>{state.recent.map((entry) => <p key={entry.id}>
+    {recent.length > 0 && <details className="usage-automation-history"><summary>{t('UsageAnalytics.recentActions')}</summary>{recent.map((entry) => <p key={entry.id}>
       <span>{agentLabel(entry.agent)} · {accounts?.accounts.find((account) => account.agent === entry.agent && account.id === entry.account)?.email || entry.account} · {t(`UsageAnalytics.action.${entry.kind}`)}</span>
       <span className="muted">{new Date(entry.at).toLocaleString(getLocale())} · {t(`UsageAnalytics.state.${entry.state}`)}{entry.detail ? ` · ${entry.detail}` : ''}</span>
       {entry.kind !== 'warmup' && entry.state !== 'completed' && <button type="button" className="button ghost" onClick={() => { void perform((client) => client.call('usage.retryReset', { id: entry.id })).then((result) => { if (result) setState(result) }) }}>{t('UsageAnalytics.retryReset')}</button>}

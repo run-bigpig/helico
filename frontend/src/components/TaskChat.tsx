@@ -63,7 +63,11 @@ function taskSurface(task: Task, dependencies: readonly Task[], planOnly: boolea
     changesHint: t('TaskChat.uncommittedTaskWorktreeChangesClickToViewIn'),
     prepareSend: async (stopped) => {
       if (!stopped && task.status === 'running') return true
-      if (stopped && task.agent && !await confirmQuota(task.agent)) return false
+      const conversation = task.conversationId ? useCore.getState().conversations[task.conversationId] : undefined
+      const options = conversation?.chatOptions
+      const inherited = task.agent && conversation && !conversation.modelProvider && !options?.model && !options?.account ? useCore.getState().accounts?.defaultModels?.[task.agent] : undefined
+      if (stopped && task.agent && !(conversation?.modelProvider ? conversation.route?.reason !== 'agent-unsupported' : inherited?.modelProvider) &&
+          !await confirmQuota(task.agent, conversation?.chatOptions?.model, conversation?.chatOptions?.account)) return false
       const allowBypass = bypassable ? { allowBypass: true } : {}
       return Boolean(await perform((rpc) => rpc.call('tasks.resumeChat', { id: task.id, ...allowBypass })))
     },
@@ -155,16 +159,16 @@ export function TaskChat({ taskId }: { taskId: string }) {
           <span className="terminal-view-title" title={task.title}>
             {task.title}
           </span>
+          <span className="status-pill" data-status={task.status}>
+            {STATUS_LABEL[task.status]}
+          </span>
           {task.agent && <span className="muted">{agentLabel(task.agent)}</span>}
           {task.repos.length > 0 && (
-            <span className="muted" title={task.repos.map((repo) => repo.path).join('\n')}>
+            <span className="muted header-project" title={task.repos.map((repo) => repo.path).join('\n')}>
               {primaryProjectName(task.repos.map((repo) => repo.path))}
             </span>
           )}
           <BranchStatus target={{ kind: 'task', id: task.id }} updatedAt={task.updatedAt} />
-          <span className="status-pill" data-status={task.status}>
-            {STATUS_LABEL[task.status]}
-          </span>
           <TaskAlerts task={task} />
           <span className="muted mono">{shortTaskId(task.id)}</span>
           <SourceLink source={task.source} />

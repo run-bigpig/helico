@@ -1,6 +1,5 @@
 .keyboard-shortcut-toolbar,
-.keyboard-shortcut-controls,
-.keyboard-shortcut-recording { display: flex; align-items: center; gap: 8px; }
+.keyboard-shortcut-controls { display: flex; align-items: center; gap: 8px; }
 .keyboard-shortcut-toolbar { justify-content: space-between; flex-wrap: wrap; }
 /* The icon sits inside the field, as in the settings sidebar's search. */
 .keyboard-shortcut-search { position: relative; display: flex; align-items: center; flex: 1; min-width: 200px; }
@@ -13,7 +12,7 @@
 .keyboard-shortcut-settings .settings-row-text { flex: 1 1 200px; }
 .keyboard-shortcut-controls { flex-wrap: wrap; }
 .keyboard-shortcut-binding { min-width: 110px; padding: 0 14px; font-size: 13px; }
-.keyboard-shortcut-binding[aria-pressed='true'] { outline: 2px solid var(--focus); outline-offset: 2px; border-color: var(--focus); color: var(--accent); }
+.keyboard-shortcut-binding[aria-expanded='true'] { outline: 2px solid var(--focus); outline-offset: 2px; border-color: var(--focus); color: var(--accent); }
 .keyboard-shortcut-binding[data-unbound] { color: var(--text-muted); }
 /* Use interface font, normal letter contrast and readable size so ⌘, ⌥, ⇧ and punctuation are crisp instead of mono's tiny glyphs. */
 .button.keyboard-shortcut-binding kbd {
@@ -25,7 +24,6 @@
   color: var(--text);
   letter-spacing: 0.05em;
 }
-.keyboard-shortcut-recording { justify-content: space-between; flex-wrap: wrap; margin-top: 16px; }
 .keyboard-shortcut-reference {
   display: inline-flex;
   align-items: center;
@@ -43,4 +41,6 @@
   line-height: 1;
   letter-spacing: 0.04em;
 }
-.keyboard-shortcut-settings[data-shortcut-recording] .keyboard-shortcut-recording { position: sticky; bottom: 0; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--border); }
+.keyboard-shortcut-editor { display: grid; justify-items: end; gap: 6px; }
+.keyboard-shortcut-editor .keyboard-shortcut-controls { justify-content: flex-end; }
+.keyboard-shortcut-edit-hint { font-size: 12px; text-align: right; }

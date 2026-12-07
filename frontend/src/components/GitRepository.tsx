@@ -1,5 +1,6 @@
+import { useModalDialog } from '../use-modal-dialog'
 import { getLocale, localized, t, tr } from '../i18n'
-import { useEffect, useRef, useState, type ReactNode, type MouseEvent } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode, type MouseEvent } from 'react'
 import type { GitAction, GitBranch, GitCommit, GitComparison, GitDetail, GitHistory, GitResult, GitStatus, GitTag, GitTarget } from '@helico/protocol'
 import { checkGitOperation, gitTargetKey, RpcError, trackedBranch } from '@helico/protocol'
 import { perform, openGit, openTerminal, useCore } from '../core-store'
@@ -234,9 +235,9 @@ export function GitRepository({ target, updatedAt = 0, refresh = 0 }: { target: 
         {updateSupported
           ? <button className="button" disabled={!currentBranch?.upstream || !can({ kind: 'update', ref: currentBranch.ref })} onClick={() => { if (currentBranch) update(currentBranch) }}><UpdateIcon />Update</button>
           : <button className="button" disabled={!can({ kind: 'pull' }) || !status.branch || !status.upstream || status.changes > 0} onClick={() => void run({ kind: 'pull' })}><UpdateIcon />Pull</button>}
-        <button className="button" disabled={!can({ kind: 'push' }) || !status.branch || !status.remotes.length} onClick={() => (pushTargetSupported ? openPush() : setDialog({ kind: 'push' }))}><PushIcon />Push</button>
+        <button className="button" disabled={!can({ kind: 'push' }) || !status.branch || !status.remotes.length} onClick={() => (pushTargetSupported ? openPush() : setDialog({ kind: 'push' }))}><PushIcon />{t('GitPush.title')}</button>
         {target.kind !== 'project' && rpc?.features.includes('git-projects') && <button className="button ghost" onClick={() => openGit(status.directory)}>{t('GitPage.openInGit')}</button>}
-        <button className="button" disabled={!can({ kind: 'commit', message: 'commit', push: false }) || !status.branch || (!status.changes && !(amendSupported && status.head))} onClick={() => setDialog({ kind: 'commit' })}><CommitIcon />Commit</button>
+        <button className="button" disabled={!can({ kind: 'commit', message: 'commit', push: false }) || !status.branch || (!status.changes && !(amendSupported && status.head))} onClick={() => setDialog({ kind: 'commit' })}><CommitIcon />{t('GitInspector.commit')}</button>
         {status.readOnly && <span className="git-toolbar-note muted" role="status">{t('GitPage.planningReadOnly')}</span>}
         {status.taskId && target.kind === 'project' && <span className="git-toolbar-note muted">{t('GitPage.taskBound')}</span>}
         {status.blocker && <span className="git-toolbar-note muted" role="status">{status.blocker}</span>}
@@ -438,7 +439,7 @@ function Comparison({ target, gitRef, what, direct, setDirect, refreshKey, retry
   </>
 }
 
-const TITLES: Record<DialogKind, string> = localized(() => ({ create: t('ConversationBranches.newBranch'), tag: t('GitInspector.newTag_1064'), detach: t('GitInspector.checkOutCommit'), rename: t('GitInspector.renameLocalBranch'), delete: t('GitInspector.deleteBranch'), push: 'Push', commit: 'Commit', merge: 'Merge', rebase: 'Rebase', abort: t('GitInspector.abortMerge_1068'), update: t('GitInspector.updateFromRemote') }))
+const TITLES: Record<DialogKind, string> = localized(() => ({ create: t('ConversationBranches.newBranch'), tag: t('GitInspector.newTag_1064'), detach: t('GitInspector.checkOutCommit'), rename: t('GitInspector.renameLocalBranch'), delete: t('GitInspector.deleteBranch'), push: t('GitPush.title'), commit: t('GitInspector.commit'), merge: 'Merge', rebase: 'Rebase', abort: t('GitInspector.abortMerge_1068'), update: t('GitInspector.updateFromRemote') }))
 
 // What a finished operation leaves to say: how an update went, or that conflicts wait.
 function resultNote(action: GitAction, result: GitResult, rebasing: boolean): string {
@@ -449,7 +450,8 @@ function resultNote(action: GitAction, result: GitResult, rebasing: boolean): st
 }
 function ActionDialog({ choice, target, status, busy, run, commitWritten, close }: { choice: DialogChoice; target: GitTarget; status: GitStatus; busy: boolean; run: (action: GitAction) => Promise<boolean>; commitWritten: (push: boolean) => void; close: () => void }) {
   useOccludesBrowser()
-  const dialog = useRef<HTMLDialogElement>(null)
+  const dialog = useModalDialog()
+  const titleId = useId()
   const [name, setName] = useState(choice.kind === 'push' ? status.upstream?.split('/').slice(1).join('/') || status.branch || '' : choice.kind === 'rename' ? choice.branch?.name ?? '' : '')
   const [source, setSource] = useState(choice.commit?.sha ?? choice.source?.ref ?? choice.branch?.ref ?? 'HEAD')
   const [checkout, setCheckout] = useState(target.kind !== 'task' && !status.taskId)
@@ -470,7 +472,6 @@ function ActionDialog({ choice, target, status, busy, run, commitWritten, close 
   const pushed = Boolean(status.upstream) && status.ahead === 0
   const [confirm, setConfirm] = useState('')
   const [method, setMethod] = useState<'merge' | 'rebase'>('merge')
-  useEffect(() => { dialog.current?.showModal() }, [])
   const performAction = async (action: GitAction) => { if (await run(action)) close() }
   const submit = (event: MouseEvent, push = false) => {
     event.preventDefault()
@@ -493,33 +494,36 @@ function ActionDialog({ choice, target, status, busy, run, commitWritten, close 
     }
   }
   const enabled = !busy && (choice.kind === 'commit' ? Boolean(message.trim()) || (writable && !amend) : ['create', 'tag', 'rename', 'push'].includes(choice.kind) ? Boolean(name.trim()) : choice.kind === 'delete' && choice.branch?.remote ? confirm === `${choice.branch.remote}/${choice.branch.name}` : true)
-  return <dialog ref={dialog} className="modal branch-dialog git-dialog" onCancel={(event) => { event.preventDefault(); if (!busy) close() }}>
-    <div className="modal-body">
-      <h2>{choice.kind === 'abort' && status.rebase ? t('GitInspector.abortRebaseTitle') : choice.kind === 'abort' && status.picking ? t(status.picking === 'revert' ? 'GitPage.abortRevertTitle' : 'GitPage.abortPickTitle') : choice.kind === 'update' && choice.branch ? t('GitInspector.updateBranch', { branch: choice.branch.name }) : TITLES[choice.kind]}</h2><p className="muted">{projectName(target.project)} · {status.branch ?? t('GitInspector.detachedHead')}</p>
-      {(choice.kind === 'create' || choice.kind === 'tag' || choice.kind === 'rename' || choice.kind === 'push') && <label>{choice.kind === 'tag' ? t('GitInspector.tagName') : t('GitInspector.branchName')}<input className="input" autoFocus value={name} onChange={(event) => setName(event.target.value)} /></label>}
-      {choice.kind === 'create' && <><label>{tr('GitInspector.startingPoint', { value1: <select className="input" value={source} onChange={(event) => setSource(event.target.value)}><option value="HEAD">{t('GitInspector.headCurrentCommit')}</option>{choice.commit && <option value={choice.commit.sha}>{choice.commit.sha.slice(0, 8)} · {choice.commit.subject}</option>}{status.tags?.map((tag) => <option key={tag.ref} value={tag.ref}>{tag.name}</option>)}{status.branches.map((branch) => <option key={branch.ref} value={branch.ref}>{branch.remote ? `${branch.remote}/` : ''}{branch.name}</option>)}</select> })}</label>{target.kind !== 'task' && !status.taskId && <label>{tr('GitInspector.switchAfterCreating', { value1: <input type="checkbox" checked={checkout} onChange={(event) => setCheckout(event.target.checked)} /> })}</label>}</>}
-      {choice.kind === 'tag' && choice.commit && <p>{tr('GitInspector.createALightweightTagAtTheTagStays', { value1: <span className="mono">{choice.commit.sha.slice(0, 8)}</span>, value2: choice.commit.subject })}</p>}
-      {choice.kind === 'detach' && choice.commit && <p>{tr('GitInspector.checkOutWithDetachedHeadCreateABranch', { value1: <span className="mono">{choice.commit.sha.slice(0, 8)}</span>, value2: choice.commit.subject })}</p>}
-      {choice.kind === 'detach' && choice.source && <p>{t('GitPage.detachTag', { tag: choice.source.name })}</p>}
-      {choice.kind === 'rebase' && choice.branch && <p>{t('GitPage.rebaseConfirm', { current: choice.from ?? status.branch ?? '', target: choice.branch.remote ? `${choice.branch.remote}/${choice.branch.name}` : choice.branch.name })}</p>}
-      {choice.kind === 'push' && <label>Remote<select className="input" value={remote} onChange={(event) => setRemote(event.target.value)}>{status.remotes.map((remote) => <option key={remote}>{remote}</option>)}</select></label>}
-      {choice.kind === 'commit' && <><textarea className="input branch-commit-message" aria-label={t('ConversationBranches.commitMessage')} autoFocus maxLength={10000} placeholder={writable ? t('GitInspector.commitTitleBlankLineThenDetailsLeaveEmpty') : t('GitInspector.commitTitleBlankLineThenDetails')} value={message} onChange={(event) => setMessage(event.target.value)} />
-        {amendable && <label className="git-push-remember"><input type="checkbox" checked={amend} disabled={!status.changes} onChange={(event) => setAmend(event.target.checked)} />{t('GitPage.amend')}</label>}
-        <p className="muted">{amend ? (pushed ? t('GitPage.amendPushed', { upstream: status.upstream ?? '' }) : t('GitPage.amendExplained')) : t('GitInspector.commitAllChangesInThisRepositoryLocalCommits')}</p></>}
-      {choice.kind === 'delete' && <><p>{tr('GitInspector.repository', { value1: <span className="mono">{status.directory}</span>, value2: <br />, value3: choice.branch?.remote ? t('GitInspector.deleteRemote', { value1: choice.branch.remote, value2: choice.branch.name }) : t('GitInspector.safelyDeleteLocalGitRefusesIfItIs', { value1: choice.branch?.name }) })}</p>{choice.branch?.remote && <label>{tr('GitInspector.typeTheFullRemoteBranchNameToConfirm', { value1: <input className="input" autoFocus placeholder={`${choice.branch.remote}/${choice.branch.name}`} value={confirm} onChange={(event) => setConfirm(event.target.value)} /> })}</label>}</>}
-      {choice.kind === 'merge' && <p>{tr('GitInspector.mergeIntoDivergedBranchesCreateAMergeCommit', { value1: <span className="mono">{choice.branch?.ref.replace(/^refs\/(heads|remotes|tags)\//, '')}</span>, value2: <span className="mono">{status.branch}</span> })}</p>}
-      {choice.kind === 'abort' && <p>{status.rebase ? t('GitInspector.abortRebaseExplained') : status.picking ? t(status.picking === 'revert' ? 'GitPage.abortRevertExplained' : 'GitPage.abortPickExplained') : t('GitInspector.abortTheCurrentMergeAndDiscardItsConflict')}</p>}
-      {choice.kind === 'update' && choice.branch && <>
-        <p>{t('GitInspector.updateDiverged', { branch: choice.branch.name, upstream: (choice.branch.upstream ?? '').replace(/^refs\/remotes\//, ''), ahead: choice.branch.ahead ?? 0, behind: choice.branch.behind ?? 0 })}</p>
-        <div className="git-update-methods" role="radiogroup">
-          {(['merge', 'rebase'] as const).map((value) => <label key={value} className="git-update-method">
-            <input type="radio" name="git-update-method" checked={method === value} onChange={() => setMethod(value)} />
-            <span><strong>{value === 'merge' ? t('GitInspector.updateMerge') : t('GitInspector.updateRebase')}</strong><span className="muted">{value === 'merge' ? t('GitInspector.updateMergeDescription') : t('GitInspector.updateRebaseDescription')}</span></span>
-          </label>)}
-        </div>
-        {status.changes > 0 && <p className="muted">{t('GitInspector.updateStashNote')}</p>}
-      </>}
-      <div className="branch-commit-buttons">{choice.kind === 'commit' && <CommitMessageButton target={target} disabled={busy} onMessage={setMessage} />}<button className="button" disabled={busy} onClick={close}>{t('ChatCommandSettings.cancel')}</button>{choice.kind === 'commit' && !amend && <button className="button" disabled={!enabled} onClick={(event) => submit(event, true)}>Commit &amp; Push</button>}<button className="button primary" disabled={!enabled} onClick={submit}>{busy ? t('GitInspector.processing') : TITLES[choice.kind]}</button></div>
+  return <dialog ref={dialog} className="modal branch-dialog git-dialog" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!busy) close() }}>
+    <div className="modal-body modal-layout">
+      <header className="modal-header"><h2 id={titleId}>{choice.kind === 'abort' && status.rebase ? t('GitInspector.abortRebaseTitle') : choice.kind === 'abort' && status.picking ? t(status.picking === 'revert' ? 'GitPage.abortRevertTitle' : 'GitPage.abortPickTitle') : choice.kind === 'update' && choice.branch ? t('GitInspector.updateBranch', { branch: choice.branch.name }) : TITLES[choice.kind]}</h2></header>
+      <div className="modal-scroll">
+        <p className="muted">{projectName(target.project)} · {status.branch ?? t('GitInspector.detachedHead')}</p>
+        {(choice.kind === 'create' || choice.kind === 'tag' || choice.kind === 'rename' || choice.kind === 'push') && <label>{choice.kind === 'tag' ? t('GitInspector.tagName') : t('GitInspector.branchName')}<input className="input" autoFocus value={name} onChange={(event) => setName(event.target.value)} /></label>}
+        {choice.kind === 'create' && <><label>{tr('GitInspector.startingPoint', { value1: <select className="input" value={source} onChange={(event) => setSource(event.target.value)}><option value="HEAD">{t('GitInspector.headCurrentCommit')}</option>{choice.commit && <option value={choice.commit.sha}>{choice.commit.sha.slice(0, 8)} · {choice.commit.subject}</option>}{status.tags?.map((tag) => <option key={tag.ref} value={tag.ref}>{tag.name}</option>)}{status.branches.map((branch) => <option key={branch.ref} value={branch.ref}>{branch.remote ? `${branch.remote}/` : ''}{branch.name}</option>)}</select> })}</label>{target.kind !== 'task' && !status.taskId && <label>{tr('GitInspector.switchAfterCreating', { value1: <input type="checkbox" checked={checkout} onChange={(event) => setCheckout(event.target.checked)} /> })}</label>}</>}
+        {choice.kind === 'tag' && choice.commit && <p>{tr('GitInspector.createALightweightTagAtTheTagStays', { value1: <span className="mono">{choice.commit.sha.slice(0, 8)}</span>, value2: choice.commit.subject })}</p>}
+        {choice.kind === 'detach' && choice.commit && <p>{tr('GitInspector.checkOutWithDetachedHeadCreateABranch', { value1: <span className="mono">{choice.commit.sha.slice(0, 8)}</span>, value2: choice.commit.subject })}</p>}
+        {choice.kind === 'detach' && choice.source && <p>{t('GitPage.detachTag', { tag: choice.source.name })}</p>}
+        {choice.kind === 'rebase' && choice.branch && <p>{t('GitPage.rebaseConfirm', { current: choice.from ?? status.branch ?? '', target: choice.branch.remote ? `${choice.branch.remote}/${choice.branch.name}` : choice.branch.name })}</p>}
+        {choice.kind === 'push' && <label>{t('GitPush.remote')}<select className="input" value={remote} onChange={(event) => setRemote(event.target.value)}>{status.remotes.map((remote) => <option key={remote}>{remote}</option>)}</select></label>}
+        {choice.kind === 'commit' && <><textarea className="input branch-commit-message" aria-label={t('ConversationBranches.commitMessage')} autoFocus maxLength={10000} placeholder={writable ? t('GitInspector.commitTitleBlankLineThenDetailsLeaveEmpty') : t('GitInspector.commitTitleBlankLineThenDetails')} value={message} onChange={(event) => setMessage(event.target.value)} />
+          {amendable && <label className="git-push-remember"><input type="checkbox" checked={amend} disabled={!status.changes} onChange={(event) => setAmend(event.target.checked)} />{t('GitPage.amend')}</label>}
+          <p className="muted">{amend ? (pushed ? t('GitPage.amendPushed', { upstream: status.upstream ?? '' }) : t('GitPage.amendExplained')) : t('GitInspector.commitAllChangesInThisRepositoryLocalCommits')}</p></>}
+        {choice.kind === 'delete' && <><p>{tr('GitInspector.repository', { value1: <span className="mono">{status.directory}</span>, value2: <br />, value3: choice.branch?.remote ? t('GitInspector.deleteRemote', { value1: choice.branch.remote, value2: choice.branch.name }) : t('GitInspector.safelyDeleteLocalGitRefusesIfItIs', { value1: choice.branch?.name }) })}</p>{choice.branch?.remote && <label>{tr('GitInspector.typeTheFullRemoteBranchNameToConfirm', { value1: <input className="input" autoFocus placeholder={`${choice.branch.remote}/${choice.branch.name}`} value={confirm} onChange={(event) => setConfirm(event.target.value)} /> })}</label>}</>}
+        {choice.kind === 'merge' && <p>{tr('GitInspector.mergeIntoDivergedBranchesCreateAMergeCommit', { value1: <span className="mono">{choice.branch?.ref.replace(/^refs\/(heads|remotes|tags)\//, '')}</span>, value2: <span className="mono">{status.branch}</span> })}</p>}
+        {choice.kind === 'abort' && <p>{status.rebase ? t('GitInspector.abortRebaseExplained') : status.picking ? t(status.picking === 'revert' ? 'GitPage.abortRevertExplained' : 'GitPage.abortPickExplained') : t('GitInspector.abortTheCurrentMergeAndDiscardItsConflict')}</p>}
+        {choice.kind === 'update' && choice.branch && <>
+          <p>{t('GitInspector.updateDiverged', { branch: choice.branch.name, upstream: (choice.branch.upstream ?? '').replace(/^refs\/remotes\//, ''), ahead: choice.branch.ahead ?? 0, behind: choice.branch.behind ?? 0 })}</p>
+          <div className="git-update-methods" role="radiogroup">
+            {(['merge', 'rebase'] as const).map((value) => <label key={value} className="git-update-method">
+              <input type="radio" name="git-update-method" checked={method === value} onChange={() => setMethod(value)} />
+              <span><strong>{value === 'merge' ? t('GitInspector.updateMerge') : t('GitInspector.updateRebase')}</strong><span className="muted">{value === 'merge' ? t('GitInspector.updateMergeDescription') : t('GitInspector.updateRebaseDescription')}</span></span>
+            </label>)}
+          </div>
+          {status.changes > 0 && <p className="muted">{t('GitInspector.updateStashNote')}</p>}
+        </>}
+      </div>
+      <div className="branch-commit-buttons">{choice.kind === 'commit' && <CommitMessageButton target={target} disabled={busy} onMessage={setMessage} />}<button className="button" disabled={busy} onClick={close}>{t('ChatCommandSettings.cancel')}</button>{choice.kind === 'commit' && !amend && <button className="button" disabled={!enabled} onClick={(event) => submit(event, true)}>{t('GitInspector.commitAndPush')}</button>}<button className="button primary" disabled={!enabled} onClick={submit}>{busy ? t('GitInspector.processing') : TITLES[choice.kind]}</button></div>
     </div>
   </dialog>
 }

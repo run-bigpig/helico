@@ -101,6 +101,11 @@ func (s *Store) migrate(ctx context.Context) error {
 			stage_id TEXT PRIMARY KEY REFERENCES conversation_stages(id) ON DELETE CASCADE,
 			items TEXT NOT NULL
 		)`)
+		if err != nil {
+			return err
+		}
+		// This additive table also lets earlier hosts open the same database on rollback.
+		_, err = tx.ExecContext(ctx, pluginToolTable)
 		return err
 	})
 }

@@ -6,12 +6,17 @@ import (
 	"errors"
 	"time"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 	pluginv1 "github.com/run-bigpig/helico-plugins/sdk/plugin/v1"
 	"helico/internal/plugins"
 	"helico/internal/protocol"
 	"helico/internal/store"
 )
+
+const inboxRefreshTimeout = time.Minute
 
 type Inbox struct {
 	Ref
@@ -120,7 +125,7 @@ func (s *Service) inboxSnapshot(ctx context.Context, ref Ref, active bool) (Inbo
 }
 
 func (s *Service) inbox(ctx context.Context, ref Ref) (Inbox, error) {
-	_, _, credential, _, _, err := s.ready(ctx, ref)
+	_, _, credential, _, _, err := s.ready(ctx, ref, true)
 	if err != nil {
 		return Inbox{}, err
 	}
@@ -128,7 +133,7 @@ func (s *Service) inbox(ctx context.Context, ref Ref) (Inbox, error) {
 }
 
 func (s *Service) NotifyInbox(ref Ref) {
-	if _, _, credential, _, state, err := s.ready(s.ctx, ref); err == nil {
+	if _, _, credential, _, state, err := s.ready(s.ctx, ref, true); err == nil {
 		s.publishInbox(ref, state, credential != nil)
 	}
 }
@@ -154,7 +159,7 @@ func (s *Service) refreshSaved(ref Ref) {
 	_, _ = s.Refresh(s.ctx, ref)
 }
 
-func (s *Service) ready(ctx context.Context, ref Ref) (plugins.Source, instanceConfig, *store.Credential, credentialStatus, *inboxState, error) {
+func (s *Service) ready(ctx context.Context, ref Ref, requireInbox bool) (plugins.Source, instanceConfig, *store.Credential, credentialStatus, *inboxState, error) {
 	provider, err := s.provider(ref.Provider)
 	if err != nil {
 		return provider, instanceConfig{}, nil, credentialStatus{}, nil, err
@@ -176,7 +181,7 @@ func (s *Service) ready(ctx context.Context, ref Ref) (plugins.Source, instanceC
 		return provider, instanceConfig{}, nil, credentialStatus{}, current, err
 	}
 	instance, found := configured(config, provider, ref)
-	if !found || !instance.Enabled {
+	if !found || (requireInbox && !instance.Enabled) {
 		return provider, instance, nil, credentialStatus{}, current, nil
 	}
 	credential, status, err := s.credential(ctx, provider, ref.Instance)
@@ -184,7 +189,7 @@ func (s *Service) ready(ctx context.Context, ref Ref) (plugins.Source, instanceC
 }
 
 func (s *Service) Refresh(ctx context.Context, ref Ref) (Inbox, error) {
-	provider, instance, credential, _, state, err := s.ready(ctx, ref)
+	provider, instance, credential, _, state, err := s.ready(ctx, ref, true)
 	if err != nil {
 		return Inbox{}, err
 	}
@@ -216,7 +221,7 @@ func (s *Service) Refresh(ctx context.Context, ref Ref) (Inbox, error) {
 func (s *Service) runRefresh(ref Ref, provider plugins.Source, instance instanceConfig, credential *store.Credential, state *inboxState, done chan struct{}) {
 	defer close(done)
 	s.publishInbox(ref, state, true)
-	ctx, cancel := context.WithTimeout(state.ctx, 20*time.Second)
+	ctx, cancel := context.WithTimeout(state.ctx, inboxRefreshTimeout)
 	defer cancel()
 	raw, err := s.registry.SourceCall(ctx, provider, pluginv1.Operation_OPERATION_LIST, map[string]any{
 		"source": ref.Provider, "settings": instance.Settings, "credential": credential, "supportsListProjects": true,
@@ -235,14 +240,25 @@ func (s *Service) runRefresh(ref Ref, provider plugins.Source, instance instance
 	if err == nil {
 		now := time.Now().UnixMilli()
 		state.found, state.projects, state.refreshedAt, state.problem = issues, projects, &now, nil
-	} else if !errors.As(err, &state.problem) {
-		state.problem = &plugin.Problem{Code: "request-failed", Message: err.Error()}
+	} else {
+		state.problem = inboxRefreshProblem(err)
 	}
 	s.mu.Unlock()
 	if err == nil && s.automatic != nil {
 		s.automatic.Accept(s.ctx, ref)
 	}
 	s.publishInbox(ref, state, true)
+}
+
+func inboxRefreshProblem(err error) *plugin.Problem {
+	var problem *plugin.Problem
+	if errors.As(err, &problem) {
+		return problem
+	}
+	if errors.Is(err, context.DeadlineExceeded) || status.Code(err) == codes.DeadlineExceeded {
+		return &plugin.Problem{Code: "request-failed", Message: "工作项同步超时，请稍后重试"}
+	}
+	return &plugin.Problem{Code: "request-failed", Message: err.Error()}
 }
 
 // Older plugins return an array. Plugins that know their configured projects can include

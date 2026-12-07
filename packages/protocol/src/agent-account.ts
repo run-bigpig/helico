@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { AgentKind } from './agent'
 import { agentDescriptor } from './agents'
+import { ModelProviderId } from './model-provider-id'
 import { quotaVerdict, type AgentUsage, type QuotaState } from './usage'
 
 // Accounts an agent signs in to (Settings → Agent → 账号): each runs in a config folder of its own,
@@ -33,12 +34,20 @@ export type AgentAccount = z.infer<typeof AgentAccount>
 export const AccountKey = z.object({ apiKey: z.string().trim().min(1).max(4000), edition: z.string().min(1).max(40) })
 export type AccountKey = z.infer<typeof AccountKey>
 
+export const AgentModelBinding = z.object({
+  model: z.string().trim().min(1).max(200),
+  modelProvider: ModelProviderId.nullable(),
+  effort: z.string().trim().min(1).max(200).nullable()
+})
+export type AgentModelBinding = z.infer<typeof AgentModelBinding>
+
 // active: the account each agent's next process starts on, the default where none is named.
 // autoSwitch: a turn that runs into a usage limit moves its agent to the next account with quota.
 export const AgentAccounts = z.object({
   accounts: z.array(AgentAccount),
   active: z.partialRecord(AgentKind, AgentAccountId),
-  autoSwitch: z.boolean()
+  autoSwitch: z.boolean(),
+  defaultModels: z.partialRecord(AgentKind, AgentModelBinding).optional()
 })
 export type AgentAccounts = z.infer<typeof AgentAccounts>
 

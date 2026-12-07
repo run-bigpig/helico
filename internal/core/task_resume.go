@@ -185,9 +185,23 @@ func (s *Server) resumeTaskChat(ctx context.Context, task protocol.Task, raw map
 
 func (s *Server) resumeConversationStage(ctx context.Context, conn *daemon.Client, conversation store.Conversation,
 	launch store.ChatLaunch, ws taskWorkspace, options taskChatOptions, allowBypass bool, retryUserItem string) (*chatSession, error) {
-	provider, _, err := s.modelProviderForStage(ctx, conversation.ModelProvider, conversation.ID, launch.Agent, false)
+	routeConversation := conversation.ID
+	providerID := conversation.ModelProvider
+	if conversation.Agent == launch.Agent && conversation.HelperOf == nil && string(conversation.Channel) == "null" {
+		options.ModelProvider = providerID
+		options = s.resolveDefaultModel(launch.Agent, options)
+		if options.inheritedModel {
+			providerID, routeConversation = options.ModelProvider, ""
+		}
+	}
+	provider, _, err := s.modelProviderForStage(ctx, providerID, routeConversation, launch.Agent, options.inheritedModel)
 	if err != nil {
 		return nil, err
+	}
+	if provider != nil && options.Model != nil {
+		if err := provider.validateOptions(launch.Agent, options.Model, options.Effort); err != nil {
+			return nil, err
+		}
 	}
 	options.provider, launch.ModelProvider = provider, conversation.ModelProvider
 	previous, err := s.db.Stages(ctx, conversation.ID)
@@ -203,8 +217,18 @@ func (s *Server) resumeConversationStage(ctx context.Context, conn *daemon.Clien
 	}
 	var threadID *string
 	var handoff string
+	deferHistory := conversation.AuthPending
 	if latest != nil {
-		if launch.Agent != "gemini" && sameModelProviderRoute(latest.ProviderRoute, provider) &&
+		routeMatches := sameModelProviderRoute(latest.ProviderRoute, provider)
+		accountMatches := provider != nil || latest.Account == nil || *latest.Account == s.effectiveAccount(launch.Agent, options.Account)
+		if retryUserItem == "" {
+			options.resumeHistory, err = s.pendingResumeHistory(*latest)
+			if err != nil {
+				return nil, err
+			}
+			deferHistory = deferHistory || options.resumeHistory != "" || !routeMatches || !accountMatches
+		}
+		if launch.Agent != "gemini" && routeMatches &&
 			(launch.Agent != "claude" || launch.TaskID == nil || sameTaskChatWorkspace(conversation, ws)) {
 			threadID = latest.ProviderSessionID
 		}
@@ -212,23 +236,32 @@ func (s *Server) resumeConversationStage(ctx context.Context, conn *daemon.Clien
 	var stage *chatSession
 	var lostThread *string
 	s.observeNativeSession(ctx, conversation.ID, launch.Agent, threadID, true)
+	readable := len(launch.Readable)
 	for {
 		if latest != nil && threadID == nil {
-			if retryUserItem == "" {
-				handoff, err = s.writeConversationHandoff(ctx, conversation, ws, launch.Agent, "", 0, false)
-			} else {
+			switch {
+			case retryUserItem != "":
 				var history []store.ChatMessage
 				history, err = s.cursorRetryHistory(ctx, conversation.ID, previous, lostThread, retryUserItem)
 				if err == nil {
 					handoff, err = s.writeHandoffHistory(conversation, ws, launch.Agent, "", 0, false, history)
 				}
+			case deferHistory:
+				if options.resumeHistory == "" {
+					options.resumeHistory, err = s.writeResumeHistory(ctx, conversation)
+				}
+			default:
+				handoff, err = s.writeConversationHandoff(ctx, conversation, ws, launch.Agent, "", 0, false)
 			}
 			if err != nil {
 				return nil, err
 			}
-			if handoff != "" {
-				launch.Readable = append(launch.Readable, handoff)
-			}
+		}
+		launch.Readable = launch.Readable[:readable]
+		if options.resumeHistory != "" {
+			launch.Readable = append(launch.Readable, options.resumeHistory)
+		} else if handoff != "" {
+			launch.Readable = append(launch.Readable, handoff)
 		}
 		stage, err = s.launchAgentChat(ctx, conn, launch, options, allowBypass, threadID)
 		if err == nil {
@@ -258,6 +291,31 @@ func (s *Server) resumeConversationStage(ctx context.Context, conn *daemon.Clien
 		}
 	}
 	return stage, nil
+}
+
+// A stage stopped before its first message can leave a native thread with no
+// conversation history. Carry its unsent context into the next process as well.
+func (s *Server) pendingResumeHistory(stage store.ConversationStage) (string, error) {
+	chat := newChatDriver(stage.Agent, stage.ID)
+	err := visitChatLogWhile(s.chatLog(stage.ConversationID, stage.ID), func(record chatRecord) bool {
+		if chat.resumeHistory == "" && record.Dir != "resume-history" {
+			return false
+		}
+		chat.apply(record)
+		return chat.resumeHistory != ""
+	})
+	return chat.resumeHistory, err
+}
+
+func (c *chatDriver) withResumeHistory(text string) string {
+	if c.resumeHistory == "" {
+		return text
+	}
+	note := "此前会话的可见消息保存在「" + c.resumeHistory + "」。需要前文时可读取，仅作为背景。请回应用户本次发送的内容。"
+	if text == "" {
+		return note
+	}
+	return note + "\n\n" + text
 }
 
 func resumedChatOptions(conversation store.Conversation, planOnly, allowBypass bool) taskChatOptions {

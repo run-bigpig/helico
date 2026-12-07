@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"helico/internal/agents/cli"
@@ -62,20 +63,24 @@ func probeCodeArtsEnvironment(ctx context.Context, paths []string, home string, 
 	if launcher == "" {
 		return check, detected
 	}
-	cli, _ := cli.RunVersion(ctx, executable, home, codeArtsEnvironment(home), 15*time.Second)
-	signedIn := codeArtsHasAccessKey()
-	check.Path, check.Version, check.SignedIn = &launcher, cli.Version, &signedIn
-	if cli.Version == nil {
+	versionCheck, _ := cli.RunVersion(ctx, executable, home, codeArtsEnvironment(home), 15*time.Second)
+	check.Path, check.Version = &launcher, versionCheck.Version
+	if versionCheck.Version == nil {
 		check.Status, check.Problem = "unknown", "probe-failed"
 	} else {
 		check.Status = "ok"
+		if codeArtsHasAccessKey() {
+			check.AuthMode = cli.AccessKey
+		} else {
+			check.SignedIn = new(false)
+		}
 	}
-	detected.CLICheck = &cli
+	detected.CLICheck = &versionCheck
 	detected.Locations = []agentLocation{{Source: "cli", Path: launcher}}
 	return check, detected
 }
 
 func codeArtsHasAccessKey() bool {
-	return os.Getenv("CODEARTS_CLI_AK") != "" && os.Getenv("CODEARTS_CLI_SK") != "" ||
-		os.Getenv("HW_ACCESS_KEY") != "" && os.Getenv("HW_SECRET_KEY") != ""
+	return strings.TrimSpace(os.Getenv("CODEARTS_CLI_AK")) != "" && strings.TrimSpace(os.Getenv("CODEARTS_CLI_SK")) != "" ||
+		strings.TrimSpace(os.Getenv("HW_ACCESS_KEY")) != "" && strings.TrimSpace(os.Getenv("HW_SECRET_KEY")) != ""
 }

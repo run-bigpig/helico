@@ -16,6 +16,10 @@ func cursorPopupScreen() *application.Screen {
 func builtinPopupScreen([]*application.Screen) *application.Screen { return nil }
 
 func newRequestPopupWindow(options application.WebviewWindowOptions) *application.WebviewWindow {
+	return newInactiveFramelessWindow(options)
+}
+
+func newInactiveFramelessWindow(options application.WebviewWindowOptions) *application.WebviewWindow {
 	// Wails 3.1 activates even a hidden window when applying the frameless layout.
 	options.Frameless = false
 	options.Windows.DisableMenu = true

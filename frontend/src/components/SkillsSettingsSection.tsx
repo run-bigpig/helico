@@ -1,7 +1,6 @@
 import { t, tr } from '../i18n'
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { AGENT_KINDS, agentDescriptor, knowledgeBaseSkillRefs, skillRepositoryUrl, type RecommendedSkillRepo, type SkillRepo, type SkillSearchResult } from '@helico/protocol'
-import { useEffect } from 'react'
 import { perform, useCore } from '../core-store'
 import { agentLabel } from '../labels'
 import { Segmented, SettingsGroup } from './SettingsControls'
@@ -13,7 +12,7 @@ import { BoltIcon } from './icons'
 
 // Available installation routes, after the installed library.
 export type SkillAddTab = 'recommended' | 'search' | 'url'
-type SkillTab = 'installed' | 'local' | SkillAddTab
+type SkillTab = 'installed' | 'local' | 'discover'
 
 export function skillAddTabs(options: { recommended: boolean; search: boolean }): SkillAddTab[] {
   return [...(options.recommended ? ['recommended' as const] : []), ...(options.search ? ['search' as const] : []), 'url' as const]
@@ -24,50 +23,36 @@ export function activeSkillAddTab(tabs: readonly SkillAddTab[], tab: SkillAddTab
   return tabs.includes(tab) ? tab : tabs[0] ?? 'url'
 }
 
-function RecommendedRow({ repo, installed, canManage, onManage }: { repo: RecommendedSkillRepo; installed: SkillRepo | undefined; canManage: boolean; onManage: (id: string) => void }) {
+function CatalogRow({ url, name, description, metadata, skills, installed, canManage, onManage }: {
+  url: string; name: string; description?: string; metadata?: string; skills: readonly string[]
+  installed?: SkillRepo; canManage: boolean; onManage: (id: string) => void
+}) {
   const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
   const install = async () => {
     setBusy(true)
-    try { const saved = await perform((rpc) => rpc.call('skills.install', { url: repo.url })); if (saved) onManage(saved.id) } finally { setBusy(false) }
+    setFailed(false)
+    try {
+      const saved = await perform((rpc) => rpc.call('skills.install', { url }))
+      if (saved) onManage(saved.id)
+      else setFailed(true)
+    } finally { setBusy(false) }
   }
   return (
     <li className="settings-skill-repo">
-      <div className="settings-project">
-        <span className="settings-project-name">{repo.name}</span>
-        <span className="settings-project-path mono" title={repo.url}>{repo.url}</span>
-        <span className="muted">{repo.license}</span>
-        {installed ? <><span className="muted">{t('InstalledAgentsSettings.installed')}</span>{canManage && <button type="button" className="button" onClick={() => onManage(installed.id)}>{t('SkillsSettingsSection.configure')}</button>}</> : <button type="button" className="button" disabled={busy} onClick={() => void install()}>{busy ? t('SkillsSettingsSection.installing') : t('SettingsPage.install')}</button>}
-      </div>
-      <p className="settings-note">{repo.description}</p>
-      <div className="settings-skill-chips">
-        {repo.skills.map((skill) => <span key={skill} className="settings-skill-chip">{skill}</span>)}
-      </div>
-    </li>
-  )
-}
-
-// One skills.sh hit: the repository a skill lives in, installed over the same git path as the rest.
-function SearchRow({ result, installed, canManage, onManage }: { result: SkillSearchResult; installed: SkillRepo | undefined; canManage: boolean; onManage: (id: string) => void }) {
-  const [busy, setBusy] = useState(false)
-  const install = async () => {
-    setBusy(true)
-    try { const saved = await perform((rpc) => rpc.call('skills.install', { url: result.url })); if (saved) onManage(saved.id) } finally { setBusy(false) }
-  }
-  return (
-    <li className="settings-skill-repo">
-      <div className="settings-project">
-        <span className="settings-project-name">{result.source}</span>
-        <span className="settings-project-path mono" title={result.url}>{result.url}</span>
-        {result.installs > 0 && <span className="muted">{t('SkillsSettingsSection.installsCount', { value1: result.installs.toLocaleString() })}</span>}
-        {installed
-          ? <><span className="muted">{t('InstalledAgentsSettings.installed')}</span>{canManage && <button type="button" className="button" onClick={() => onManage(installed.id)}>{t('SkillsSettingsSection.configure')}</button>}</>
-          : <button type="button" className="button" disabled={busy} onClick={() => void install()}>{busy ? t('SkillsSettingsSection.installing') : t('SettingsPage.install')}</button>}
-      </div>
-      {result.skills.length > 0 && (
-        <div className="settings-skill-chips">
-          {result.skills.map((skill) => <span key={skill} className="settings-skill-chip">{skill}</span>)}
+      <div className="settings-management-row">
+        <div className="settings-row-text">
+          <div className="settings-entry-title"><strong>{name}</strong>{installed && <span className="settings-state-pill" data-state="ok">{t('InstalledAgentsSettings.installed')}</span>}</div>
+          {description && <p className="settings-row-description">{description}</p>}
+          <p className="settings-row-description skill-library-url"><span className="mono">{url}</span>{metadata && <> · {metadata}</>}</p>
         </div>
-      )}
+        <div className="settings-management-actions">
+          {installed ? canManage && <button type="button" className="button" onClick={() => onManage(installed.id)}>{t('SkillsSettingsSection.configure')}</button>
+            : <button type="button" className="button" disabled={busy} onClick={() => void install()}>{busy ? t('SkillsSettingsSection.installing') : t('SettingsPage.install')}</button>}
+        </div>
+      </div>
+      {failed && <p className="settings-note warning" role="alert">{t('SkillsSettingsSection.installFailed')}</p>}
+      {skills.length > 0 && <div className="settings-skill-chips">{skills.map((skill) => <span key={skill} className="settings-skill-chip">{skill}</span>)}</div>}
     </li>
   )
 }
@@ -78,7 +63,7 @@ function SearchRow({ result, installed, canManage, onManage }: { result: SkillSe
 function SearchMarket({ repos, canManage, onManage }: { repos: readonly SkillRepo[]; canManage: boolean; onManage: (id: string) => void }) {
   const [query, setQuery] = useState('')
   const [searching, setSearching] = useState(false)
-  const [results, setResults] = useState<SkillSearchResult[] | null>(null)
+  const [results, setResults] = useState<SkillSearchResult[] | 'failed' | null>(null)
   const request = useRef(0)
 
   const search = async (event: FormEvent) => {
@@ -86,9 +71,10 @@ function SearchMarket({ repos, canManage, onManage }: { repos: readonly SkillRep
     if (searching || !query.trim()) return
     const id = ++request.current
     setSearching(true)
+    setResults(null)
     try {
       const found = await perform((rpc) => rpc.call('skills.search', { query: query.trim() }))
-      if (id === request.current && found) setResults(found)
+      if (id === request.current) setResults(found ?? 'failed')
     } finally {
       if (id === request.current) setSearching(false)
     }
@@ -110,9 +96,15 @@ function SearchMarket({ repos, canManage, onManage }: { repos: readonly SkillRep
         {canClear && <button type="button" className="button" onClick={clear}>{t('SidebarSearch.clear')}</button>}
       </form>
       <p className="settings-note">{t('SkillsSettingsSection.resultsFromSkillsShInstallsTheWholeRepository')}</p>
-      {results !== null && (results.length === 0
-        ? <p className="settings-empty">{t('SkillsSettingsSection.noMatchingSkillsFound')}</p>
-        : <ul className="settings-project-list">{results.map((result) => <SearchRow key={result.url} result={result} installed={installedRepo(result)} canManage={canManage} onManage={onManage} />)}</ul>)}
+      {results === 'failed' && <p className="settings-note warning" role="alert">{t('SkillsSettingsSection.searchFailed')}</p>}
+      {Array.isArray(results) && (results.length === 0
+        ? <p className="settings-empty" role="status">{t('SkillsSettingsSection.noMatchingSkillsFound')}</p>
+        : <>
+          <p className="settings-list-count" role="status">{t('SkillsSettingsSection.marketCount', { count: results.length })}</p>
+          <ul className="settings-project-list">{results.map((result) => <CatalogRow key={result.url} url={result.url} name={result.source} skills={result.skills}
+            metadata={result.installs ? t('SkillsSettingsSection.installsCount', { value1: result.installs.toLocaleString() }) : undefined}
+            installed={installedRepo(result)} canManage={canManage} onManage={onManage} />)}</ul>
+        </>)}
     </>
   )
 }
@@ -130,9 +122,12 @@ export function SkillsSettingsSection() {
   const [url, setUrl] = useState('')
   const [installing, setInstalling] = useState(false)
   const [tab, setTab] = useState<SkillTab>('installed')
+  const [addTab, setAddTab] = useState<SkillAddTab>('recommended')
+  const [installFailed, setInstallFailed] = useState(false)
   const [managing, setManaging] = useState<string | null>(null)
   const [filter, setFilter] = useState('')
   const tabLabelId = useId()
+  const discoveryLabelId = useId()
   const onManage = (id: string) => { setTab('installed'); if (managed) setManaging(id) }
 
   useEffect(() => {
@@ -145,9 +140,11 @@ export function SkillsSettingsSection() {
     const existing = repos.find((repo) => skillRepositoryUrl(repo.url) === skillRepositoryUrl(url.trim()))
     if (existing) { onManage(existing.id); setUrl(''); return }
     setInstalling(true)
+    setInstallFailed(false)
     try {
       const saved = await perform((rpc) => rpc.call('skills.install', { url: url.trim() }))
       if (saved) { setUrl(''); onManage(saved.id) }
+      else setInstallFailed(true)
     } finally {
       setInstalling(false)
     }
@@ -159,7 +156,8 @@ export function SkillsSettingsSection() {
   const others = AGENT_KINDS.filter((kind) => !agentDescriptor(kind).capabilities.skills).map(agentLabel)
   const suggested = recommended ?? []
   const tabs = skillAddTabs({ recommended: suggested.length > 0, search: searchSupported })
-  const active = tab === 'installed' || (tab === 'local' && localSupported) ? tab : activeSkillAddTab(tabs, tab === 'local' ? tabs[0] ?? 'url' : tab)
+  const active = tab === 'local' && !localSupported ? 'installed' : tab
+  const discovery = activeSkillAddTab(tabs, addTab)
   const current = repos.find((repo) => repo.id === managing)
   const fallback = knowledgeBaseSkillRefs(base)
   const installedLabel = repos.length > 0 ? t('SkillsSettingsSection.installed', { value1: repos.length }) : t('InstalledAgentsSettings.installed')
@@ -168,20 +166,21 @@ export function SkillsSettingsSection() {
     value,
     label: value === 'recommended' ? t('AgentPicker.recommended') : value === 'search' ? t('SkillsSettingsSection.searchTheSkillMarket') : t('SkillsSettingsSection.installFromAnotherRepository')
   }))
+  const discoveryLabel = tabOptions.length === 1 ? tabOptions[0]!.label : t('SkillsSettingsSection.getSkills')
   return (
     <div className="skills-library">
       <div className="settings-skill-tabs">
         <span id={tabLabelId} hidden>{t('SkillsSettingsSection.skills')}</span>
-        <Segmented<SkillTab> labelId={tabLabelId} value={active} options={[{ value: 'installed', label: installedLabel }, ...(localSupported ? [{ value: 'local' as const, label: t('SkillsSettingsSection.localTab') }] : []), ...tabOptions]} onChange={setTab} />
+        <Segmented<SkillTab> labelId={tabLabelId} value={active} options={[{ value: 'installed', label: installedLabel }, ...(localSupported ? [{ value: 'local' as const, label: t('SkillsSettingsSection.localTab') }] : []), { value: 'discover', label: discoveryLabel }]} onChange={setTab} />
       </div>
       <div hidden={active !== 'installed'}>
       <SettingsGroup>
-        {repos.length === 0 ? <SettingsEmptyState icon={<BoltIcon />} title={t('SkillsSettingsSection.emptyTitle')} actions={<button type="button" className="button primary" onClick={() => setTab(tabs[0] ?? 'url')}>{tabOptions[0]?.label}</button>}>
+        {repos.length === 0 ? <SettingsEmptyState icon={<BoltIcon />} title={t('SkillsSettingsSection.emptyTitle')} actions={<button type="button" className="button primary" onClick={() => setTab('discover')}>{discoveryLabel}</button>}>
           {t('SkillsSettingsSection.emptyHint')}
         </SettingsEmptyState> : (
           <>
           <div className="settings-list-toolbar"><input className="input" type="search" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t('SkillsSettingsSection.filterInstalled')} aria-label={t('SkillsSettingsSection.filterInstalled')} /></div>
-          <p className="settings-list-count" role="status">{t('SkillsSettingsSection.filteredCount', { count: visible.length, total: repos.length })}</p>
+          {filter.trim() && <p className="settings-list-count" role="status">{t('SkillsSettingsSection.filteredCount', { count: visible.length, total: repos.length })}</p>}
           <ul className="settings-project-list">
             {visible.map((repo) => <SkillRepoSettings key={repo.id} repo={repo} managed={managed} fallback={fallback} onConfigure={() => onManage(repo.id)} />)}
           </ul>
@@ -191,21 +190,26 @@ export function SkillsSettingsSection() {
       </SettingsGroup>
       </div>
       {active === 'local' && <SettingsGroup><LocalSkillsList repos={repos} fallback={fallback} /></SettingsGroup>}
-      <div hidden={active === 'installed' || active === 'local'}>
+      <div hidden={active !== 'discover'}>
+      {active === 'discover' && tabOptions.length > 1 && <div className="settings-section-tabs skill-discovery-tabs">
+        <span id={discoveryLabelId} hidden>{t('SkillsSettingsSection.getSkills')}</span>
+        <Segmented labelId={discoveryLabelId} value={discovery} options={tabOptions} onChange={setAddTab} />
+      </div>}
       <SettingsGroup>
-        {active === 'recommended' && (
+        {discovery === 'recommended' && (
           <ul className="settings-project-list">
-            {suggested.map((repo) => <RecommendedRow key={repo.url} repo={repo} installed={repos.find((each) => skillRepositoryUrl(each.url) === skillRepositoryUrl(repo.url))} canManage={managed} onManage={onManage} />)}
+            {suggested.map((repo) => <CatalogRow key={repo.url} url={repo.url} name={repo.name} description={repo.description} metadata={repo.license} skills={repo.skills} installed={repos.find((each) => skillRepositoryUrl(each.url) === skillRepositoryUrl(repo.url))} canManage={managed} onManage={onManage} />)}
           </ul>
         )}
-        {searchSupported && <div hidden={active !== 'search'}><SearchMarket repos={repos} canManage={managed} onManage={onManage} /></div>}
-        {active === 'url' && (
+        {searchSupported && <div hidden={discovery !== 'search'}><SearchMarket repos={repos} canManage={managed} onManage={onManage} /></div>}
+        {discovery === 'url' && (
           <>
             <form className="settings-skill-install" onSubmit={(event) => void install(event)}>
-              <input className="input mono" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://github.com/<owner>/<repo>" aria-label={t('SkillsSettingsSection.repositoryUrl')} spellCheck={false} autoComplete="off" />
+              <input className="input mono" value={url} onChange={(event) => { setUrl(event.target.value); setInstallFailed(false) }} placeholder="https://github.com/<owner>/<repo>" aria-label={t('SkillsSettingsSection.repositoryUrl')} spellCheck={false} autoComplete="off" />
               <button type="submit" className="button" disabled={installing || !url.trim()}>{installing ? t('SkillsSettingsSection.installing') : t('SettingsPage.install')}</button>
             </form>
             <p className="settings-note">{t('SkillsSettingsSection.onlyHttpsUrlsTheRepositoryMustContainSkills')}</p>
+            {installFailed && <p className="settings-note warning" role="alert">{t('SkillsSettingsSection.installFailed')}</p>}
           </>
         )}
         <p className="settings-note">{t('SkillsSettingsSection.installSafety')}</p>

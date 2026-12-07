@@ -160,9 +160,14 @@ func desktopMenu(locale string) *application.Menu {
 	edit.AddSeparator()
 	role(edit, application.Cut, "Cut", "剪切")
 	role(edit, application.Copy, "Copy", "复制")
-	role(edit, application.Paste, "Paste", "粘贴")
+	paste := role(edit, application.Paste, "Paste", "粘贴")
 	plainPaste := role(edit, application.PasteAndMatchStyle, "Paste and Match Style", "粘贴并匹配样式").OnClick(pasteMenuPlainText)
-	if !mac {
+	if runtime.GOOS == "windows" {
+		// WebView2 handles these shortcuts and emits paste events. Binding them
+		// in the window menu as well inserts the clipboard contents twice.
+		paste.RemoveAccelerator()
+		plainPaste.RemoveAccelerator()
+	} else if !mac {
 		plainPaste.SetAccelerator("Ctrl+Shift+V")
 	}
 	role(edit, application.Delete, "Delete", "删除").RemoveAccelerator()

@@ -20,14 +20,17 @@ const ITEMS = ':scope > [role^="menuitem"]:not(:disabled)'
 // The items of whichever menu (or open submenu) holds the focus.
 function focusedMenuItems(root: HTMLElement): HTMLElement[] {
   const menu = document.activeElement?.closest<HTMLElement>('[role="menu"]')
-  return [...(menu && root.contains(menu) ? menu : root).querySelectorAll<HTMLElement>(ITEMS)]
+  const current = menu && root.contains(menu) ? menu : root
+  // Picker sections use groups; include their items without entering a nested submenu.
+  return [...current.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled), input[type="range"]:not(:disabled)')]
+    .filter((item) => item.closest('[role="menu"]') === current)
 }
 
 // A menu at a point: the pointer for a right-click, or under a button with `align: 'end'`; with
 // `above`, over the point, as for a control at the bottom whose menu should not cover what is below.
 // Portaled outside clipped, scrolling boxes. A native modal dialog is itself in the browser's top
 // layer, so its menus must stay inside that dialog; anything portaled to <body> would sit behind it.
-export function ContextMenu({ at, align = 'start', above = false, trigger, scrollBoundary, width, label, onClose, children }: {
+export function ContextMenu({ at, align = 'start', above = false, trigger, scrollBoundary, width, className, label, onClose, children }: {
   at: MenuPoint
   align?: 'start' | 'end'
   above?: boolean
@@ -36,6 +39,7 @@ export function ContextMenu({ at, align = 'start', above = false, trigger, scrol
   scrollBoundary?: HTMLElement | null
   // Form pickers keep their menu as wide as the field, including in narrow dialogs.
   width?: number
+  className?: string
   label: string
   onClose: () => void
   children: ReactNode
@@ -61,7 +65,7 @@ export function ContextMenu({ at, align = 'start', above = false, trigger, scrol
       setPlace({ x, y })
     }
     place()
-    const first = element.querySelector<HTMLElement>('[data-menu-search]') ?? element.querySelector<HTMLElement>(ITEMS)
+    const first = element.querySelector<HTMLElement>('[data-menu-search]') ?? focusedMenuItems(element)[0]
     first?.focus()
     const observer = new ResizeObserver(place)
     observer.observe(element)
@@ -108,7 +112,7 @@ export function ContextMenu({ at, align = 'start', above = false, trigger, scrol
 
   return createPortal(
     <div
-      className="menu context-menu"
+      className={`menu context-menu${className ? ` ${className}` : ''}`}
       ref={panel}
       role="menu"
       aria-label={label}

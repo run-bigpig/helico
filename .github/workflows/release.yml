@@ -8,7 +8,7 @@ on:
       tag:
         description: 'Version tag to build without publishing'
         type: string
-        default: v1.0.0-beta
+        default: v1.0.0-stable
 
 permissions:
   contents: read
@@ -154,10 +154,27 @@ jobs:
           )
           cd release
           sha256sum "${assets[@]}" > SHA256SUMS
-          flags=()
-          if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
+          flags=(--latest)
+          if [[ "$VERSION" == *-* && ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-stable$ ]]; then
+            flags=(--prerelease)
+          fi
           notes=(--generate-notes)
           if [[ "$TAG" == v1.0.0-beta ]]; then
             notes=(--notes '袖蝶 Helico 首个独立桌面预发行，提供 Windows NSIS、Linux DEB 和 AppImage，以及适用于 Intel 和 Apple 芯片的 macOS DMG。附件 SHA256SUMS 包含各安装包的 SHA-256 校验值。')
+          elif [[ "$TAG" == v1.0.0-stable ]]; then
+            cat > release-notes.md <<'NOTES'
+          袖蝶 Helico 的首个正式桌面版本。
+
+          - 在同一工作台管理 Agent 会话、切换账号和模型，支持会话分屏、移交和恢复。
+          - 用任务看板管理依赖关系和 Git 工作树，按时间或额度恢复条件安排自动化。
+          - 通过原生插件接入工作项，并可按需配置 MCP、技能和图像工具。
+          - Windows 安装程序支持关闭旧进程后修复或卸载，安装完成后可选择启动。
+          - Windows 可连接 WSL 2 后端，桌面端也可连接 Linux SSH 后端。
+
+          提供 Windows x64 NSIS、Linux x64 DEB 和 AppImage，以及 Apple 芯片和 Intel 芯片的 macOS DMG。可用 `SHA256SUMS` 校验安装包。
+
+          [中文使用指南](https://github.com/run-bigpig/helico/blob/v1.0.0-stable/docs/GETTING-STARTED.md) · [English guide](https://github.com/run-bigpig/helico/blob/v1.0.0-stable/docs/GETTING-STARTED.en.md)
+          NOTES
+            notes=(--title '袖蝶 Helico v1.0.0-stable' --notes-file release-notes.md)
           fi
           gh release create "$TAG" --verify-tag "${notes[@]}" "${flags[@]}" "${assets[@]}" SHA256SUMS

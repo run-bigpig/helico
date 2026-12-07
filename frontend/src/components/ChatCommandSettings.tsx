@@ -63,6 +63,15 @@ function CommandForm({ draft, projects, onDone }: { draft: Draft; projects: read
         <input className="input" value={description} onChange={(event) => setDescription(event.target.value)} placeholder={t('ChatCommandSettings.optionalShownInTheCommandList')} maxLength={200} />
       </label>
       <label className="chat-command-field">
+        <span>{t('ChatCommandSettings.showInConversations')}</span>
+        <select className="input" value={projectPath ?? ''} onChange={(event) => setProjectPath(event.target.value || null)}>
+          <option value="">{t('ChatCommandSettings.allConversations')}</option>
+          {choices.map((project) => (
+            <option key={project} value={project}>{tr('ChatCommandSettings.only', { value1: projectName(project), project: project })}</option>
+          ))}
+        </select>
+      </label>
+      <label className="chat-command-field">
         <span>{t('ChatCommandSettings.prompt')}</span>
         <textarea
           className="input chat-command-prompt"
@@ -77,15 +86,6 @@ function CommandForm({ draft, projects, onDone }: { draft: Draft; projects: read
           rows={6}
         />
         <span id={promptHintId} className="chat-command-hint">{tr('ChatCommandSettings.expandsIntoTheComposerForEditingBeforeSending', { CHAT_COMMAND_ARGUMENTS: CHAT_COMMAND_ARGUMENTS })}</span>
-      </label>
-      <label className="chat-command-field">
-        <span>{t('ChatCommandSettings.showInConversations')}</span>
-        <select className="input" value={projectPath ?? ''} onChange={(event) => setProjectPath(event.target.value || null)}>
-          <option value="">{t('ChatCommandSettings.allConversations')}</option>
-          {choices.map((project) => (
-            <option key={project} value={project}>{tr('ChatCommandSettings.only', { value1: projectName(project), project: project })}</option>
-          ))}
-        </select>
       </label>
       <div className="chat-command-actions">
         <button type="button" className="button ghost" onClick={onDone}>{t('ChatCommandSettings.cancel')}</button>
@@ -107,6 +107,7 @@ function CommandRow({ command, onEdit, pins }: { command: SavedChatCommand; onEd
         <div className="command-library-copy">
           <div className="settings-entry-title">
             <strong className="mono">/{command.name}</strong>
+            {pinned && <span className="settings-state-pill">{t('ChatCommandSettings.pinned')}</span>}
             <span className="settings-state-pill" title={command.projectPath ?? undefined}>
               {command.projectPath ? projectName(command.projectPath) : t('ChatCommandSettings.allConversations')}
             </span>
@@ -123,7 +124,7 @@ function CommandRow({ command, onEdit, pins }: { command: SavedChatCommand; onEd
             data-tooltip={blocked ? t('ChatCommandSettings.pinsFull', { max: MAX_PINNED_CHAT_COMMANDS }) : pinned ? t('ChatCommandSettings.unpinHint') : t('ChatCommandSettings.pinHint')}
             onClick={() => { if (!blocked) pinChatCommand(command.id, !pinned) }}
           >
-            <PinIcon />{pinned ? t('ChatCommandSettings.pinned') : t('ChatCommandSettings.pin')}
+            <PinIcon />{pinned ? t('ChatCommandSettings.unpin') : t('ChatCommandSettings.pin')}
           </button>}
           <button type="button" className="button" onClick={onEdit}>{t('chatTools.edit')}</button>
           <button type="button" className="button ghost" onClick={() => setRemoving(true)}>{t('ChatCommandSettings.delete')}</button>

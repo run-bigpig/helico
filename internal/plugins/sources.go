@@ -75,6 +75,7 @@ type Source struct {
 	CommentSync  int                          `json:"commentSync"`
 	PluginID     string                       `json:"-"`
 	Version      string                       `json:"-"`
+	Tools        []plugin.Tool                `json:"-"`
 	Environment  bool                         `json:"-"`
 }
 
@@ -100,6 +101,11 @@ func (r *Registry) Sources() ([]Source, error) {
 			}
 			source.PluginID, source.Version = entry.ID, entry.Version
 			source.Environment = len(entry.Env) != 0
+			for _, tool := range entry.Contributes.Tools {
+				if tool.Source == source.ID {
+					source.Tools = append(source.Tools, tool)
+				}
+			}
 			result = append(result, source)
 		}
 	}
@@ -107,7 +113,16 @@ func (r *Registry) Sources() ([]Source, error) {
 }
 
 func (r *Registry) SourceCall(ctx context.Context, source Source, operation pluginv1.Operation, params any, host plugin.Host) (json.RawMessage, error) {
-	if operation < pluginv1.Operation_OPERATION_NORMALIZE_SETTINGS || operation > pluginv1.Operation_OPERATION_IMAGE {
+	switch operation {
+	case pluginv1.Operation_OPERATION_NORMALIZE_SETTINGS, pluginv1.Operation_OPERATION_NORMALIZE_KEY,
+		pluginv1.Operation_OPERATION_ENV_CREDENTIAL, pluginv1.Operation_OPERATION_LOGIN,
+		pluginv1.Operation_OPERATION_LIST, pluginv1.Operation_OPERATION_FETCH,
+		pluginv1.Operation_OPERATION_COMMENTS, pluginv1.Operation_OPERATION_IMAGE:
+	case pluginv1.Operation_OPERATION_TOOL_SCOPES, pluginv1.Operation_OPERATION_TOOL_TARGET, pluginv1.Operation_OPERATION_CALL_TOOL:
+		if len(source.Tools) == 0 {
+			return nil, errors.New("来源插件未声明工具")
+		}
+	default:
 		return nil, errors.New("无效的来源插件操作")
 	}
 	input, err := json.Marshal(params)
@@ -133,6 +148,13 @@ func (r *Registry) SourceCall(ctx context.Context, source Source, operation plug
 	if !slices.Contains(pkg.program.Identity.Sources, source.ID) {
 		r.mu.Unlock()
 		return nil, errors.New("插件未声明这个来源")
+	}
+	if operation == pluginv1.Operation_OPERATION_CALL_TOOL {
+		var request struct{ Tool string }
+		if json.Unmarshal(input, &request) != nil || !slices.Contains(pkg.program.Identity.Tools, source.ID+"_"+request.Tool) {
+			r.mu.Unlock()
+			return nil, errors.New("插件未声明这个工具")
+		}
 	}
 	ctx, finish := r.trackOperation(ctx, source.PluginID, false)
 	r.mu.Unlock()

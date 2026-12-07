@@ -91,12 +91,19 @@ func (s *Server) dispatch(ctx context.Context, c *client, method string, params 
 		return s.squadWorkCall(ctx, method, params)
 	case "squads.control":
 		return s.squadControl(s.ctx, params)
+	case "imageSettings.get", "imageSettings.save":
+		if c != nil && c.gateway {
+			return nil, protocol.Reject("permission-denied", "image settings are available in the desktop app")
+		}
+		return s.imageSettingsCall(method, params)
 	case "modelProviders.list", "modelProviders.save", "modelProviders.remove", "modelProviders.probe", "modelProviders.fetchModels":
 		return s.modelProviderCall(ctx, method, params)
 	case "accounts.list", "accounts.add", "accounts.setKey", "accounts.login", "accounts.rename", "accounts.remove", "accounts.activate", "accounts.setAutoSwitch":
 		return s.accountsCall(ctx, method, params)
-	case "conversations.setAccount":
-		return s.setConversationAccount(ctx, params)
+	case "agents.setDefaultModel":
+		return s.setAgentDefaultModel(ctx, params)
+	case "conversations.setModel":
+		return s.setConversationModel(ctx, params)
 	case "channels.list", "channels.save", "channels.remove", "channels.requests", "channels.toolCalls", "channels.readiness":
 		return s.channelCall(ctx, method, params)
 	case "mcpServers.list", "mcpServers.save", "mcpServers.setEnabled", "mcpServers.remove", "mcpServers.probe",
@@ -210,6 +217,10 @@ func (s *Server) dispatch(ctx context.Context, c *client, method string, params 
 	case "plugins.list", "plugins.install", "plugins.update", "plugins.setEnabled", "plugins.rollback", "plugins.uninstall", "plugins.pageFiles", "plugins.pageCall",
 		"plugins.recommended", "plugins.installRecommended", "plugins.githubPackages":
 		return s.pluginCall(ctx, c, method, params)
+	case "pluginTools.list", "pluginTools.call":
+		return s.pluginToolCall(ctx, c, method, params)
+	case "sources.toolScopes", "sources.setToolScopes":
+		return s.sourceToolScopes(ctx, method, params)
 	case "sources.list", "sources.saveSettings", "sources.login", "sources.answer", "sources.cancelLogin", "sources.disconnect",
 		"sources.inbox", "sources.refresh", "sources.dismiss", "sources.restore", "sources.issue", "sources.issueComments",
 		"sources.import", "sources.resync":

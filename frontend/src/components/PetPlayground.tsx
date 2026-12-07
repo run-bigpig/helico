@@ -65,7 +65,7 @@ export function PetPlayground() {
         <aside className="pg-sidebar" data-pet-perch="wall" data-pet-anchor="sidebar">
           <div className="pg-brand">袖蝶 Helico</div>
           <div className="pg-nav">总览</div>
-          <div className="pg-nav">收件箱</div>
+          <div className="pg-nav">工作项</div>
           <div className="pg-group">会话</div>
           <div className="pg-row" data-pet-perch="ledge">修复登录页的闪烁</div>
           <div className="pg-row" data-pet-perch="ledge">导出报表加筛选</div>

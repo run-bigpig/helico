@@ -4,12 +4,13 @@ import '@fontsource-variable/geist-mono/wght.css'
 import '@xterm/xterm/css/xterm.css'
 import './styles.css'
 import { App } from './App'
+import { followDesktopPetHost } from './desktop-pet'
 import { PetPlayground } from './components/PetPlayground'
 import { startAppearance } from './appearance'
 import { startBackgroundRest } from './background-rest'
 import { startCodeFont } from './code-font'
 import { followRequestPopup, RequestPopup } from './components/RequestPopup'
-import { startCoreConnection, useCore } from './core-store'
+import { followVisibleChats, startCoreConnection, useCore } from './core-store'
 import { startPanelWindowHost } from './panel-window-host'
 import { startPanelWindowPage, thisPanelKind } from './panel-window-page'
 import { PanelWindow } from './components/PanelWindow'
@@ -25,6 +26,7 @@ import { startUnsavedEditRetries } from './unsaved-edits'
 import { startUiLanguage } from './language'
 import { startWorktreeUpdates } from './worktree-store'
 import { BrowserSurface } from './components/BrowserSurface'
+import { StartupGate } from './components/StartupScreen'
 
 // The card of waiting requests (main's request-popup.ts) is this page too, with only what it needs:
 // the main window alone tells the user things, counts on the dock and keeps worktrees current.
@@ -61,6 +63,7 @@ if (playground) {
   startCodeFont()
 } else {
   startCoreConnection()
+  followVisibleChats()
   startAppearance()
   startBackgroundRest()
   startCodeFont()
@@ -71,6 +74,7 @@ if (playground) {
   startInboxSeen()
   startDisabledAgentsMirror()
   startPanelWindowHost()
+  followDesktopPetHost()
 }
 
 const root = document.getElementById('root')
@@ -80,7 +84,7 @@ if (!root) {
 createRoot(root).render(
   <StrictMode>
     {devToolsTab ? <div className="browser-devtools-window"><BrowserSurface tab={{ id: devToolsTab, url: '', title: 'DevTools', viewport: null }} devTools /></div>
-      : settingsPreview ? <div className="app"><SettingsPage /></div> : playground ? <PetPlayground /> : popup ? <RequestPopup /> : panelKind ? <PanelWindow kind={panelKind} /> : <App />}
+      : settingsPreview ? <div className="app"><SettingsPage /></div> : playground ? <PetPlayground /> : popup ? <RequestPopup /> : panelKind ? <PanelWindow kind={panelKind} /> : <StartupGate><App /></StartupGate>}
     <ConfirmDialog />
     <ServerFolderDialog />
   </StrictMode>

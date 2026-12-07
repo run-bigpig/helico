@@ -57,7 +57,7 @@ func (s *Server) translateConversation(ctx context.Context, raw json.RawMessage)
 	if err != nil {
 		return quickAnswer{}, err
 	}
-	provider, _, err := s.modelProviderForStage(ctx, conversation.ModelProvider, conversation.ID, conversation.Agent, false)
+	provider, _, err := s.providerForConversation(ctx, conversation)
 	if err != nil {
 		return quickAnswer{}, err
 	}

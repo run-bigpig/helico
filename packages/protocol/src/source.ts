@@ -35,6 +35,7 @@ export type TaskSource = z.infer<typeof TaskSource>
 // The issue as the tracker had it: untrusted text, kept apart from the details the user writes.
 export const SourceSnapshot = z.object({
   markdown: z.string().max(MAX_SNAPSHOT_LENGTH),
+  inlineMarkdown: z.string().max(MAX_SNAPSHOT_LENGTH).optional(),
   fetchedAt: z.number(),
   imagesFetchedAt: z.number().optional(),
   commentState: SourceCommentState.optional(),
@@ -65,12 +66,13 @@ export type SettingField = z.infer<typeof SettingField>
 // The whole vocabulary a sign-in flow has for talking to the user. A client that renders one flow
 // renders them all, whether it is an API token, a password exchange or a device code.
 export const LoginPrompt = z.object({
-  kind: z.enum(['text', 'secret', 'select']),
+  kind: z.enum(['text', 'secret', 'select', 'multi-select']),
   label: z.string(),
   translations: TextTranslations.optional(),
   hint: z.string().optional(),
   placeholder: z.string().optional(),
   defaultValue: z.string().optional(),
+  defaultValues: z.array(z.string()).optional(),
   options: z.array(Choice).optional(),
   link: z.object({ url: z.string(), label: z.string(), translations: TextTranslations.optional() }).optional(),
   // Why the previous answer was not accepted.
@@ -129,11 +131,17 @@ export const AutoInvestigationInfo = z.object({ config: AutoInvestigationConfig,
 export type AutoInvestigationInfo = z.infer<typeof AutoInvestigationInfo>
 export const AutoInvestigationPage = z.object({ items: z.array(AutoInvestigationRun), nextCursor: z.string().nullable() })
 
+const ToolScopeId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._/#-]{0,159}$/)
+export const SourceToolScope = z.object({ id: ToolScopeId, name: z.string().min(1).max(200) })
+export type SourceToolScope = z.infer<typeof SourceToolScope>
+export const SourceToolScopeIds = z.array(ToolScopeId).max(1000)
+
 export const SourceInstanceInfo = z.object({
   instance: SourceId,
   enabled: z.boolean(),
   settings: z.record(z.string(), z.string()),
   credential: CredentialStatus,
+  toolScopes: SourceToolScopeIds.optional(),
   autoInvestigation: AutoInvestigationInfo.optional()
 })
 export type SourceInstanceInfo = z.infer<typeof SourceInstanceInfo>
@@ -151,6 +159,7 @@ export const SourceDescriptor = z.object({
   provider: SourceId,
   name: z.string(),
   inboxFilters: SourceInboxFilters.optional(),
+  hasWriteTools: z.boolean().optional(),
   settings: z.array(SettingField),
   instances: z.array(SourceInstanceInfo)
 })

@@ -9,6 +9,7 @@ import (
 	"github.com/Masterminds/semver/v3"
 
 	"helico/internal/agents/cli"
+	"helico/internal/agents/kimi"
 	"helico/internal/protocol"
 )
 
@@ -36,7 +37,7 @@ func kimiCompatible(version *string) bool {
 	return err == nil && !parsed.LessThan(minimumKimi)
 }
 
-func probeKimiEnvironment(ctx context.Context, paths []string, check environmentCheck, agent detectedAgent) (environmentCheck, detectedAgent) {
+func probeKimiEnvironment(ctx context.Context, paths []string, home string, check environmentCheck, agent detectedAgent) (environmentCheck, detectedAgent) {
 	launcher, _, _, cli := findKimi(ctx, paths)
 	if launcher == "" {
 		return check, agent
@@ -46,6 +47,8 @@ func probeKimiEnvironment(ctx context.Context, paths []string, check environment
 		check.Status, check.Problem = "unknown", "probe-failed"
 	} else if !kimiCompatible(cli.Version) {
 		check.Status, check.Problem = "unknown", "incompatible-version"
+	} else {
+		check.setAuth(kimi.AuthStatus(home))
 	}
 	agent.CLICheck = &cli
 	agent.Locations = []agentLocation{{Source: "cli", Path: launcher}}

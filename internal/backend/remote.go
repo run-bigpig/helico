@@ -157,7 +157,7 @@ func (r *remoteBackend) prepare(ctx context.Context, source func(string) string,
 
 func (r *remoteBackend) install(ctx context.Context, local, remote string) error {
 	const hasBundle = `[ -x "$1/helico-core" ] && [ -x "$1/helico-daemon" ] && [ -x "$1/helico-helper" ] &&
-		[ -x "$1/helico-channel-gateway" ] && [ -x "$1/helico-mcp" ]`
+		[ -x "$1/helico-channel-gateway" ] && [ -x "$1/helico-mcp" ] && [ -x "$1/helico-image" ]`
 	if _, err := r.output(ctx, "/bin/sh", "-c", hasBundle, "bundle", remote); err == nil {
 		return nil
 	}
@@ -221,7 +221,11 @@ func (r *remoteBackend) connect(ctx, lifetime context.Context) (protocol.CoreEnd
 		return r.endpoint, nil
 	}
 	r.close()
-	raw, err := r.output(ctx, r.helper, "endpoint", "--home", r.dataHome, "--start")
+	start := "--start"
+	if r.location.Kind == "wsl" {
+		start = "--activate-wsl"
+	}
+	raw, err := r.output(ctx, r.helper, "endpoint", "--home", r.dataHome, start)
 	if err != nil {
 		return protocol.CoreEndpoint{}, err
 	}

@@ -121,21 +121,23 @@ export function TerminalPanel({ windowed = false }: { windowed?: boolean }) {
           </button>
         </div>
         {commandsSupported && <TerminalCommandsButton terminal={active} />}
-        <PanelWindowButton kind="terminal" windowed={windowed} />
-        {!windowed && (
-          <button
-            type="button"
-            className="tool-button"
-            aria-label={maximized ? t('BrowserSidePanel.restore') : t('BrowserSidePanel.maximize')}
-            data-tooltip={maximized ? t('BrowserSidePanel.restore') : t('BrowserSidePanel.maximize')}
-            onClick={() => setTerminalMaximized(!maximized)}
-          >
-            {maximized ? <RestoreIcon /> : <MaximizeIcon />}
+        <div className="panel-window-actions">
+          <PanelWindowButton kind="terminal" windowed={windowed} />
+          {!windowed && (
+            <button
+              type="button"
+              className="tool-button"
+              aria-label={maximized ? t('BrowserSidePanel.restore') : t('BrowserSidePanel.maximize')}
+              data-tooltip={maximized ? t('BrowserSidePanel.restore') : t('BrowserSidePanel.maximize')}
+              onClick={() => setTerminalMaximized(!maximized)}
+            >
+              {maximized ? <RestoreIcon /> : <MaximizeIcon />}
+            </button>
+          )}
+          <button type="button" className="tool-button" aria-label={t('TerminalPanel.hideTerminal')} data-tooltip={[t('TerminalPanel.hideTerminalKeepsRunning'), shortcut].filter(Boolean).join(' ')} onClick={windowed ? hideThisPanel : () => void toggleTerminalPanel()}>
+            <CloseIcon />
           </button>
-        )}
-        <button type="button" className="tool-button" aria-label={t('TerminalPanel.hideTerminal')} data-tooltip={[t('TerminalPanel.hideTerminalKeepsRunning'), shortcut].filter(Boolean).join(' ')} onClick={windowed ? hideThisPanel : () => void toggleTerminalPanel()}>
-          <CloseIcon />
-        </button>
+        </div>
       </header>
       <div className="terminal-panel-body">
         {active ? (

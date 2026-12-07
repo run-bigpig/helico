@@ -46,6 +46,16 @@ func (s *Server) fireScheduledRun(ctx context.Context, run store.ScheduledRun) (
 		}
 		var launch taskChatOptions
 		_ = json.Unmarshal(task.Launch, &launch)
+		if task.ConversationID != nil {
+			conversation, err := s.db.Conversation(ctx, *task.ConversationID)
+			if err != nil {
+				return nil, err
+			}
+			if conversation.AuthenticationAgent == *task.Agent {
+				launch = conversationModelOptions(conversation)
+			}
+		}
+		launch = s.resolveDefaultModel(*task.Agent, launch)
 		permission, err := s.scheduledPermission(ctx, *task.Agent, mode, launch.Model, launch.ModelProvider, nil)
 		if err != nil {
 			return nil, err
@@ -143,6 +153,15 @@ func (s *Server) fireScheduledConversation(ctx context.Context, conversation sto
 			return protocol.Reject("chat-not-running", "the conversation is awaiting daemon replay")
 		}
 	}
+	if stage != nil && s.waitingSchedulePlan(conversation) == "" {
+		updated, stopped, err := s.refreshLiveDefaultModel(ctx, conn, conversation, stage)
+		if err != nil {
+			return err
+		}
+		if stopped {
+			conversation, stage = updated, nil
+		}
+	}
 	if target.Kind == "resume" {
 		pinned := conversation.ChatOptions.Account
 		kept := pinned != nil && s.accountExists(conversation.Agent, *pinned)
@@ -169,7 +188,8 @@ func (s *Server) fireScheduledConversation(ctx context.Context, conversation sto
 	if err != nil {
 		return err
 	}
-	permission, err := s.scheduledPermission(ctx, conversation.Agent, mode, conversation.ChatOptions.Model, conversation.ModelProvider, stage)
+	model := s.modelOptionsForConversation(conversation)
+	permission, err := s.scheduledPermission(ctx, conversation.Agent, mode, model.Model, model.ModelProvider, stage)
 	if err != nil {
 		return err
 	}

@@ -96,7 +96,7 @@ func (s *Server) generateConversationTitle(conversation store.Conversation, roun
 	if err != nil || current.TitleLocked || current.ArchivedAt != nil {
 		return err
 	}
-	provider, _, err := s.modelProviderForStage(s.ctx, current.ModelProvider, current.ID, current.Agent, false)
+	provider, _, err := s.providerForConversation(s.ctx, current)
 	if err != nil {
 		return err
 	}

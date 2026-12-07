@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/wailsapp/go-webview2/pkg/combridge"
@@ -18,8 +19,9 @@ import (
 )
 
 type nativeTheme struct {
-	profileHost w32.HWND
-	applied     uintptr
+	profileHost   w32.HWND
+	applied       uintptr
+	startupWindow *application.WebviewWindow
 }
 
 // WebView2 SDK COM slots, including the inherited IUnknown methods.
@@ -53,10 +55,21 @@ func BindTheme(app *application.App, theme *Theme) {
 	app.Window.OnCreate(func(window application.Window) {
 		webview, ok := window.(*application.WebviewWindow)
 		if ok {
+			if webview.Name() == "main" {
+				theme.startupWindow = webview
+			}
 			webview.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
 				application.InvokeSync(func() { theme.applyWindowChrome(webview) })
 			})
 		}
+	})
+	app.Event.OnApplicationEvent(events.Windows.ApplicationStarted, func(*application.ApplicationEvent) {
+		// Reveal the main window even if the renderer cannot send its saved appearance.
+		time.AfterFunc(5*time.Second, func() {
+			if app.Context().Err() == nil {
+				application.InvokeAsync(theme.showStartupWindow)
+			}
+		})
 	})
 	app.OnShutdown(theme.closeProfileHost)
 }
@@ -66,7 +79,19 @@ func (t *Theme) setNativeTheme(theme string) error {
 		t.current = theme
 		t.applyChrome()
 	}
+	t.showStartupWindow()
 	return t.updateProfile()
+}
+
+func (t *Theme) showStartupWindow() {
+	window := t.startupWindow
+	if window == nil || window.NativeWindow() == nil {
+		return
+	}
+	t.startupWindow = nil
+	// Apply the saved appearance before DWM paints the window for the first time.
+	t.applyWindowChrome(window)
+	window.Show()
 }
 
 func (t *Theme) updateProfile() error {

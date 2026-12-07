@@ -19,8 +19,9 @@ import (
 )
 
 type Launcher struct {
-	home string
-	mu   sync.Mutex
+	home              string
+	mu                sync.Mutex
+	activateInstalled bool
 }
 
 var errDataOwner = errors.New("another application is using the selected data directory")
@@ -38,6 +39,15 @@ func CheckDataOwner(ctx context.Context, home string) error {
 func (l *Launcher) Endpoint(ctx context.Context) (protocol.CoreEndpoint, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.activateInstalled {
+		endpoint, err := activateInstalledCore(ctx, l.home, func() error {
+			return StartCompanion(l.home, "helico-core")
+		}, installedCoreBundleMatch())
+		if err == nil {
+			l.activateInstalled = false
+		}
+		return endpoint, err
+	}
 	if endpoint, err := ReadEndpoint(l.home); err == nil && responds(ctx, endpoint) {
 		if endpoint.Product != "helico" {
 			return protocol.CoreEndpoint{}, errDataOwner

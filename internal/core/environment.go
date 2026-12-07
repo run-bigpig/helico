@@ -3,9 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -13,21 +11,31 @@ import (
 	"sync"
 	"time"
 
+	"helico/internal/agents/accounts"
 	"helico/internal/agents/antigravity"
+	"helico/internal/agents/claude"
 	"helico/internal/agents/cli"
+	"helico/internal/agents/codex"
+	"helico/internal/agents/dsh"
 	"helico/internal/agents/opencode"
-	"helico/internal/process"
+	"helico/internal/agents/pi"
+	"helico/internal/agents/zcode"
 )
 
 const environmentTTL = 5 * time.Minute
 
 type environmentCheck struct {
-	Tool     string  `json:"tool"`
-	Status   string  `json:"status"`
-	Version  *string `json:"version"`
-	Path     *string `json:"path"`
-	SignedIn *bool   `json:"signedIn"`
-	Problem  string  `json:"problem,omitempty"`
+	Tool     string       `json:"tool"`
+	Status   string       `json:"status"`
+	Version  *string      `json:"version"`
+	Path     *string      `json:"path"`
+	SignedIn *bool        `json:"signedIn"`
+	AuthMode cli.AuthMode `json:"authMode,omitempty"`
+	Problem  string       `json:"problem,omitempty"`
+}
+
+func (check *environmentCheck) setAuth(auth cli.AuthStatus) {
+	check.SignedIn, check.AuthMode = auth.SignedIn, auth.Mode
 }
 
 type agentLocation struct {
@@ -193,10 +201,10 @@ func probeAgentEnvironment(ctx context.Context, agent discoverableAgent, paths, 
 		return probeGeminiEnvironment(ctx, paths, home, check, detected)
 	}
 	if agent.id == "kimi" {
-		return probeKimiEnvironment(ctx, paths, check, detected)
+		return probeKimiEnvironment(ctx, paths, home, check, detected)
 	}
 	if agent.id == "codebuddy" {
-		return probeCodeBuddyEnvironment(ctx, paths, check, detected)
+		return probeCodeBuddyEnvironment(ctx, paths, home, check, detected)
 	}
 	if agent.id == "opencode" {
 		if launcher, program := opencode.Find(paths); program != "" {
@@ -206,6 +214,8 @@ func probeAgentEnvironment(ctx context.Context, agent discoverableAgent, paths, 
 				check.Status, check.Problem = "unknown", "probe-failed"
 			} else if !opencode.Compatible(*versionCheck.Version) {
 				check.Status, check.Problem = "unknown", "incompatible-version"
+			} else {
+				check.setAuth(opencode.ProbeAuth(ctx, program, home))
 			}
 			detected.CLICheck = &versionCheck
 			detected.Locations = append(detected.Locations, agentLocation{Source: "cli", Path: launcher})
@@ -229,14 +239,21 @@ func probeAgentEnvironment(ctx context.Context, agent discoverableAgent, paths, 
 	}
 	if agent.id == "antigravity" {
 		if path := antigravity.Executable(dataHome); path != "" {
-			signedIn := antigravitySignedIn(home)
-			check.Path, check.Version, check.SignedIn, check.Status = &path, optionalText(antigravity.Version), &signedIn, "ok"
+			check.Path, check.Version, check.SignedIn, check.Status = &path, optionalText(antigravity.Version), antigravitySignedIn(home), "ok"
 			detected.Locations = append(detected.Locations, agentLocation{Source: "cli", Path: path})
 		}
 	} else if check.Path == nil && len(detected.Locations) != 0 {
 		path := detected.Locations[0].Path
 		var versionCheck cli.Check
+		var authCommand cliCommand
 		switch agent.id {
+		case "codex", "claude":
+			authCommand = planMaintenanceCommand(path, paths)
+			if authCommand.Program != "" {
+				versionCheck, _ = cli.RunVersion(ctx, authCommand.Program, home, authCommand.Env, 5*time.Second, authCommand.Args...)
+			} else {
+				versionCheck, _ = cli.ProbeVersion(ctx, path)
+			}
 		case "dsh":
 			versionCheck = resolveDSH(path, paths).version(ctx)
 		case "zcode":
@@ -244,8 +261,6 @@ func probeAgentEnvironment(ctx context.Context, agent discoverableAgent, paths, 
 			if program, args := zcodeCommand(path, paths); program != "" {
 				versionCheck, _ = cli.RunVersion(ctx, program, home, nil, 15*time.Second, args...)
 			}
-			signedIn := zcodeSignedIn(home)
-			check.SignedIn = &signedIn
 		case "pi":
 			versionCheck = cli.Check{Status: "unverified", Reason: optionalText("probe-failed")}
 			if program, args := piCLI(path, paths); program != "" {
@@ -258,10 +273,22 @@ func probeAgentEnvironment(ctx context.Context, agent discoverableAgent, paths, 
 		check.Path, check.Version, check.Status = &path, versionCheck.Version, "ok"
 		if versionCheck.Version == nil {
 			check.Status, check.Problem = "unknown", "probe-failed"
-		} else if agent.id == "claude" {
-			check.SignedIn = probeClaudeAuth(ctx, path, home)
+		} else if agent.id == "codex" && authCommand.Program != "" {
+			configHome := (accounts.Homes{UserHome: home}).Config("codex")
+			check.setAuth(codex.ProbeAuth(ctx, authCommand.Program, home, configHome, authCommand.Env, authCommand.Args...))
+		} else if agent.id == "claude" && authCommand.Program != "" {
+			check.setAuth(claude.ProbeAuth(ctx, authCommand.Program, home, authCommand.Env, authCommand.Args...))
 		} else if agent.id == "dsh" && *versionCheck.Version != dshCompatibleVersion || agent.id == "pi" && !piCompatible(*versionCheck.Version) {
 			check.Status, check.Problem = "unknown", "incompatible-version"
+		} else {
+			switch agent.id {
+			case "dsh":
+				check.setAuth(dsh.AuthStatus(home))
+			case "pi":
+				check.setAuth(pi.AuthStatus(home))
+			case "zcode":
+				check.setAuth(zcode.AuthStatus(home))
+			}
 		}
 	}
 	for _, name := range agent.applications[runtime.GOOS] {
@@ -288,30 +315,11 @@ func probeClaudeAuthWithEnv(ctx context.Context, path, home string, env map[stri
 	if err != nil {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	command := exec.CommandContext(ctx, absolute, "auth", "status")
-	command.Dir, command.WaitDelay = home, time.Second
-	for key, value := range env {
-		command.Env = append(command.Environ(), key+"="+value)
+	auth := claude.ProbeAuth(ctx, absolute, home, env)
+	if auth.Mode != "" {
+		return new(true)
 	}
-	process.HideConsole(command)
-	var output cli.ProbeBuffer
-	command.Stdout = &output
-	exitCode := 0
-	if err := command.Run(); err != nil {
-		exited, ok := errors.AsType[*exec.ExitError](err)
-		if !ok || ctx.Err() != nil {
-			return nil
-		}
-		exitCode = exited.ExitCode()
-	}
-	var status struct{ LoggedIn *bool }
-	if json.Unmarshal(output.Bytes(), &status) != nil || status.LoggedIn == nil ||
-		(*status.LoggedIn && exitCode != 0) || (!*status.LoggedIn && exitCode != 1) {
-		return nil
-	}
-	return status.LoggedIn
+	return auth.SignedIn
 }
 
 func applicationDirectories(home string) []string {

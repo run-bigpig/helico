@@ -93,6 +93,8 @@ export function Popover({ label, onClose, align = 'start', side = 'below', child
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        // A child action dialog owns Escape even if disabling its form moved focus to the body.
+        if (panel.current?.querySelector('dialog[open]')) return
         // Inside a modal dialog, Escape should close only this panel.
         event.preventDefault()
         anchor?.querySelector<HTMLElement>('[aria-haspopup]')?.focus()

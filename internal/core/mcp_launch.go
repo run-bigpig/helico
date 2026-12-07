@@ -19,16 +19,16 @@ var helicoMCPReadTools = []string{
 	"history_list", "history_read", "user_todo_list", "user_todo_add", "user_todo_check",
 }
 
-func (s *Server) codexMCPArgs(ctx context.Context, launch store.ChatLaunch, options taskChatOptions) ([]string, error) {
+func (s *Server) codexMCPServers(ctx context.Context, launch store.ChatLaunch, options taskChatOptions) ([]codex.MCPServer, error) {
 	servers, err := s.agentMCPServers(ctx, launch, options)
 	if err != nil {
-		return codex.AppServerArgs(nil), err
+		return nil, err
 	}
-	configs := make([]string, 0, len(servers))
+	configs := make([]codex.MCPServer, 0, len(servers))
 	for _, server := range servers {
-		configs = append(configs, codex.MCPConfig(server.Name, server.Command, server.Args))
+		configs = append(configs, codex.MCPServer{Name: server.Name, Command: server.Command, Args: server.Args})
 	}
-	return codex.AppServerArgs(configs), nil
+	return configs, nil
 }
 
 type agentMCPServer struct {

@@ -20,17 +20,6 @@
 :root .app[data-framed] .workspace > :last-child { border-top-right-radius: var(--radius-lg); border-bottom-right-radius: var(--radius-lg); }
 :root .app[data-framed] .workspace > .side-panel-separator { margin-top: 0; }
 
-/* On a backdrop the sidebar takes the frame's ink; the list is on the card, in the window's own. */
-:root[data-backdrop] .app[data-framed] .sidebar-conversations {
-  color-scheme: var(--root-scheme);
-  color: var(--text);
-  --bg: var(--root-bg);
-  --surface: var(--root-surface);
-  --border: var(--root-border);
-  --border-2: var(--root-border-2);
-  --shadow: var(--root-shadow);
-}
-
 /* The title bar: the brand keeps its corner, the search fills the middle, the rest goes to the end. */
 .title-bar {
   position: fixed;

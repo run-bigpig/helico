@@ -21,21 +21,23 @@ type LoginOwner struct {
 
 type pendingPrompt struct {
 	id       string
-	answer   chan string
+	multiple bool
+	answer   chan any
 	answered bool
 }
 
 type loginFlow struct {
-	ref     Ref
-	id      string
-	owner   *LoginOwner
-	ctx     context.Context
-	cancel  context.CancelCauseFunc
-	prompts sync.Mutex
-	pending *pendingPrompt
+	ref                 Ref
+	id                  string
+	owner               *LoginOwner
+	ctx                 context.Context
+	cancel              context.CancelCauseFunc
+	supportsMultiSelect bool
+	prompts             sync.Mutex
+	pending             *pendingPrompt
 }
 
-func (s *Service) Login(ctx context.Context, owner *LoginOwner, ref Ref, id string) error {
+func (s *Service) Login(ctx context.Context, owner *LoginOwner, ref Ref, id string, supportsMultiSelect bool) error {
 	provider, err := s.provider(ref.Provider)
 	if err != nil {
 		return err
@@ -59,7 +61,7 @@ func (s *Service) Login(ctx context.Context, owner *LoginOwner, ref Ref, id stri
 		return &plugin.Problem{Code: "not-configured", Message: "save the settings before signing in"}
 	}
 	ctx, cancel := context.WithCancelCause(ctx)
-	flow := &loginFlow{ref: ref, id: id, owner: owner, ctx: ctx, cancel: cancel}
+	flow := &loginFlow{ref: ref, id: id, owner: owner, ctx: ctx, cancel: cancel, supportsMultiSelect: supportsMultiSelect}
 	s.flows[id] = flow
 	stop := context.AfterFunc(s.ctx, func() { cancel(context.Cause(s.ctx)) })
 	if !s.background.start(s.ctx, func() {
@@ -74,7 +76,7 @@ func (s *Service) Login(ctx context.Context, owner *LoginOwner, ref Ref, id stri
 	return nil
 }
 
-func (s *Service) Answer(owner *LoginOwner, id, promptID, value string) error {
+func (s *Service) Answer(owner *LoginOwner, id, promptID string, value any) error {
 	flow, err := s.ownedFlow(owner, id)
 	if err != nil {
 		return err
@@ -83,6 +85,9 @@ func (s *Service) Answer(owner *LoginOwner, id, promptID, value string) error {
 	defer flow.prompts.Unlock()
 	if flow.pending == nil || flow.pending.id != promptID || flow.pending.answered || flow.ctx.Err() != nil {
 		return &plugin.Problem{Code: "login-stale", Message: "that question is no longer open"}
+	}
+	if _, multiple := value.([]string); multiple != flow.pending.multiple {
+		return &plugin.Problem{Code: "invalid-settings", Message: "the answer does not match the sign-in prompt"}
 	}
 	flow.pending.answered = true
 	flow.pending.answer <- value
@@ -129,7 +134,7 @@ func (s *Service) reset(ref Ref) {
 func (s *Service) runLogin(flow *loginFlow, provider plugins.Source, settings map[string]string) {
 	defer flow.cancel(nil)
 	raw, err := s.registry.SourceCall(flow.ctx, provider, pluginv1.Operation_OPERATION_LOGIN, map[string]any{
-		"source": provider.ID, "settings": settings,
+		"source": provider.ID, "settings": settings, "supportsMultiSelect": flow.supportsMultiSelect,
 	}, flow)
 	var result struct {
 		Credential store.Credential
@@ -189,8 +194,16 @@ func (flow *loginFlow) Notify(ctx context.Context, body json.RawMessage) error {
 
 func (flow *loginFlow) Prompt(ctx context.Context, body json.RawMessage) (json.RawMessage, error) {
 	var prompt struct{ Kind, Label string }
-	if json.Unmarshal(body, &prompt) != nil || prompt.Label == "" ||
-		prompt.Kind != "text" && prompt.Kind != "secret" && prompt.Kind != "select" {
+	if json.Unmarshal(body, &prompt) != nil || prompt.Label == "" {
+		return nil, errors.New("invalid source sign-in prompt")
+	}
+	switch prompt.Kind {
+	case "text", "secret", "select":
+	case "multi-select":
+		if !flow.supportsMultiSelect {
+			return nil, errors.New("the sign-in client does not support multiple choices")
+		}
+	default:
 		return nil, errors.New("invalid source sign-in prompt")
 	}
 	flow.prompts.Lock()
@@ -198,7 +211,7 @@ func (flow *loginFlow) Prompt(ctx context.Context, body json.RawMessage) (json.R
 		flow.prompts.Unlock()
 		return nil, errors.New("another sign-in prompt is in progress or the flow was cancelled")
 	}
-	waiter := &pendingPrompt{id: uuid.NewString(), answer: make(chan string, 1)}
+	waiter := &pendingPrompt{id: uuid.NewString(), multiple: prompt.Kind == "multi-select", answer: make(chan any, 1)}
 	flow.pending = waiter
 	flow.prompts.Unlock()
 	defer func() {

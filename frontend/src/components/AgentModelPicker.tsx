@@ -18,7 +18,7 @@ export function AgentModelPicker({ catalog, choice, onChange, size, placement = 
 }) {
   const { defaultModel, modelId, effort } = resolveModel(catalog, choice)
   if (!catalog?.models.length) {
-    return <ChatPicker label={t('AgentModelPicker.model')} value="" placeholder={catalog === undefined ? t('AgentModelPicker.loadingModels') : t('AgentModelPicker.agentDefaultModel')} options={[]} disabled size={size} onChange={() => {}} />
+    return <ChatPicker appearance="model" label={t('AgentModelPicker.model')} value="" placeholder={catalog === undefined ? t('AgentModelPicker.loadingModels') : t('AgentModelPicker.agentDefaultModel')} options={[]} disabled size={size} onChange={() => {}} />
   }
   const current = modelId ?? defaultModel?.id
   return (

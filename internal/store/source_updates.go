@@ -316,7 +316,8 @@ func (s *Store) ApplyWatchedSourceSnapshot(ctx context.Context, taskID string, s
 		}
 		var previous *protocol.SourceSnapshot
 		if json.Unmarshal(task.SourceSnapshot, &previous) == nil && previous != nil &&
-			(previous.FetchedAt > snapshot.FetchedAt || previous.Markdown == snapshot.Markdown) {
+			(previous.FetchedAt > snapshot.FetchedAt ||
+				(previous.Markdown == snapshot.Markdown && previous.InlineMarkdown == snapshot.InlineMarkdown)) {
 			return nil
 		}
 		task.SourceSnapshot, task.UpdatedAt = body, s.now()

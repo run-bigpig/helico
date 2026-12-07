@@ -2,11 +2,10 @@ import { getLocale, t } from '../i18n'
 import { useCallback, useRef, useState, type FormEvent } from 'react'
 import { AGENT_KINDS, DEFAULT_ACCOUNT, accountUsage, accountsSupported, activeAccount, agentDescriptor, type AccountKey, type AgentAccount, type AgentKind } from '@helico/protocol'
 import { activateAccount, addAccount, removeAccount, renameAccount, setAccountAutoSwitch, setAccountKey, setSettingsOpen, signInAccount, useAccountKeysSupported, useCore } from '../core-store'
-import { accountName, accountsOf } from '../agent-accounts'
+import { accountDetail, accountName, accountsOf } from '../agent-accounts'
 import { filesHere } from '../desktop-bridge'
 import { agentLabel } from '../labels'
 import { SettingsQuotaReadout } from './SettingsQuotaReadout'
-import { accountDetail } from './AccountPicker'
 import { SettingsEmptyState } from './SettingsEmptyState'
 import { ContextMenu, type MenuPoint } from './ContextMenu'
 import { AgentIcon, MoreIcon, PersonIcon } from './icons'
@@ -14,10 +13,10 @@ import { SettingsGroup, SettingsRow, Toggle } from './SettingsControls'
 
 function UsageSummary({ account }: { account: AgentAccount }) {
   const usage = useCore((s) => accountUsage(s.accountUsage, account.agent, account.id))
-  // An agent whose usage core never reads (CodeBuddy's) has nothing to wait for.
-  const read = useCore((s) => s.accountUsage.some((each) => each.agent === account.agent))
-  if (!account.signedIn || (!usage && !read)) return null
-  return <SettingsQuotaReadout usage={usage} />
+  if (!account.signedIn || (!usage && account.agent !== 'codex' && account.agent !== 'claude')) return null
+  return <div className="account-quota" role="group" aria-label={t('SettingsPage.usageQuota')}>
+    <SettingsQuotaReadout usage={usage} />
+  </div>
 }
 
 // An API key and the edition it is for, with a name when adding: the key is sent once and never shown again.
@@ -65,7 +64,7 @@ function AccountRow({ account, active }: { account: AgentAccount; active: boolea
   const keyed = Boolean(account.edition)
   // A key account signs in again by being given a key.
   const signIn = () => keyed ? setRekeying(true) : void act(() => signInAccount(account.agent, account.id))
-  const detail = [accountDetail(account), account.plan].filter(Boolean).join(' · ')
+  const detail = [accountDetail(account), account.plan && t('AgentAccounts.plan', { plan: account.plan })].filter(Boolean).join(' · ')
   const trigger = useRef<HTMLButtonElement>(null)
   const [menu, setMenu] = useState<MenuPoint | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
@@ -189,13 +188,6 @@ export function AgentAccountSettings() {
   return (
     <div className="account-settings">
       {serverNote}
-      <SettingsGroup>
-        <SettingsRow
-          label={t('AgentAccounts.autoSwitch')}
-          description={t('AgentAccounts.autoSwitchDescription')}
-          control={(labelId) => <Toggle labelId={labelId} checked={accounts.autoSwitch} onChange={(next) => void setAccountAutoSwitch(next)} />}
-        />
-      </SettingsGroup>
       {agents.map((agent) => {
         const own = accountsOf(accounts, agent)
         const active = activeAccount(accounts, agent)
@@ -210,6 +202,13 @@ export function AgentAccountSettings() {
           </div>
         </section>
       })}
+      <SettingsGroup>
+        <SettingsRow
+          label={t('AgentAccounts.autoSwitch')}
+          description={t('AgentAccounts.autoSwitchDescription')}
+          control={(labelId) => <Toggle labelId={labelId} checked={accounts.autoSwitch} onChange={(next) => void setAccountAutoSwitch(next)} />}
+        />
+      </SettingsGroup>
       <details className="settings-disclosure"><summary>{t('SettingsPage.accountSwitchingHelp')}</summary><p>{t('AgentAccounts.intro')}</p></details>
     </div>
   )

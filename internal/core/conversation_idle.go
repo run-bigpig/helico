@@ -4,6 +4,8 @@ import (
 	"context"
 	"log"
 	"time"
+
+	"helico/internal/daemon"
 )
 
 const idleChatDelay = 30 * time.Minute
@@ -38,24 +40,32 @@ func (s *Server) releaseIdleChats(ctx context.Context, before int64) int {
 		if ctx.Err() != nil {
 			return false
 		}
-		stage := value.(*chatSession)
-		stage.mu.Lock()
-		_, launching := s.chatLaunching.Load(stage.conversationID)
-		idle := stage.source == conn && !stage.starting && !stage.handoffStarting && !stage.stopping && !stage.exited &&
-			!launching && stage.chat.ready() && stage.activity() == "idle" && len(stage.chat.queue) == 0 &&
-			(before == 0 || stage.chat.lastActive < before)
-		if idle {
-			stage.stopping = true
-		}
-		stage.mu.Unlock()
-		if idle {
-			if _, err := s.waitForChatStop(ctx, conn, stage); err == nil {
-				released++
-			} else if ctx.Err() == nil {
-				log.Printf("Release idle agent %s: %v", stage.conversationID, err)
-			}
+		if s.releaseIdleChat(ctx, conn, value.(*chatSession), before) {
+			released++
 		}
 		return true
 	})
 	return released
+}
+
+func (s *Server) releaseIdleChat(ctx context.Context, conn *daemon.Client, stage *chatSession, before int64) bool {
+	stage.mu.Lock()
+	_, launching := s.chatLaunching.Load(stage.conversationID)
+	idle := stage.source == conn && !stage.starting && !stage.handoffStarting && !stage.stopping && !stage.exited &&
+		!launching && stage.chat.ready() && stage.activity() == "idle" && len(stage.chat.queue) == 0 &&
+		(before == 0 || stage.chat.lastActive < before)
+	if idle {
+		stage.stopping = true
+	}
+	stage.mu.Unlock()
+	if !idle {
+		return false
+	}
+	if _, err := s.waitForChatStop(ctx, conn, stage); err != nil {
+		if ctx.Err() == nil {
+			log.Printf("Release idle agent %s: %v", stage.conversationID, err)
+		}
+		return false
+	}
+	return true
 }

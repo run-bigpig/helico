@@ -7,7 +7,7 @@ import { agentLabel } from '../labels'
 import { ArrowUpIcon, ChevronDownIcon } from './icons'
 import { ChatMarkdown } from './ChatMarkdown'
 import { Popover } from './Popover'
-import { SettingsRow, Toggle } from './SettingsControls'
+import { SettingsGroup, SettingsRow, Toggle } from './SettingsControls'
 
 const ERROR_TEXT: Record<string, () => string> = {
   'download-failed': () => t('AppUpdate.errorDownload'),
@@ -158,7 +158,7 @@ function statusText(state: UpdateState): string {
 
 // Under 关于: where the app stands against the latest release, a check on demand, and whether
 // pre-releases count.
-export function UpdateSettings() {
+export function UpdateSettings({ version }: { version: string }) {
   const [savingAutomatic, setSavingAutomatic] = useState(false)
   const [automaticError, setAutomaticError] = useState(false)
   const changeAutomatic = async (value: boolean) => {
@@ -169,38 +169,38 @@ export function UpdateSettings() {
     finally { setSavingAutomatic(false) }
   }
   const state = useUpdate((s) => s.state)
-  if (!state) return null
-  const skipped = state.latest !== null && state.latest.version === state.skipped
-  const checked = state.checkedAt === null ? null : new Date(state.checkedAt).toLocaleString()
+  const skipped = state?.latest && state.latest.version === state.skipped
+  const checked = state?.checkedAt == null ? null : new Date(state.checkedAt).toLocaleString()
   return (
     <>
-      <SettingsRow
-        label={t('AppUpdate.updates')}
-        description={[t('AppUpdate.updatesDescription'), checked && t('AppUpdate.lastChecked', { time: checked })].filter(Boolean).join(' ')}
-        control={() => (
-          <span className="update-settings-status">
-            <span className="muted">{statusText(state)}</span>
-            {skipped && <button type="button" className="button" onClick={() => skipUpdate(null)}>{t('AppUpdate.unskip')}</button>}
-            <button type="button" className="button" disabled={state.status === 'checking' || state.status === 'downloading' || state.status === 'installing'} onClick={checkForUpdate}>{t('AppUpdate.checkNow')}</button>
-          </span>
-        )}
-      />
-      {state.latest && !skipped && (
-        <div className="update-settings-actions">
-          <UpdateActions state={state} />
-        </div>
-      )}
-      <SettingsRow
-        label={t('AppUpdate.automatic')}
-        description={t('AppUpdate.automaticDescription')}
-        control={(labelId) => <Toggle labelId={labelId} checked={state.automatic} disabled={savingAutomatic || state.status === 'installing' || !window.helico?.setUpdateAutomatic} onChange={(value) => void changeAutomatic(value)} />}
-      />
-      {automaticError && <p className="update-error" role="alert">{t('AppUpdate.automaticSaveFailed')}</p>}
-      <SettingsRow
-        label={t('AppUpdate.prerelease')}
-        description={t('AppUpdate.prereleaseDescription')}
-        control={(labelId) => <Toggle labelId={labelId} checked={state.prerelease} onChange={setUpdatePrerelease} />}
-      />
+      <SettingsGroup title={t('AppUpdate.versions')}>
+        <SettingsRow label={t('SettingsPage.desktopVersion')} control={() => <span className="mono">{version}</span>} />
+        {state && <>
+          <SettingsRow
+            label={t('AppUpdate.updates')}
+            description={checked && t('AppUpdate.lastChecked', { time: checked })}
+            control={() => <div className="settings-inline-actions update-settings-status">
+              <span className="muted" role="status">{statusText(state)}</span>
+              {skipped && <button type="button" className="button" onClick={() => skipUpdate(null)}>{t('AppUpdate.unskip')}</button>}
+              <button type="button" className="button" disabled={state.status === 'checking' || state.status === 'downloading' || state.status === 'installing'} onClick={checkForUpdate}>{t('AppUpdate.checkNow')}</button>
+            </div>}
+          />
+          {state.latest && !skipped && <div className="update-settings-actions"><UpdateActions state={state} /></div>}
+        </>}
+      </SettingsGroup>
+      {state && <SettingsGroup title={t('AppUpdate.preferences')}>
+        <SettingsRow
+          label={t('AppUpdate.automatic')}
+          description={t('AppUpdate.automaticDescription')}
+          control={(labelId) => <Toggle labelId={labelId} checked={state.automatic} disabled={savingAutomatic || state.status === 'installing' || !window.helico?.setUpdateAutomatic} onChange={(value) => void changeAutomatic(value)} />}
+        />
+        {automaticError && <p className="update-error" role="alert">{t('AppUpdate.automaticSaveFailed')}</p>}
+        <SettingsRow
+          label={t('AppUpdate.prerelease')}
+          description={t('AppUpdate.prereleaseDescription')}
+          control={(labelId) => <Toggle labelId={labelId} checked={state.prerelease} onChange={setUpdatePrerelease} />}
+        />
+      </SettingsGroup>}
     </>
   )
 }

@@ -1,3 +1,4 @@
+import { useModalDialog } from '../use-modal-dialog'
 import { localized, t, tr } from '../i18n'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { agentDescriptor, HOURLY_EVERY, nextOccurrence, RoutineAgent, type AgentKind, type ChatCatalog, type Routine, type RoutineFields, type RoutineSchedule } from '@helico/protocol'
@@ -10,12 +11,16 @@ import { createRoutine, AUTO_AGENT_LABEL, updateRoutine, WEEKDAY_LABEL } from '.
 import { scheduleTime, UNATTENDED_LABEL } from '../schedules'
 import { AgentQuotaHint } from './AgentQuota'
 import { ChatAddMenu, ChatImageStrip, useComposerImages } from './ChatImages'
+import { BoundModelPicker } from './BoundModelPicker'
 import { effortLabel } from './ChatOptionsBar'
-import { ChatModelPicker, ChatPicker } from './ChatPicker'
+import { ChatModelPicker, ChatPicker, modelMeta } from './ChatPicker'
 import { ProjectPicker } from './ProjectPicker'
 import { SettingsLink } from './SchedulePicker'
 import { Segmented } from './SettingsControls'
 import { useOccludesBrowser } from '../browser-occlusion'
+import { CloseIcon } from './icons'
+import { Spinner } from './Spinner'
+import './automation.css'
 
 type Kind = RoutineSchedule['kind']
 const KIND_OPTIONS: readonly { value: Kind; label: string }[] = localized(() => ([
@@ -49,8 +54,8 @@ function scheduleFrom(kind: Kind, time: string, days: readonly number[], every: 
 export function RoutineEditor({ routine, template = null, onClose }: { routine: Routine | null; template?: RoutineTemplate | null; onClose: () => void }) {
   const submitKey = useShortcutLabel('submit-form')
   useOccludesBrowser()
-  const dialog = useRef<HTMLDialogElement>(null)
   const titleInput = useRef<HTMLInputElement>(null)
+  const dialog = useModalDialog(titleInput, '.routines-page .agents-page-header .button.primary')
   const ids = useId()
   const error = useCore((s) => s.error)
   const connected = useCore((s) => s.connection === 'connected')
@@ -62,6 +67,9 @@ export function RoutineEditor({ routine, template = null, onClose }: { routine: 
   const [text, setText] = useState(routine?.target.text ?? template?.text ?? '')
   const [agent, setAgent] = useState<RoutineAgent>(routine?.target.agent ?? installed[0] ?? 'auto')
   const [projectPaths, setProjectPaths] = useState<string[]>(routine?.target.projectPaths ?? [])
+  const bindingsSupported = rpc?.features.includes('agent-model-bindings') ?? false
+  const defaults = useCore((s) => s.accounts?.defaultModels)
+  const [modelProvider, setModelProvider] = useState<string | null>(routine?.target.modelProvider ?? null)
   const [model, setModel] = useState<string | null>(routine?.target.model ?? null)
   const [effort, setEffort] = useState<string | null>(routine?.target.effort ?? null)
   const [catalogs, setCatalogs] = useState<Partial<Record<AgentKind, ChatCatalog | null>>>({})
@@ -77,11 +85,7 @@ export function RoutineEditor({ routine, template = null, onClose }: { routine: 
   useEffect(() => {
     // Sizes are not kept with the routine; the strip shows them by their ids alone.
     if (routine?.target.images?.length) attached.setImages(routine.target.images.map((id) => ({ id, width: 0, height: 0 })))
-    const element = dialog.current
-    if (element && !element.open) element.showModal()
-    titleInput.current?.focus()
     dismissError()
-    return () => element?.close()
     // Once, on opening.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -101,7 +105,8 @@ export function RoutineEditor({ routine, template = null, onClose }: { routine: 
   const efforts = catalog?.models.find((each) => each.id === modelId)?.efforts ?? []
   const chosenEffort = effort && efforts.includes(effort) ? effort : null
   const hasPrompt = text.trim() !== '' || attached.images.length > 0
-  const validSchedule = kind === 'manual' || (kind === 'weekly' ? days.length > 0 : true)
+  const validSchedule = kind === 'manual' || next !== null
+  const scheduleError = kind === 'weekly' && days.length === 0 ? t('RoutineEditor.chooseAWeekday') : t('RoutineEditor.chooseTime')
   const canSubmit = connected && !busy && attached.uploading === 0 && hasPrompt && validSchedule
 
   async function submit() {
@@ -119,7 +124,8 @@ export function RoutineEditor({ routine, template = null, onClose }: { routine: 
         text: text.trim(),
         ...(attached.images.length ? { images: attached.images.map((image) => image.id) } : {}),
         ...(agent !== 'auto' && model ? { model } : {}),
-        ...(agent !== 'auto' && chosenEffort ? { effort: chosenEffort } : {})
+        ...(agent !== 'auto' && modelProvider ? { modelProvider } : {}),
+        ...(agent !== 'auto' && (bindingsSupported ? effort : chosenEffort) ? { effort: (bindingsSupported ? effort : chosenEffort)! } : {})
       }
     }
     const saved = routine ? await updateRoutine(routine.id, fields) : await createRoutine(fields)
@@ -151,49 +157,68 @@ export function RoutineEditor({ routine, template = null, onClose }: { routine: 
       onKeyDown={onKeyDown}
       onClick={onBackdrop}
     >
-      <div className="modal-body">
+      <div className="modal-body modal-layout">
         <header className="modal-header">
           <h2 id={`${ids}-heading`}>{routine ? t('RoutineEditor.editRoutine') : t('RoutineEditor.newRoutine')}</h2>
-          <button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} onClick={onClose}>×</button>
+          <button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} onClick={onClose}><CloseIcon /></button>
         </header>
+        <div className="modal-scroll">
+          <label className="modal-field">
+            <span className="modal-label">{tr('RoutineEditor.name', { value1: <span className="modal-optional">{t('RoutineEditor.useTheFirstInstructionLineIfEmpty')}</span> })}</span>
+            <input ref={titleInput} className="input modal-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('RoutineEditor.forExampleDailyCodeReview')} maxLength={200} />
+          </label>
 
-        <label className="modal-field">
-          <span className="modal-label">{tr('RoutineEditor.name', { value1: <span className="modal-optional">{t('RoutineEditor.useTheFirstInstructionLineIfEmpty')}</span> })}</span>
-          <input ref={titleInput} className="input modal-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('RoutineEditor.forExampleDailyCodeReview')} maxLength={200} />
-        </label>
-
-        <div className="modal-field">
-          <span className="modal-label" id={`${ids}-prompt`}>{t('RoutineEditor.whatAgentShouldDoEachRun')}</span>
-          <div className="chat-input-card routine-editor-card" {...attached.dropProps} onDragOver={attached.handlers.onDragOver} onDrop={attached.handlers.onDrop}>
-            <ChatImageStrip images={attached.images} uploading={attached.uploading} onRemove={attached.remove} />
-            <textarea
-              className="chat-input routine-editor-prompt"
-              aria-labelledby={`${ids}-prompt`}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onPaste={attached.handlers.onPaste}
-              placeholder={t('RoutineEditor.writeInstructionsAsInChatEachScheduledRun')}
-              rows={4}
-            />
-            <div className="chat-options routine-editor-options">
-              <ChatAddMenu disabled={busy} onAdd={attached.add} />
-              <ChatPicker
-                label="agent"
-                value={agent}
-                placeholder="agent"
-                options={[
-                  ...installed.map((kind) => ({ value: kind, label: agentLabel(kind) })),
-                  { value: 'auto', label: AUTO_AGENT_LABEL(), description: t('RoutineEditor.useAnAgentWithAvailableQuotaWhenDue') }
-                ]}
-                disabled={busy}
-                onChange={(value) => {
-                  const picked = RoutineAgent.safeParse(value)
-                  if (picked.success) setAgent(picked.data)
-                }}
+          <div className="modal-field">
+            <span className="modal-label" id={`${ids}-prompt`}>{t('RoutineEditor.whatAgentShouldDoEachRun')}</span>
+            <div className="chat-input-card routine-editor-card" {...attached.dropProps} onDragOver={attached.handlers.onDragOver} onDrop={attached.handlers.onDrop}>
+              <ChatImageStrip images={attached.images} uploading={attached.uploading} onRemove={attached.remove} />
+              <textarea
+                className="chat-input routine-editor-prompt"
+                aria-labelledby={`${ids}-prompt`}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onPaste={attached.handlers.onPaste}
+                placeholder={t('RoutineEditor.writeInstructionsAsInChatEachScheduledRun')}
+                rows={4}
               />
-              {agent !== 'auto' && optionsSupported && catalog && (
-                <ChatModelPicker
-                  models={catalog.models.map((each) => ({ value: each.id, label: each.label, description: each.description, efforts: each.efforts.map((one) => ({ value: one, label: effortLabel(one) })) }))}
+              <div className="routine-editor-attachments"><ChatAddMenu disabled={busy} onAdd={attached.add} /></div>
+            </div>
+          </div>
+
+          <section className="routine-editor-config" aria-labelledby={`${ids}-config`}>
+            <h3 id={`${ids}-config`}>{t('RoutineEditor.execution')}</h3>
+            <div className="routine-editor-fields">
+              <div className="modal-field">
+                <span className="modal-label">{t('AgentProfiles.engine')}</span>
+                <ChatPicker
+                  label={t('AgentProfiles.engine')}
+                  size="field"
+                  placement="below"
+                  value={agent}
+                  placeholder={agent === 'auto' ? AUTO_AGENT_LABEL() : agentLabel(agent)}
+                  options={[
+                    ...installed.map((kind) => ({ value: kind, label: agentLabel(kind) })),
+                    { value: 'auto', label: AUTO_AGENT_LABEL(), description: t('RoutineEditor.useAnAgentWithAvailableQuotaWhenDue') }
+                  ]}
+                  disabled={busy}
+                  onChange={(value) => {
+                    const picked = RoutineAgent.safeParse(value)
+                    if (picked.success && picked.data !== agent) { setAgent(picked.data); setModel(null); setEffort(null); setModelProvider(null) }
+                  }}
+                />
+                {agent !== 'auto' && !(modelProvider ?? (!model ? defaults?.[agent]?.modelProvider : null)) && <AgentQuotaHint agent={agent} className="routine-editor-quota" />}
+                {agent === 'auto' && <span className="muted routine-editor-note">{t('RoutineEditor.useWhicheverAgentHasAvailableQuotaWhenDue')}</span>}
+              </div>
+              {agent !== 'auto' && optionsSupported && <div className="modal-field">
+                <span className="modal-label">{t('ChatPicker.modelAndReasoningEffort')}</span>
+                {bindingsSupported ? <BoundModelPicker agent={agent} size="field" disabled={busy}
+                  binding={model ? { model, modelProvider, effort } : null} legacyProvider={modelProvider}
+                  onChange={(binding) => { setModel(binding?.model ?? null); setModelProvider(binding?.modelProvider ?? null); setEffort(binding?.effort ?? null) }}
+                /> : catalog?.models.length ? <ChatModelPicker
+                  size="field"
+                  align="start"
+                  placement="below"
+                  models={catalog.models.map((each) => ({ value: each.id, label: each.label, description: each.description, suffix: modelMeta(each), efforts: each.efforts.map((one) => ({ value: one, label: effortLabel(one) })) }))}
                   model={modelId}
                   effort={chosenEffort}
                   disabled={busy}
@@ -203,51 +228,54 @@ export function RoutineEditor({ routine, template = null, onClose }: { routine: 
                     if (effort && !picked?.efforts.includes(effort)) setEffort(null)
                   }}
                   onEffort={setEffort}
-                />
+                /> : <ChatPicker appearance="model" size="field" label={t('AgentModelPicker.model')} value={model} placeholder={catalog === undefined ? t('AgentModelPicker.loadingModels') : model ?? t('AgentModelPicker.agentDefaultModel')} options={[]} disabled onChange={() => {}} />}
+              </div>}
+              <div className="modal-field routine-editor-projects">
+                <span className="modal-label">{t('RoutineEditor.projects')}</span>
+                <ProjectPicker projects={projectPaths.map((path) => ({ path, worktreePath: null }))} onChange={setProjectPaths} locked={busy} />
+              </div>
+            </div>
+          </section>
+
+          <div className="modal-field routine-editor-schedule">
+            <span className="modal-label" id={`${ids}-when`}>{t('RoutineEditor.when')}</span>
+            <Segmented labelId={`${ids}-when`} value={kind} options={KIND_OPTIONS} onChange={setKind} />
+            <div className="routine-editor-when">
+              {(kind === 'daily' || kind === 'weekdays' || kind === 'weekly') && (
+                <input type="time" className="input routine-editor-time" aria-label={t('RoutineEditor.time')} value={time} onChange={(e) => setTime(e.target.value)} />
               )}
-              {agent !== 'auto' && <AgentQuotaHint agent={agent} className="routine-editor-quota" />}
-              <span className="chat-dock-spacer" />
-              <ProjectPicker projects={projectPaths.map((path) => ({ path, worktreePath: null }))} onChange={setProjectPaths} locked={busy} />
+              {kind === 'weekly' && (
+                <div className="routine-editor-days" role="group" aria-label={t('RoutineEditor.weekday')}>
+                  {WEEK.map((day) => (
+                    <button key={day} type="button" role="checkbox" aria-checked={days.includes(day)} className="weekday-toggle" onClick={() => toggleDay(day)}>
+                      {WEEKDAY_LABEL[day]}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {kind === 'hourly' && (
+                <div className="routine-editor-every">{tr('RoutineEditor.everyHoursStartingAtMidnight', { value1: <ChatPicker
+                  label={t('RoutineEditor.hourly')} size="large" value={String(every)} placeholder="1"
+                  options={HOURLY_EVERY.map((count) => ({ value: String(count), label: String(count) }))}
+                  onChange={(value) => { const count = HOURLY_EVERY.find((option) => String(option) === value); if (count !== undefined) setEvery(count) }}
+                /> })}</div>
+              )}
+              <span className="muted routine-editor-note">
+                {kind === 'manual' ? t('RoutineEditor.runsOnlyWhenYouClickRunNow') : next === null ? scheduleError : t('RoutineEditor.next', { value1: scheduleTime(next, Date.now()) })}
+              </span>
             </div>
           </div>
-          {agent === 'auto' && <span className="muted routine-editor-note">{t('RoutineEditor.useWhicheverAgentHasAvailableQuotaWhenDue')}</span>}
+
+          <p className="muted routine-editor-mode">{tr('RoutineEditor.runsUnattendedInModeNothingRunsWhileThe', { value1: UNATTENDED_LABEL[mode], value2: <SettingsLink /> })}</p>
+
+          {error && <p className="modal-error" role="alert">{error}</p>}
         </div>
-
-        <div className="modal-field">
-          <span className="modal-label" id={`${ids}-when`}>{t('RoutineEditor.when')}</span>
-          <Segmented labelId={`${ids}-when`} value={kind} options={KIND_OPTIONS} onChange={setKind} />
-          <div className="routine-editor-when">
-            {(kind === 'daily' || kind === 'weekdays' || kind === 'weekly') && (
-              <input type="time" className="input routine-editor-time" aria-label={t('RoutineEditor.time')} value={time} onChange={(e) => setTime(e.target.value)} />
-            )}
-            {kind === 'weekly' && (
-              <div className="routine-editor-days" role="group" aria-label={t('RoutineEditor.weekday')}>
-                {WEEK.map((day) => (
-                  <button key={day} type="button" role="checkbox" aria-checked={days.includes(day)} className="weekday-toggle" onClick={() => toggleDay(day)}>
-                    {WEEKDAY_LABEL[day]}
-                  </button>
-                ))}
-              </div>
-            )}
-            {kind === 'hourly' && (
-              <label className="routine-editor-every">{tr('RoutineEditor.everyHoursStartingAtMidnight', { value1: <select className="input" value={every} onChange={(e) => setEvery(Number(e.target.value))}>
-                  {HOURLY_EVERY.map((count) => <option key={count} value={count}>{count}</option>)}
-                </select> })}</label>
-            )}
-            <span className="muted routine-editor-note">
-              {kind === 'manual' ? t('RoutineEditor.runsOnlyWhenYouClickRunNow') : next === null ? t('RoutineEditor.chooseAWeekday') : t('RoutineEditor.next', { value1: scheduleTime(next, Date.now()) })}
-            </span>
-          </div>
-        </div>
-
-        <p className="muted routine-editor-mode">{tr('RoutineEditor.runsUnattendedInModeNothingRunsWhileThe', { value1: UNATTENDED_LABEL[mode], value2: <SettingsLink /> })}</p>
-
-        {error && <p className="modal-error" role="alert">{error}</p>}
 
         <footer className="modal-footer">
           <button type="button" className="button" onClick={onClose}>{t('ChatCommandSettings.cancel')}</button>
           <button type="button" className="button primary modal-submit" disabled={!canSubmit} onClick={() => void submit()}>
-            {routine ? t('FileEditor.save') : t('RoutineEditor.create')}
+            {busy && <Spinner />}
+            {busy ? t('McpSettingsSection.saving') : routine ? t('FileEditor.save') : t('RoutineEditor.create')}
             {submitKey && <kbd>{submitKey}</kbd>}
           </button>
         </footer>

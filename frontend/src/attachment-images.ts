@@ -1,6 +1,7 @@
 import { t } from './i18n'
 import { useEffect, useState, type ClipboardEvent, type Dispatch, type SetStateAction } from 'react'
-import { ATTACHMENT_CHUNK_BYTES, IMAGE_MIME_TYPES, MAX_ATTACHMENT_BYTES, MAX_IMAGE_NAME_LENGTH, type TaskImage } from '@helico/protocol'
+import { markdownLanguage } from '@codemirror/lang-markdown'
+import { ATTACHMENT_CHUNK_BYTES, IMAGE_MIME_TYPES, MAX_ATTACHMENT_BYTES, MAX_IMAGE_NAME_LENGTH, type SourceSnapshot, type TaskImage } from '@helico/protocol'
 import { base64ToBytes, bytesToBase64 } from './base64'
 import { perform, useCore } from './core-store'
 import { ImageCache } from './image-cache'
@@ -22,19 +23,35 @@ async function loadImage(id: string): Promise<string | null> {
 
 const cache = new ImageCache(loadImage, (url) => URL.revokeObjectURL(url))
 
-export function useImageUrl(id: string): string | null {
-  const [url, setUrl] = useState<string | null>(null)
+export function acquireImageUrl(id: string) {
+  return cache.acquire(id)
+}
+
+export function sourceGalleryImages(snapshot: SourceSnapshot) {
+  const markdown = snapshot.inlineMarkdown
+  if (!markdown || snapshot.images.length === 0) return snapshot.images
+  const inlineImages = new Set<string>()
+  markdownLanguage.parser.parse(markdown).iterate({ enter: (node) => {
+    if (node.name !== 'Image') return
+    const url = node.node.getChild('URL')
+    if (url) inlineImages.add(markdown.slice(url.from, url.to))
+  } })
+  return snapshot.images.filter(({ id }) => !inlineImages.has('helico-attachment:' + id))
+}
+
+export function useImageResource(id: string): { url: string | null; failed: boolean } {
+  const [loaded, setLoaded] = useState<{ id: string; url: string | null } | null>(null)
   useEffect(() => {
     // No id: the image comes from elsewhere (a file a reply names), not from core.
     if (!id) {
-      setUrl(null)
+      setLoaded(null)
       return
     }
     const handle = cache.acquire(id)
     let live = true
     void handle.url.then((loaded) => {
       if (live) {
-        setUrl(loaded)
+        setLoaded({ id, url: loaded })
       }
     })
     return () => {
@@ -42,11 +59,14 @@ export function useImageUrl(id: string): string | null {
       handle.release()
     }
   }, [id])
-  return url
+  return { url: loaded?.id === id ? loaded.url : null, failed: Boolean(id && loaded?.id === id && loaded.url === null) }
 }
 
-async function clipboardPng(url: string): Promise<Blob> {
-  const source = await (await fetch(url)).blob()
+export function useImageUrl(id: string): string | null {
+  return useImageResource(id).url
+}
+
+export async function imageAsPng(source: Blob): Promise<Blob> {
   if (source.type === 'image/png') return source
   const bitmap = await createImageBitmap(source)
   try {
@@ -63,7 +83,7 @@ async function clipboardPng(url: string): Promise<Blob> {
 // For a browser clipboard, start the write during the click and let ClipboardItem wait for
 // loading and conversion of JPEG, GIF or WebP images.
 export function copyImageToClipboard(url: string): Promise<void> {
-  const png = clipboardPng(url)
+  const png = fetch(url).then((response) => response.blob()).then(imageAsPng)
   const write = window.helico?.writeClipboardImage
   if (write) return png.then(async (blob) => {
     if (!await write(bytesToBase64(new Uint8Array(await blob.arrayBuffer())))) {

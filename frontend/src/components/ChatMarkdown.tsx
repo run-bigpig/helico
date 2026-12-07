@@ -68,7 +68,7 @@ function localImage(target: LinkTarget | null, roots: readonly string[]): LocalI
 }
 
 function viewerImage(image: LocalImage): ViewerImage {
-  return { id: image.src, name: image.path, width: 0, height: 0, src: image.src }
+  return { id: image.path, path: image.path, name: image.path.split(/[\\/]/).at(-1) ?? image.path, width: 0, height: 0, src: image.src }
 }
 
 // The viewer is a modal of its own; portaled, it never ends up inside the paragraph that opened it.

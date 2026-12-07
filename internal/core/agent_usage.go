@@ -182,8 +182,12 @@ func (s *Server) updateAgentUsage(reading agentUsage, sparse bool) {
 	}
 	if reading.Status == "ok" {
 		windows := reading.Windows
-		if sparse {
+		// Claude events report individual windows. Codex sends the current set of windows.
+		mergeWindows := sparse && reading.Agent == "claude"
+		if mergeWindows {
 			reading.Windows = slices.Clone(prior.Windows)
+		}
+		if sparse {
 			if reading.Plan == nil {
 				reading.Plan = prior.Plan
 			}
@@ -197,7 +201,7 @@ func (s *Server) updateAgentUsage(reading agentUsage, sparse bool) {
 				prior.Windows[previous].UsedPercent >= 100 && fresh.UsedPercent < 100 {
 				reading.refilledAt = reading.UpdatedAt
 			}
-			if sparse {
+			if mergeWindows {
 				if existing := slices.IndexFunc(reading.Windows, matches); existing >= 0 {
 					reading.Windows[existing] = fresh
 				} else {
@@ -403,12 +407,22 @@ func (s *Server) scheduleUsesModelProvider(ctx context.Context, run store.Schedu
 		}
 		if task.ConversationID == nil {
 			var options taskChatOptions
-			return json.Unmarshal(task.Launch, &options) == nil && options.ModelProvider != nil, nil
+			_ = json.Unmarshal(task.Launch, &options)
+			return s.resolveDefaultModel(derefText(task.Agent), options).ModelProvider != nil, nil
 		}
 		conversationID = *task.ConversationID
 	case "routine":
 		if run.ConversationID == nil {
-			return false, nil
+			routine, err := s.db.Routine(ctx, target.RoutineID)
+			if rejectionReason(err) == "routine-not-found" {
+				return false, nil
+			}
+			if err != nil {
+				return false, err
+			}
+			var configured routineTarget
+			_ = json.Unmarshal(routine.Target, &configured)
+			return s.resolveDefaultModel(run.Agent, taskChatOptions{Model: configured.Model, ModelProvider: configured.ModelProvider}).ModelProvider != nil, nil
 		}
 		conversationID = *run.ConversationID
 	default:
@@ -418,9 +432,9 @@ func (s *Server) scheduleUsesModelProvider(ctx context.Context, run store.Schedu
 	if rejectionReason(err) == "conversation-not-found" {
 		return false, nil
 	}
-	if err != nil || conversation.ModelProvider == nil {
+	if err != nil {
 		return false, err
 	}
-	view := s.conversationView(conversation)
-	return view.Route != nil && view.Route.Reason == "served", nil
+	_, route, _ := s.providerForConversation(ctx, conversation)
+	return route != nil && route.Reason != "agent-unsupported", nil
 }

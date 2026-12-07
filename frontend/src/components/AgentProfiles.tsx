@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { create } from 'zustand'
 import type { AgentProfileFields, AgentProfile } from '@helico/protocol'
 import { agentProfileTemplateSeed, type AgentProfileTemplate } from '../agent-profile-templates'
@@ -39,21 +39,22 @@ export function AgentsView() {
   const squadsSupported = useCore((state) => state.rpc?.features.includes('squads') ?? false)
   const tab = useCore((state) => state.agentProfilesTab)
   if (!supported) return <SquadsView />
-  return <section className="agents-hub">
-    <nav className="agents-tabs" aria-label={t('AgentProfiles.title')}>
+  const navigation = (
+    <nav className="agents-tabs" aria-label={t('Navigation.collaboration')}>
       <div className="agents-tabs-inner">
         <button type="button" className="button ghost" aria-pressed={tab === 'profiles'} onClick={() => useCore.setState({ agentProfilesTab: 'profiles' })}>{t('AgentProfiles.roles')}</button>
         {squadsSupported && <button type="button" className="button ghost" aria-pressed={tab === 'squads'} onClick={() => useCore.setState({ agentProfilesTab: 'squads' })}>{t('Squads.developmentSquads')}</button>}
       </div>
     </nav>
-    {tab === 'squads' && squadsSupported ? <SquadsView /> : <ProfilesView />}
+  )
+  return <section className="agents-hub">
+    {tab === 'squads' && squadsSupported ? <SquadsView navigation={navigation} /> : <ProfilesView navigation={navigation} />}
   </section>
 }
 
-function ProfilesView() {
+function ProfilesView({ navigation }: { navigation: ReactNode }) {
   const installed = useInstalledAgents()
   const profiles = useCore((state) => state.agentProfiles)
-  const squads = useCore((state) => state.squads)
   const pinned = usePreferences((state) => state.pinnedAgentIds)
   const channels = useChannels()
   const [tab, setTab] = useState<'active' | 'archived'>('active')
@@ -77,37 +78,42 @@ function ProfilesView() {
     setBusy(false)
   }
   return <section className="worktrees-page agents-page agent-profiles-page" data-editing={editing || undefined} aria-label={t('AgentProfiles.roles')}>
-    <AgentsPageHeader title={editing ? t(profile ? 'AgentProfiles.configure' : 'AgentProfiles.create') : t('AgentProfiles.roles')} description={editing ? null : t('AgentProfiles.roleDescription')} back={editing ? { label: t('AgentProfiles.back'), onClick: leave } : undefined}
+    <AgentsPageHeader title={editing ? t(profile ? 'AgentProfiles.configure' : 'AgentProfiles.create') : t('Navigation.collaboration')} description={editing ? null : t('AgentProfiles.roleDescription')} back={editing ? { label: t('AgentProfiles.back'), onClick: leave } : undefined}
       actions={view === 'list' && <button type="button" className="button primary" onClick={create}><PlusIcon />{t('AgentProfiles.create')}</button>} />
+    {navigation}
     {editing ? <AgentProfileEditor key={editorKey} profile={profile} seed={seed} template={template} onSaved={(saved) => { const current = useProfileEditor.getState(); if (current.view !== 'editor' || current.editorKey !== editorKey) return; setTab('active'); useProfileEditor.setState({ profile: saved, seed: null, template: null }) }} /> : <section className="agent-profiles-section" aria-label={t('AgentProfiles.roles')}>
       <div className="squads-tabs">
         <span id={tabsId} className="visually-hidden">{t('RoutinesSection.show')}</span>
         <Segmented labelId={tabsId} value={tab} options={[{ value: 'active', label: t('Squads.inUse', { value1: all.length - archived.length }) }, { value: 'archived', label: t('Squads.archived', { value1: archived.length }) }]} onChange={setTab} />
       </div>
-      {tab === 'archived' && shown.length === 0 && <p className="worktrees-empty muted">{t('AgentProfiles.noArchived')}</p>}
-      {tab === 'active' && shown.length === 0 ? <p className="agent-templates-empty muted">{t('AgentTemplates.emptyHint')}</p> : <ul className="squad-cards agent-profile-list">{shown.map((item) => <li key={item.id}>
-        <article className="squad-card agent-profile-card" data-archived={item.archivedAt !== null || undefined}>
-          <button type="button" className="agent-profile-card-main" onClick={() => edit(item)}>
-            <span className="squad-card-top"><span className="squad-card-icon"><AgentAvatar id={item.id} /></span><span className="squad-card-name">{item.name}</span>{item.archivedAt !== null && <span className="squad-tag">{t('ConversationList.archived')}</span>}</span>
-            <span className="squad-card-description" data-empty={!item.description || undefined}>{item.description || t('Squads.noDescription')}</span>
-            <span className="squad-card-members">{!forChannels(item) && <span className="squad-card-member">{t(item.capability === 'readOnly' ? 'Squads.readOnlyAnalysis' : 'Squads.developmentTesting')}</span>}
-              {allowsChannels(item) && !channels.some((channel) => channel.profileId === item.id) && <span className="squad-card-member">{t('AgentProfiles.audienceChannels')}</span>}
-              {channels.filter((channel) => channel.profileId === item.id).map((channel) => <span key={channel.id} className="squad-card-member agent-profile-channel" title={t('AgentChannels.onPlatform', { platform: channelPlatform(channel.platform).label, state: channelStateText(channel) })}>
-                <span className="agent-channel-dot" data-state={channel.enabled ? channel.state : 'off'} aria-hidden="true" /><ChannelPlatformIcon platform={channel.platform} />{channelPlatform(channel.platform).label}</span>)}</span>
-            <span className="squad-card-foot"><span className="agent-profile-engine" title={[agentLabel(item.agent), item.model].filter(Boolean).join(' · ')}>{[agentLabel(item.agent), item.model].filter(Boolean).join(' · ')}</span><span className="squad-card-time">{t('SourceInboxView.updated', { value1: timeAgo(item.updatedAt, now) })}</span></span>
-          </button>
-          <footer className="agent-profile-card-actions">
-            {item.archivedAt === null && !forChannels(item) && <>
-              <button type="button" className="button" onClick={() => newAgentConversation(item.id)}>{t('AgentProfiles.chat')}</button>
-              <button type="button" className="tool-button" aria-label={t(pinned.includes(item.id) ? 'AgentProfiles.unpinFromSidebar' : 'AgentProfiles.pinToSidebar')} data-tooltip={t(pinned.includes(item.id) ? 'AgentProfiles.unpinFromSidebar' : 'AgentProfiles.pinToSidebar')} aria-pressed={pinned.includes(item.id)} onClick={() => pinAgent(item.id, !pinned.includes(item.id))}><PinIcon /></button>
-            </>}
-            <button type="button" className="tool-button" aria-label={t('AgentProfiles.edit')} data-tooltip={t('AgentProfiles.edit')} onClick={() => edit(item)}><PencilIcon /></button>
-            <button type="button" className="tool-button" aria-label={t(item.archivedAt === null ? 'AgentProfiles.archive' : 'AgentProfiles.restore')} data-tooltip={t(item.archivedAt === null ? 'AgentProfiles.archive' : 'AgentProfiles.restore')} disabled={busy} onClick={() => void archive(item)}>{item.archivedAt === null ? <ArchiveIcon /> : <RevertIcon />}</button>
-          </footer>
-        </article>
-      </li>)}
-      {tab === 'active' && <li><button type="button" className="squad-card squad-card-new" onClick={create}><span className="squad-card-plus"><PlusIcon /></span>{t('AgentProfiles.create')}<span className="squad-card-new-hint">{t('AgentProfiles.createHint')}</span></button></li>}
-      </ul>}
+      {shown.length === 0 ? <p className="worktrees-empty muted">{t(tab === 'archived' ? 'AgentProfiles.noArchived' : 'AgentTemplates.emptyHint')}</p> : <div className="collab-table-wrap">
+        <table className="collab-table profile-directory" aria-label={t('AgentProfiles.roles')}>
+          <thead><tr><th scope="col">{t('AgentProfiles.role')}</th><th scope="col">{t('Collaboration.engineModel')}</th><th scope="col">{t('Collaboration.access')}</th><th scope="col" className="collab-actions-heading">{t('Collaboration.actions')}</th></tr></thead>
+          <tbody>{shown.map((item) => {
+            const owned = channels.filter((channel) => channel.profileId === item.id)
+            const active = item.archivedAt === null
+            return <tr key={item.id} className="collab-row">
+              <th scope="row"><button type="button" className="collab-choice agent-profile-card-main" onClick={() => edit(item)} aria-label={t('Collaboration.configureNamed', { name: item.name })}>
+                <span className="collab-avatar"><AgentAvatar id={item.id} /></span>
+                <span className="collab-copy"><strong className="squad-card-name">{item.name}<PencilIcon /></strong>{item.description && <small title={item.description}>{item.description}</small>}</span>
+              </button></th>
+              <td><span className="collab-cell-label">{t('Collaboration.engineModel')}</span><span className="collab-copy">{agentLabel(item.agent)}<small>{item.model || t('ChatPicker.defaultModel')}</small></span></td>
+              <td><span className="collab-tags">{!forChannels(item) && <span className="squad-tag" data-kind={item.capability}>{t(item.capability === 'readOnly' ? 'Squads.readOnlyAnalysis' : 'Squads.developmentTesting')}</span>}
+                {allowsChannels(item) && owned.length === 0 && <span className="squad-tag">{t('AgentProfiles.audienceChannels')}</span>}
+                {owned.map((channel) => <span key={channel.id} className="squad-tag agent-profile-channel" title={t('AgentChannels.onPlatform', { platform: channelPlatform(channel.platform).label, state: channelStateText(channel) })}>
+                  <span className="agent-channel-dot" data-state={channel.enabled ? channel.state : 'off'} aria-hidden="true" /><ChannelPlatformIcon platform={channel.platform} />{channelPlatform(channel.platform).label}</span>)}</span></td>
+              <td className="collab-actions-cell"><div className="collab-row-actions">
+                {active && !forChannels(item) && <>
+                  <button type="button" className="button small" onClick={() => newAgentConversation(item.id)}>{t('AgentProfiles.chat')}</button>
+                  <button type="button" className="tool-button" aria-label={t(pinned.includes(item.id) ? 'AgentProfiles.unpinFromSidebar' : 'AgentProfiles.pinToSidebar')} data-tooltip={t(pinned.includes(item.id) ? 'AgentProfiles.unpinFromSidebar' : 'AgentProfiles.pinToSidebar')} aria-pressed={pinned.includes(item.id)} onClick={() => pinAgent(item.id, !pinned.includes(item.id))}><PinIcon /></button>
+                </>}
+                <button type="button" className="tool-button" aria-label={t(active ? 'AgentProfiles.archive' : 'AgentProfiles.restore')} data-tooltip={t(active ? 'AgentProfiles.archive' : 'AgentProfiles.restore')} disabled={busy} onClick={() => void archive(item)}>{active ? <ArchiveIcon /> : <RevertIcon />}</button>
+              </div><small className="collab-updated">{t('SourceInboxView.updated', { value1: timeAgo(item.updatedAt, now) })}</small></td>
+            </tr>
+          })}</tbody>
+        </table>
+      </div>}
+
     </section>}
     {templatesOpen && <AgentProfileTemplatesDialog onPick={pick} onBlank={blank} onClose={() => useProfileEditor.setState({ templatesOpen: false })} />}
   </section>

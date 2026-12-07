@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useModalDialog } from '../use-modal-dialog'
+import { useCallback, useEffect, useId, useState } from 'react'
 import type { PullRequestEligibility, Task } from '@helico/protocol'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { perform, useCore } from '../core-store'
@@ -19,11 +20,11 @@ type Section = { eligibility: PullRequestEligibility; draft: Draft; branches: st
 export function CreatePullRequestDialog({ task, close }: { task: Task; close: () => void }) {
   useOccludesBrowser()
   const rpc = useCore((s) => s.rpc)
-  const dialog = useRef<HTMLDialogElement>(null)
+  const dialog = useModalDialog()
+  const titleId = useId()
   const [sections, setSections] = useState<Section[] | null>(null)
   const [draftPr, setDraftPr] = useState(false)
   const [busy, setBusy] = useState(false)
-  useEffect(() => { dialog.current?.showModal() }, [])
 
   const loadBranches = useCallback(async (eligibility: PullRequestEligibility) => {
     if (!rpc) return
@@ -94,50 +95,52 @@ export function CreatePullRequestDialog({ task, close }: { task: Task; close: ()
     if (created === creatable.length) close()
   }
 
-  return <dialog ref={dialog} className="modal branch-dialog git-dialog pr-dialog" onCancel={(event) => { event.preventDefault(); if (!busy) close() }}>
-    <form className="modal-body" onSubmit={(event) => { event.preventDefault(); if (enabled) void create() }}>
-      <h2>{t('PullRequest.create')}</h2>
-      <p className="muted">{task.title}</p>
-      {sections === null ? <p className="muted">{t('PullRequest.checking')}</p> : sections.map(({ eligibility, draft, branches, branchesFailed }) => {
-        const blocked = eligibility.blocker !== null && eligibility.blocker !== 'base-missing'
-        return (
-          <section key={eligibility.repoPath} className="pr-section">
-            {sections.length > 1 && <h3>{projectName(eligibility.repoPath)}</h3>}
-            {eligibility.blocker === 'existing-pr' && eligibility.existing ? (
-              <p className="pr-note">{pullRequestBlockerText(eligibility)}{' '}<button type="button" className="link-button" onClick={() => eligibility.existing && openPullRequest(eligibility.existing)}>{t('PullRequest.viewNumber', { number: eligibility.existing.number })}</button></p>
-            ) : blocked ? (
-              <p className="pr-note" role="alert">{pullRequestBlockerText(eligibility)}</p>
-            ) : (
-              <>
-                {eligibility.blocker === 'base-missing' && <p className="pr-note">{pullRequestBlockerText(eligibility)}</p>}
-                <div className="pr-route">
-                  <span className="mono">{eligibility.headBranch}</span>
-                  <span className="muted" aria-hidden="true">→</span>
-                  <span className="pr-base">
-                    <ChatPicker
-                      label={t('PullRequest.base')}
-                      value={draft.base}
-                      placeholder={draft.base}
-                      size="field"
-                      placement="below"
-                      disabled={busy}
-                      options={(branches ?? []).map((branch) => ({ value: branch, label: branch, icon: <BranchIcon /> }))}
-                      search={{ label: t('ConversationBranches.searchBranches'), empty: branchesFailed ? t('PullRequest.branchesFailed') : branches === null ? t('PullRequest.loadingBranches') : t('ConversationBranches.noMatchingBranches') }}
-                      onChange={(base) => update(eligibility.repoPath, (current) => ({ ...current, base }))}
-                      footer={(close) => <MenuItem label={t('PullRequest.refreshBranches')} icon={<RefreshIcon />} disabled={branches === null && !branchesFailed} onSelect={() => { close(); void loadBranches(eligibility) }} />}
-                    />
-                  </span>
-                  {eligibility.needsPush && <span className="git-push-tag">{t('PullRequest.willPush')}</span>}
-                </div>
-                {branchesFailed && <p className="pr-note muted" role="alert">{t('PullRequest.branchesFailed')}{' '}<button type="button" className="link-button" disabled={busy} onClick={() => void loadBranches(eligibility)}>{t('AppUpdate.retry')}</button></p>}
-                <input className="input pr-title" aria-label={t('PullRequest.titleField')} placeholder={draft.drafting ? t('PullRequest.drafting') : t('PullRequest.titleField')} value={draft.title} maxLength={256} onChange={(event) => update(eligibility.repoPath, (current) => ({ ...current, title: event.target.value }))} />
-                <textarea className="input pr-body" aria-label={t('PullRequest.body')} placeholder={draft.drafting ? t('PullRequest.drafting') : t('PullRequest.body')} value={draft.body} rows={10} onChange={(event) => update(eligibility.repoPath, (current) => ({ ...current, body: event.target.value }))} />
-                {draft.failed ? <p className="pr-note muted">{t('PullRequest.draftFailed')}</p> : draft.model ? <p className="pr-note muted">{t('PullRequest.draftedBy', { model: draft.model })}</p> : null}
-              </>
-            )}
-          </section>
-        )
-      })}
+  return <dialog ref={dialog} className="modal branch-dialog git-dialog pr-dialog" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!busy) close() }}>
+    <form className="modal-body modal-layout" onSubmit={(event) => { event.preventDefault(); if (enabled) void create() }}>
+      <header className="modal-header"><h2 id={titleId}>{t('PullRequest.create')}</h2></header>
+      <div className="modal-scroll">
+        <p className="muted">{task.title}</p>
+        {sections === null ? <p className="muted">{t('PullRequest.checking')}</p> : sections.map(({ eligibility, draft, branches, branchesFailed }) => {
+          const blocked = eligibility.blocker !== null && eligibility.blocker !== 'base-missing'
+          return (
+            <section key={eligibility.repoPath} className="pr-section">
+              {sections.length > 1 && <h3>{projectName(eligibility.repoPath)}</h3>}
+              {eligibility.blocker === 'existing-pr' && eligibility.existing ? (
+                <p className="pr-note">{pullRequestBlockerText(eligibility)}{' '}<button type="button" className="link-button" onClick={() => eligibility.existing && openPullRequest(eligibility.existing)}>{t('PullRequest.viewNumber', { number: eligibility.existing.number })}</button></p>
+              ) : blocked ? (
+                <p className="pr-note" role="alert">{pullRequestBlockerText(eligibility)}</p>
+              ) : (
+                <>
+                  {eligibility.blocker === 'base-missing' && <p className="pr-note">{pullRequestBlockerText(eligibility)}</p>}
+                  <div className="pr-route">
+                    <span className="mono">{eligibility.headBranch}</span>
+                    <span className="muted" aria-hidden="true">→</span>
+                    <span className="pr-base">
+                      <ChatPicker
+                        label={t('PullRequest.base')}
+                        value={draft.base}
+                        placeholder={draft.base}
+                        size="field"
+                        placement="below"
+                        disabled={busy}
+                        options={(branches ?? []).map((branch) => ({ value: branch, label: branch, icon: <BranchIcon /> }))}
+                        search={{ label: t('ConversationBranches.searchBranches'), empty: branchesFailed ? t('PullRequest.branchesFailed') : branches === null ? t('PullRequest.loadingBranches') : t('ConversationBranches.noMatchingBranches') }}
+                        onChange={(base) => update(eligibility.repoPath, (current) => ({ ...current, base }))}
+                        footer={(close) => <MenuItem label={t('PullRequest.refreshBranches')} icon={<RefreshIcon />} disabled={branches === null && !branchesFailed} onSelect={() => { close(); void loadBranches(eligibility) }} />}
+                      />
+                    </span>
+                    {eligibility.needsPush && <span className="git-push-tag">{t('PullRequest.willPush')}</span>}
+                  </div>
+                  {branchesFailed && <p className="pr-note muted" role="alert">{t('PullRequest.branchesFailed')}{' '}<button type="button" className="link-button" disabled={busy} onClick={() => void loadBranches(eligibility)}>{t('AppUpdate.retry')}</button></p>}
+                  <input className="input pr-title" aria-label={t('PullRequest.titleField')} placeholder={draft.drafting ? t('PullRequest.drafting') : t('PullRequest.titleField')} value={draft.title} maxLength={256} onChange={(event) => update(eligibility.repoPath, (current) => ({ ...current, title: event.target.value }))} />
+                  <textarea className="input pr-body" aria-label={t('PullRequest.body')} placeholder={draft.drafting ? t('PullRequest.drafting') : t('PullRequest.body')} value={draft.body} rows={10} onChange={(event) => update(eligibility.repoPath, (current) => ({ ...current, body: event.target.value }))} />
+                  {draft.failed ? <p className="pr-note muted">{t('PullRequest.draftFailed')}</p> : draft.model ? <p className="pr-note muted">{t('PullRequest.draftedBy', { model: draft.model })}</p> : null}
+                </>
+              )}
+            </section>
+          )
+        })}
+      </div>
       <div className="branch-commit-buttons">
         <label className="pr-draft-toggle"><input type="checkbox" checked={draftPr} onChange={(event) => setDraftPr(event.target.checked)} />{t('PullRequest.draftPr')}</label>
         <button type="button" className="button" disabled={busy} onClick={close}>{t('ChatCommandSettings.cancel')}</button>

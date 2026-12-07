@@ -69,6 +69,14 @@ export function RevealFile(candidates: string[] | null): $CancellablePromise<str
     return $Call.ByID(2797631387, candidates);
 }
 
+/**
+ * SaveImage writes the original image bytes to a local path chosen by the user,
+ * including when the conversation's Core runs on SSH or WSL.
+ */
+export function SaveImage(filename: string, encoded: string, locale: string): $CancellablePromise<boolean> {
+    return $Call.ByID(3670500810, filename, encoded, locale);
+}
+
 export function WriteClipboardImage(encoded: string): $CancellablePromise<boolean> {
     return $Call.ByID(382283572, encoded);
 }

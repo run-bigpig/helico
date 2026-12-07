@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { t } from '../i18n'
 import { projectGitHubURL } from '../desktop-bridge'
 import { ProjectStarSettings } from './ProjectStarSettings'
-import { SettingsRow } from './SettingsControls'
+import { SettingsGroup, SettingsRow } from './SettingsControls'
 import { CheckIcon, CopyIcon } from './icons'
 
 export function SupportSettings() {
@@ -35,23 +35,27 @@ export function SupportSettings() {
   if (!projectURL) return <p className="settings-note">{t('SupportSettings.repositoryUnavailable')}</p>
 
   return <>
-    <ProjectStarSettings projectURL={projectURL} />
-    <SettingsRow label={t('SupportSettings.share')} description={<>
-      {t('SupportSettings.shareDescription')}
-      <span className="support-share-status" role="status" aria-atomic="true" data-error={result === 'error' || undefined}>
-        {result === 'success' ? t('SupportSettings.shareThanks') : result === 'error' ? t('SupportSettings.shareFailed') : null}
-      </span>
-    </>} control={() => (
-      <button type="button" className="button support-share-button" disabled={copying} onClick={() => void share()}>
-        {copiedAt !== null ? <CheckIcon /> : <CopyIcon />}
-        {t(copiedAt !== null ? 'BranchStatus.copied' : 'SupportSettings.copyShare')}
-      </button>
-    )} />
-    <SettingsRow label={t('SettingsPage.projectWebsite')} control={() => (
-      <a className="settings-project-link" href={projectURL} target="_blank" rel="noreferrer">{projectURL}</a>
-    )} />
-    <SettingsRow label={t('SupportSettings.feedback')} description={t('SupportSettings.feedbackDescription')} control={() => (
-      <a className="button support-feedback-link" href={`${projectURL}/issues/new`} target="_blank" rel="noreferrer">{t('SupportSettings.openFeedback')}</a>
-    )} />
+    <SettingsGroup>
+      <SettingsRow label={t('SupportSettings.feedback')} description={t('SupportSettings.feedbackDescription')} control={() => (
+        <a className="button support-feedback-link" href={`${projectURL}/issues/new`} target="_blank" rel="noreferrer">{t('SupportSettings.openFeedback')}</a>
+      )} />
+    </SettingsGroup>
+    <SettingsGroup title={t('SupportSettings.project')}>
+      <ProjectStarSettings projectURL={projectURL} />
+      <SettingsRow label={t('SupportSettings.share')} description={<>
+        {t('SupportSettings.shareDescription')}
+        <span className="support-share-status" role="status" aria-atomic="true" data-error={result === 'error' || undefined}>
+          {result === 'success' ? t('SupportSettings.shareThanks') : result === 'error' ? t('SupportSettings.shareFailed') : null}
+        </span>
+      </>} control={() => (
+        <button type="button" className="button support-share-button" disabled={copying} onClick={() => void share()}>
+          {copiedAt !== null ? <CheckIcon /> : <CopyIcon />}
+          {t(copiedAt !== null ? 'BranchStatus.copied' : 'SupportSettings.copyShare')}
+        </button>
+      )} />
+      <SettingsRow label={t('SettingsPage.projectWebsite')} control={() => (
+        <a className="settings-project-link" href={projectURL} target="_blank" rel="noreferrer">{projectURL}</a>
+      )} />
+    </SettingsGroup>
   </>
 }

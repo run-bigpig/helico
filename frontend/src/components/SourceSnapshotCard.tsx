@@ -2,6 +2,7 @@ import { t, tr } from '../i18n'
 import { useState } from 'react'
 import type { Task } from '@helico/protocol'
 import { perform } from '../core-store'
+import { sourceGalleryImages } from '../attachment-images'
 import { dayAndTime } from '../labels'
 import { ChevronDownIcon, RefreshIcon } from './icons'
 import { ImageStrip } from './ImageStrip'
@@ -21,6 +22,7 @@ export function SourceSnapshotCard({ task }: { task: Task }) {
   if (!source || !snapshot) {
     return null
   }
+  const gallery = sourceGalleryImages(snapshot)
   const resync = async () => {
     setBusy(true)
     await perform((rpc) => rpc.call('sources.resync', { taskId: task.id }))
@@ -46,17 +48,21 @@ export function SourceSnapshotCard({ task }: { task: Task }) {
       {open && (
         <MarkdownEditor
           key={snapshot.fetchedAt}
-          value={snapshot.markdown || t('SourceSnapshotCard.originalContentIsEmpty')}
+          value={snapshot.inlineMarkdown || snapshot.markdown || t('SourceSnapshotCard.originalContentIsEmpty')}
+          sourceImages={snapshot.inlineMarkdown ? { images: snapshot.images, open: setViewing } : undefined}
           onSave={ignore}
           label={t('SourceSnapshotCard.original_1830', { value1: source.name, value2: source.key })}
           hint=""
           readOnly
         />
       )}
-      {open && snapshot.images.length > 0 && (
+      {open && gallery.length > 0 && (
         <div className="snapshot-images">
-          <span className="muted">{tr('SourceSnapshotCard.imagesFromProvidedAsReferenceLikeTheOriginal', { value1: source.name, value2: snapshot.images.length })}</span>
-          <ImageStrip images={snapshot.images} onOpen={setViewing} />
+          <span className="muted">{tr('SourceSnapshotCard.imagesFromProvidedAsReferenceLikeTheOriginal', { value1: source.name, value2: gallery.length })}</span>
+          <ImageStrip images={gallery} onOpen={(index) => {
+            const image = gallery[index]
+            if (image) setViewing(snapshot.images.indexOf(image))
+          }} />
         </div>
       )}
       {viewing !== null && snapshot.images.length > 0 && (

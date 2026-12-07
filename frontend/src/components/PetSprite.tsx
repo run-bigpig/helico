@@ -11,13 +11,13 @@ import { PetWorkstation } from './PetWorkstation'
 import './pet-sprite.css'
 
 type RegisteredFrames = CSSProperties & { [name: `--pet-step-${number}`]: string }
-const FRAME: Record<PetPose, number> = {
+export const PET_POSE_FRAME: Record<PetPose, number> = {
   idle: 0, waiting: 1, running: 2, review: 3, failed: 4, waving: 5,
   jumping: 6, sit: 7, nap: 8, hang: 9, peek: 0, sprint: 11
 }
-const wingbeatAtlases = new Set([BUILTIN_PET_ID, 'helico-jade'])
+export const wingbeatAtlases = new Set([BUILTIN_PET_ID, 'helico-jade', 'helico-amber', 'helico-indigo'])
 
-export function PetSprite({ resource = BUILTIN_PET, pose, walking, lookX, lookY, reduced, size = 80 }: PetSkinProps & { resource?: PetResource; size?: number }) {
+export function PetSprite({ resource = BUILTIN_PET, pose, walking, lookX, lookY, reduced, size = 80, workstation = true }: PetSkinProps & { resource?: PetResource; size?: number; workstation?: boolean }) {
   const { manifest, atlas, walk } = resource
   const { rig, id: style } = manifest
   const fullFrameWalk = rig.layout.walkFullFrame === true
@@ -36,9 +36,9 @@ export function PetSprite({ resource = BUILTIN_PET, pose, walking, lookX, lookY,
     }
     return result
   }, [rig])
-  const frame = FRAME[pose]
+  const frame = PET_POSE_FRAME[pose]
   const flapping = wingbeatAtlases.has(style) && pose === 'jumping' && !walking && !reduced
-  const work = pose === 'running' && !walking && rig.typing && resource.typing ? <PetWorkstation images={resource.typing} rig={rig.typing} /> : null
+  const work = workstation && pose === 'running' && !walking && rig.typing && resource.typing ? <PetWorkstation images={resource.typing} rig={rig.typing} /> : null
   const face = petFace(rig, pose, splitWalk)
   const neck = face?.neck ?? rig.layout.idleNeck
   const lean = Math.max(-2.5, Math.min(2.5, lookX - lookY * 2))

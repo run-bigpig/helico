@@ -212,6 +212,9 @@ func (s *Server) chooseStoppedChatOption(ctx context.Context, conversation store
 	if current.SessionID != nil {
 		return protocol.Reject("chat-starting", "the agent is still starting")
 	}
+	if current.AuthPending && option != "permissionMode" {
+		return protocol.Reject("chat-option-invalid", "请在新认证方式启动后选择模型")
+	}
 	stages, err := s.db.Stages(ctx, current.ID)
 	if err != nil {
 		return err

@@ -121,6 +121,9 @@ function Thumb({ image, onOpen, onRemove }: { image: ChatImage; onOpen: () => vo
   const frame = useRef<HTMLButtonElement>(null)
   const url = useImageUrl(useNearView(frame) ? image.id : '')
   const [copied, setCopied] = useState(false)
+  const longImage = !onRemove && image.height > image.width * 2.5
+  const width = longImage ? Math.min(160, image.width) : Math.max(96, Math.min(320, image.width, 240 * image.width / Math.max(1, image.height)))
+  const height = Math.max(80, Math.min(240, image.height, 320 * image.height / Math.max(1, image.width)))
   useEffect(() => {
     if (!copied) return
     const timer = setTimeout(() => setCopied(false), 1500)
@@ -128,9 +131,10 @@ function Thumb({ image, onOpen, onRemove }: { image: ChatImage; onOpen: () => vo
   }, [copied])
   return (
     <span className="chat-image">
-      {/* Keep the same square before and after sending; the viewer keeps the original shape. */}
-      <button ref={frame} type="button" className="chat-image-button" aria-label={t('chatTools.viewImage')} data-square="" onClick={onOpen}>
+      {/* Draft attachments stay compact; sent images keep their proportions within a fixed bound. */}
+      <button ref={frame} type="button" className="chat-image-button" aria-label={t('chatTools.viewImage')} data-image-id={image.id} data-square={onRemove ? '' : undefined} data-long={longImage || undefined} style={onRemove ? undefined : { width, height }} onClick={onOpen}>
         {url && <img src={url} alt="" draggable={false} />}
+        {longImage && <span className="chat-image-long">{t('ChatImages.longImage')}</span>}
       </button>
       <span className="chat-image-actions">
         <button type="button" className="chat-image-action" aria-label={t('ChatImages.zoomIn')} data-tooltip={t('ChatImages.zoomIn')} onClick={onOpen}>
@@ -171,7 +175,7 @@ export function ChatImageStrip({ images, uploading = 0, onRemove }: { images: re
   if (images.length === 0 && uploading === 0) return null
   return (
     <>
-      <div className="chat-images">
+      <div className="chat-images" data-sent={!onRemove || undefined}>
         {images.map((image, index) => (
           <Thumb key={image.id} image={image} onOpen={() => setViewing(index)} onRemove={onRemove && (() => onRemove(image.id))} />
         ))}
@@ -179,6 +183,7 @@ export function ChatImageStrip({ images, uploading = 0, onRemove }: { images: re
       </div>
       {viewing !== null && images.length > 0 && (
         <ImageViewer
+          conversationGallery={!onRemove}
           images={images.map((image) => ({ ...image, name: '' }))}
           index={Math.min(viewing, images.length - 1)}
           onIndex={setViewing}

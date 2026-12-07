@@ -12,6 +12,7 @@ import (
 
 	"helico/internal/attachments"
 	"helico/internal/daemon"
+	"helico/internal/imagegen"
 	"helico/internal/mcp"
 	"helico/internal/pets"
 	"helico/internal/plugins"
@@ -98,6 +99,9 @@ type Server struct {
 	titleSettingsRevision   uint64
 	titleRequests           sync.WaitGroup
 	modelProviderMu         sync.Mutex
+	imageSettingsMu         sync.Mutex
+	imageEndpoint           imagegen.Endpoint
+	imageBusy               atomic.Bool
 	gitInspections          singleflight.Group
 	gitStatusRevision       atomic.Uint64
 	gitWritesMu             sync.Mutex
@@ -153,6 +157,9 @@ func NewServer(ctx context.Context, db *store.Store, token, home, dataHome strin
 	if err := sources.MigrateLegacyJira(dataHome, credentials); err != nil {
 		log.Printf("Legacy Jira configuration: %v", err)
 	}
+	if err := db.RecoverPluginToolWrites(ctx); err != nil {
+		log.Printf("Recover plugin tool writes: %v", err)
+	}
 	server.recoverTaskRedos()
 	if err := server.recoverSmallModelJobs(ctx); err != nil {
 		log.Printf("Recover small-model jobs: %v", err)
@@ -177,7 +184,6 @@ func NewServer(ctx context.Context, db *store.Store, token, home, dataHome strin
 			}
 			server.broadcast("sources.autoInvestigationChanged", notification)
 		})
-	server.startDefaultPluginInstallation()
 	server.sourceWorkers.Go(server.sources.Poll)
 	server.sourceWorkers.Go(server.sourceUpdates.Run)
 	server.sourceWorkers.Go(server.automatic.Run)

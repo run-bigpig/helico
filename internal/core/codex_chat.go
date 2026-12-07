@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"helico/internal/agents/accounts"
 	"helico/internal/agents/claude"
 	"helico/internal/agents/codex"
 	"helico/internal/agents/jsonrpc"
@@ -63,7 +64,7 @@ type chatApproval struct {
 	Decisions     map[string]json.RawMessage
 	Plan          bool
 	Browser       bool
-	PullRequest   bool
+	ExternalWrite bool
 	Terminal      bool
 	DSHQuestion   bool
 	DSHPlan       bool
@@ -84,8 +85,10 @@ type chatMessage struct {
 }
 
 type chatDriver struct {
+	defaultModel    *accounts.ModelBinding
 	agent           string
 	handoff         *chatRecord
+	resumeHistory   string
 	claude          *claudeChat
 	acp             *acpChat
 	zcode           *zcodeChat
@@ -272,7 +275,7 @@ func (c *chatDriver) finishTurn(event codex.Event, status string, failure *strin
 		pending = append(pending, c.pendingIDs(true)...)
 	}
 	for _, requestID := range pending {
-		if c.pending[requestID].PullRequest {
+		if c.pending[requestID].ExternalWrite {
 			continue
 		}
 		if item := c.resolveApproval(requestID, "cancelled", at); item != nil {
@@ -331,6 +334,14 @@ func (c *chatDriver) apply(record chatRecord) (items []chatItem) {
 	}
 	if record.Dir == "handoff" {
 		c.handoff = &record
+		return nil
+	}
+	if record.Dir == "agent-default-model" {
+		_ = json.Unmarshal(record.Frame, &c.defaultModel)
+		return nil
+	}
+	if record.Dir == "resume-history" {
+		c.resumeHistory = record.Value
 		return nil
 	}
 	queueVersion := c.queueVersion
@@ -423,8 +434,16 @@ func (c *chatDriver) apply(record chatRecord) (items []chatItem) {
 		c.pending[record.RequestID] = chatApproval{Browser: true}
 		return []chatItem{c.put("a:"+record.RequestID, record.At, browserApprovalItem(record.RequestID, *record.Ask))}
 	}
+	if record.Dir == "ask" && record.Ask != nil && record.Ask.Kind == "plugin-tool-write" && record.RequestID != "" {
+		c.pending[record.RequestID] = chatApproval{ExternalWrite: true}
+		return []chatItem{c.put("a:"+record.RequestID, record.At, chatItem{
+			"kind": "approval", "requestId": record.RequestID, "tool": record.Ask.Host,
+			"title": record.Ask.Title, "detail": record.Ask.Detail, "toolItemId": nil,
+			"resolution": nil, "decisions": []string{"allow", "deny"},
+		})}
+	}
 	if record.Dir == "ask" && record.Ask != nil && record.Ask.Kind == "pull-request" && record.RequestID != "" {
-		c.pending[record.RequestID] = chatApproval{PullRequest: true}
+		c.pending[record.RequestID] = chatApproval{ExternalWrite: true}
 		return []chatItem{c.put("a:"+record.RequestID, record.At, pullRequestApprovalItem(record.RequestID, *record.Ask))}
 	}
 	if record.Dir == "ask" && record.Ask != nil && record.Ask.Kind == "terminal-run" && record.RequestID != "" {

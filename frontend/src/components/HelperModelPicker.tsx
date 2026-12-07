@@ -28,7 +28,7 @@ export function HelperModelPicker({ catalog, model, effort, disabled = false, on
   effort: string | null
   disabled?: boolean
   onModel: (model: string) => void
-  onEffort: (effort: string) => void
+  onEffort: (effort: string) => void | Promise<unknown>
 }) {
   if (!catalog) return <span className="muted">{catalog === undefined ? t('AgentModelPicker.loadingModels') : model ?? t('ChatPicker.defaultModel')}</span>
   return <ChatModelPicker
@@ -63,7 +63,7 @@ export function HelperModePicker({ agent, offered, mode, disabled = false, onMod
 
 export function HelperStartOptions({ conversation }: { conversation: Conversation }) {
   const catalog = useHelperCatalog(conversation.agent, helperProvider(conversation))
-  const set = (option: 'permissionMode' | 'model' | 'effort', value: string) => void perform((rpc) => rpc.call('conversations.setOption', { id: conversation.id, option, value }))
+  const set = (option: 'permissionMode' | 'model' | 'effort', value: string) => perform((rpc) => rpc.call('conversations.setOption', { id: conversation.id, option, value }))
   const model = conversation.chatOptions?.model ?? null
   const offered = helperModes(conversation.agent, catalog, model)
   const disabled = Boolean(conversation.starting)

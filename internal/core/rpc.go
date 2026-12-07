@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/coder/websocket"
 
 	"helico/internal/attachments"
+	"helico/internal/imagegen"
 	"helico/internal/protocol"
 	"helico/internal/sources"
 )
@@ -34,6 +36,7 @@ type client struct {
 	seenMethod        bool
 	channelToolID     atomic.Pointer[string]
 	pullRequestToolID atomic.Pointer[string]
+	pluginToolID      atomic.Pointer[string]
 	terminalToolID    atomic.Pointer[string]
 	dshTools          atomic.Pointer[agentToolScope]
 	piTools           atomic.Pointer[agentToolScope]
@@ -42,6 +45,10 @@ type client struct {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, imagegen.Route) {
+		s.serveImageCLI(w, r)
+		return
+	}
 	token := r.URL.Query().Get("token")
 	service := s.mobile.Load()
 	fromGateway := service != nil && subtle.ConstantTimeCompare([]byte(token), []byte(service.token)) == 1

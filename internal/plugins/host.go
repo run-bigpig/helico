@@ -125,7 +125,8 @@ func (p Program) withClient(ctx context.Context, timeout time.Duration, invoke f
 		return nil, err
 	}
 	if identity.ID != p.Identity.ID || identity.Version != p.Identity.Version ||
-		!sameDeclarations(identity.Sources, p.Identity.Sources) || !sameDeclarations(identity.Pages, p.Identity.Pages) {
+		!sameDeclarations(identity.Sources, p.Identity.Sources) || !sameDeclarations(identity.Pages, p.Identity.Pages) ||
+		!sameDeclarations(identity.Tools, p.Identity.Tools) {
 		return nil, errors.New("native plugin handshake does not match its manifest")
 	}
 	return invoke(ctx, handle)

@@ -1,6 +1,7 @@
 import { getLocale, t } from './i18n'
 import { useMemo } from 'react'
 import { create } from 'zustand'
+import type { Conversation } from '@helico/protocol'
 import { isCompaction } from './chat-notices'
 import { diffCounts, isSubagent } from './chat-tools'
 import { isBackgroundCommand, keepsInView } from './background-work'
@@ -13,6 +14,13 @@ export type ChatPage = { items: ChatItem[]; before: string | null }
 
 // Only conversations a view is watching are here; core sends updates for those alone.
 export const useChat = create<Record<string, ChatPage>>()(() => ({}))
+
+// The stop button and both runtime effects share this condition, including permission waits.
+// Background work between turns does not keep the composer in its stop state.
+export function isConversationWorking(conversation: Pick<Conversation, 'sessionId' | 'chat'>): boolean {
+  return conversation.sessionId !== null && !conversation.chat?.betweenTurns
+    && (conversation.chat?.turn === 'running' || conversation.chat?.turn === 'awaiting')
+}
 
 // A plan from plan mode waits as an approval: Claude's ExitPlanMode call, or the plan a Codex
 // plan-mode turn ended with.

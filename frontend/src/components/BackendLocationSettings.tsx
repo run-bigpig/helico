@@ -58,7 +58,12 @@ function Command({ command }: { command: string }) {
 }
 
 function Detail({ text }: { text: string }) {
-  return text.trim() ? <pre className="backend-location-detail">{text.trim()}</pre> : null
+  const detail = text.trim()
+  return detail ? <details className="backend-location-diagnostics">
+    <summary>{t('BackendLocation.diagnostics')}</summary>
+    <pre className="backend-location-detail">{detail}</pre>
+    <CopyButton text={detail} label={t('CopyButton.copy')} />
+  </details> : null
 }
 
 function NodeFix() {
@@ -235,6 +240,32 @@ function BackendLocationRows({ state }: { state: BackendLocationState }) {
   return (
     <>
       <SettingsRow
+        label={t('BackendLocation.running')}
+        description={fellBack ? fellBackText(chosen) : undefined}
+        control={() => (
+          <span className="backend-location-running" data-fell-back={fellBack || undefined}>
+            {fellBack && <WarningIcon />}
+            {state.running !== 'local' ? locationLabel(state.chosen) : t('BackendLocation.local')}
+          </span>
+        )}
+      />
+      {state.newerBackend && state.running === 'ssh' && (
+        <div className="backend-location-block backend-location-problem" role="status">
+          <p className="backend-location-problem-title"><WarningIcon />{t('BackendLocation.newerBackend', { version: state.newerBackend })}</p>
+        </div>
+      )}
+      {problem && (
+        <div className="backend-location-block backend-location-problem" role="alert">
+          <p className="backend-location-problem-title"><WarningIcon />{problem.title}</p>
+          {problem.body}
+          {problem.retry && (
+            <div>
+              <button type="button" className="button" disabled={switching} onClick={() => void apply(state.chosen)}>{t('BackendLocation.restart')}</button>
+            </div>
+          )}
+        </div>
+      )}
+      <SettingsRow
         label={t('BackendLocation.choose')}
         description={[state.wsl ? t('BackendLocation.chooseDescription') : null, state.ssh ? t('BackendLocation.chooseDescriptionSsh') : null].filter(Boolean).join(' ')}
         control={() => (
@@ -280,32 +311,6 @@ function BackendLocationRows({ state }: { state: BackendLocationState }) {
           <p>{t('BackendLocation.noDistros')}</p>
           <Command command="wsl --install" />
           <div>{recheck}</div>
-        </div>
-      )}
-      <SettingsRow
-        label={t('BackendLocation.running')}
-        description={fellBack ? fellBackText(chosen) : undefined}
-        control={() => (
-          <span className="backend-location-running" data-fell-back={fellBack || undefined}>
-            {fellBack && <WarningIcon />}
-            {state.running !== 'local' ? locationLabel(state.chosen) : t('BackendLocation.local')}
-          </span>
-        )}
-      />
-      {state.newerBackend && state.running === 'ssh' && (
-        <div className="backend-location-block backend-location-problem" role="status">
-          <p className="backend-location-problem-title"><WarningIcon />{t('BackendLocation.newerBackend', { version: state.newerBackend })}</p>
-        </div>
-      )}
-      {problem && (
-        <div className="backend-location-block backend-location-problem" role="alert">
-          <p className="backend-location-problem-title"><WarningIcon />{problem.title}</p>
-          {problem.body}
-          {problem.retry && (
-            <div>
-              <button type="button" className="button" disabled={switching} onClick={() => void apply(state.chosen)}>{t('BackendLocation.restart')}</button>
-            </div>
-          )}
         </div>
       )}
       {(switching || failed) && (

@@ -1,5 +1,133 @@
 // Application-owned text. Values and external content are passed separately.
 export const MESSAGES = {
+  "ImageGeneration.title": {"zh": "图像生成", "en": "Image generation"},
+  "ImageGeneration.description": {"zh": "设置 Agent 生成和编辑图片时使用的模型。", "en": "Choose the model agents use to generate and edit images."},
+  "ImageGeneration.enabled": {"zh": "启用图像生成", "en": "Enable image generation"},
+  "ImageGeneration.activeHelp": {"zh": "已启用。Agent 可在新会话中生成或编辑图片。", "en": "Enabled. Agents can generate or edit images in new sessions."},
+  "ImageGeneration.inactiveHelp": {"zh": "已关闭。配置模型后可随时启用。", "en": "Off. You can enable it after configuring a model."},
+  "ImageGeneration.enablePending": {"zh": "保存后启用，适用于新会话。", "en": "Save to enable image generation in new sessions."},
+  "ImageGeneration.disablePending": {"zh": "保存后停用图像生成和编辑。", "en": "Save to turn off image generation and editing."},
+  "ImageGeneration.provider": {"zh": "服务商", "en": "Provider"},
+  "ImageGeneration.custom": {"zh": "图像专用 API", "en": "Dedicated image API"},
+  "ImageGeneration.missingProvider": {"zh": "已保存的服务商不可用", "en": "Saved provider is unavailable"},
+  "ImageGeneration.baseUrl": {"zh": "API 基址", "en": "API base URL"},
+  "ImageGeneration.linkedKey": {"zh": "复用此服务商的 API Key。", "en": "Uses this provider’s API key."},
+  "ImageGeneration.pickAddress": {"zh": "选择 API 基址", "en": "Select an API base URL"},
+  "ImageGeneration.addressMissing": {"zh": "填写 OpenAI 兼容 API 基址。", "en": "Enter an OpenAI-compatible API base URL."},
+  "ImageGeneration.invalidAddress": {"zh": "使用 HTTPS 地址。HTTP 仅支持本机地址，且地址不能包含凭据、查询参数或片段。", "en": "Use HTTPS or a local HTTP address. Omit credentials, query parameters, and fragments."},
+  "ImageGeneration.model": {"zh": "图像模型", "en": "Image model"},
+  "ImageGeneration.pickModel": {"zh": "选择图像模型", "en": "Select an image model"},
+  "ImageGeneration.pickFromList": {"zh": "从列表选择", "en": "Choose from list"},
+  "ImageGeneration.manualModel": {"zh": "手动输入模型 ID", "en": "Enter a model ID manually"},
+  "ImageGeneration.noImageModels": {"zh": "此服务商暂无勾选「支持图片」的模型。可在服务商设置中勾选，或手动输入模型 ID。", "en": "This provider has no models marked as supporting images. Mark a model in the provider settings or enter its ID manually."},
+  "ImageGeneration.modelMissing": {"zh": "选择模型或手动填写模型 ID。", "en": "Select a model or enter its ID."},
+  "ImageGeneration.apiKey": {"zh": "API Key", "en": "API key"},
+  "ImageGeneration.keySaved": {"zh": "已保存，留空可保留现有 Key", "en": "Saved. Leave blank to keep the current key"},
+  "ImageGeneration.save": {"zh": "保存设置", "en": "Save settings"},
+  "ImageGeneration.saving": {"zh": "正在保存…", "en": "Saving…"},
+  "ImageGeneration.saveFailed": {"zh": "无法保存图像设置。", "en": "Couldn’t save image settings."},
+  "ImageGeneration.unsaved": {"zh": "有未保存的更改", "en": "Unsaved changes"},
+  "ImageGeneration.savedEnabled": {"zh": "已保存，新会话可使用图像生成。", "en": "Saved. Image generation is available in new sessions."},
+  "ImageGeneration.saved": {"zh": "已保存", "en": "Saved"},
+  "ImageGeneration.loading": {"zh": "正在读取图像设置…", "en": "Loading image settings…"},
+  "ImageGeneration.loadFailed": {"zh": "无法读取图像设置", "en": "Couldn't load image settings"},
+  "ImageGeneration.retry": {"zh": "重试", "en": "Retry"},
+  "ImageGeneration.integrationError": {"zh": "Agent 技能安装提示。{message}", "en": "Skill installation needs attention. {message}"},
+  "ImageGeneration.keyMissing": {"zh": "请配置图像 API Key", "en": "Configure an image API key"},
+  "ImageGeneration.addressChanged": {"zh": "请选择服务商当前保存的接口地址", "en": "Select an API address currently saved for this provider"},
+  "SettingsPage.manageAndDetails": {"zh": "详情与管理", "en": "Details and management"},
+  "SettingsPage.browserStatusAndDisplay": {"zh": "状态与显示", "en": "Status and display"},
+  "SettingsPage.browserSitesFailed": {"zh": "无法读取已授权的网站。", "en": "Couldn't load allowed sites."},
+  "SourceSettingsSection.connection": {"zh": "连接状态", "en": "Connection status"},
+  "SourceSettingsSection.connectionParameters": {"zh": "连接参数", "en": "Connection settings"},
+  "SourceSettingsSection.syncEnabled": {"zh": "启用同步", "en": "Enable sync"},
+  "SourceSettingsSection.completeFields": {"zh": "填写必填设置后即可登录。", "en": "Complete the required settings to sign in."},
+  "SourceSettingsSection.saveFailed": {"zh": "保存失败，请检查设置后重试。", "en": "Couldn't save. Check the settings and try again."},
+  "PluginSettings.backToPlugins": {"zh": "返回插件", "en": "Back to plugins"},
+  "PluginSettings.actionFailed": {"zh": "插件操作未完成，可以重试。", "en": "The plugin action failed. Try again."},
+  "PluginSettings.noInstallPackages": {"zh": "发行版中没有可安装的插件包。", "en": "The release has no installable plugin packages."},
+  "SkillsSettingsSection.getSkills": {"zh": "获取技能", "en": "Get skills"},
+  "SkillsSettingsSection.installFailed": {"zh": "技能仓库安装失败，可以重试。", "en": "Couldn't install the skill repository. Try again."},
+  "SkillsSettingsSection.searchFailed": {"zh": "搜索未完成，可以重试。", "en": "The search failed. Try again."},
+  "SkillsSettingsSection.marketCount": {"zh": "找到 {count} 个仓库", "en": "{count} repositories found"},
+  "SkillsSettingsSection.localScanFailed": {"zh": "无法读取本机技能目录，可以重新扫描。", "en": "Couldn't read local skill folders. Try rescanning."},
+  "SkillsSettingsSection.localFolderEmpty": {"zh": "此目录没有技能。", "en": "This folder has no skills."},
+  "KnowledgeBaseSettings.currentFolder": {"zh": "当前知识库", "en": "Current knowledge base"},
+  "KnowledgeBaseSettings.chooseFolder": {"zh": "选择知识库", "en": "Choose a knowledge base"},
+  "KnowledgeBaseSettings.vaultScanFailed": {"zh": "暂时无法读取本机的 Obsidian 库。", "en": "Couldn't list local Obsidian vaults."},
+  "Appearance.typography": {"zh": "字号与段落", "en": "Text size and paragraphs"},
+  "Appearance.chatLayout": {"zh": "会话布局", "en": "Conversation layout"},
+  "Appearance.terminalDisplay": {"zh": "终端显示", "en": "Terminal display"},
+  "MarkdownTheme.currentTheme": {"zh": "当前主题", "en": "Current theme"},
+  "MarkdownTheme.emptyLibrary": {"zh": "还没有自己的主题。可以创建或导入，也可以从社区安装。", "en": "Your library is empty. Create or import a theme, or install one from the community."},
+  "KeyboardShortcuts.record": {"zh": "录制新快捷键", "en": "Record a new shortcut"},
+  "ChatCommandSettings.unpin": {"zh": "取消固定", "en": "Unpin"},
+  "Pet.currentPet": {"zh": "当前宠物", "en": "Current pet"},
+  "Pet.displayAndActivity": {"zh": "显示与活动", "en": "Display and activity"},
+  "Pet.resources": {"zh": "宠物资源", "en": "Pet resources"},
+  "SupportSettings.project": {"zh": "项目与分享", "en": "Project and sharing"},
+  "StorageSettings.total": {"zh": "当前占用", "en": "Used storage"},
+  "StorageSettings.reclaimable": {"zh": "可清理", "en": "Reclaimable"},
+  "StorageSettings.fileCount": {"zh": "1 个文件", "en": "1 file"},
+  "StorageSettings.filesCount": {"zh": "{count} 个文件", "en": "{count} files"},
+  "StorageSettings.usageFailed": {"zh": "无法读取附件用量。", "en": "Couldn't read attachment usage."},
+  "StorageSettings.sweepFailed": {"zh": "附件清理未完成，可以重试。", "en": "Attachment cleanup failed. Try again."},
+  "AppUpdate.versions": {"zh": "版本与更新", "en": "Version and updates"},
+  "AppUpdate.preferences": {"zh": "更新偏好", "en": "Update preferences"},
+  "SettingsPage.systemDiagnostics": {"zh": "系统诊断", "en": "System diagnostics"},
+  "SettingsPage.confirmClearWire": {"zh": "删除已录制的 Agent 日志？开启录制时，后续的交互仍会生成日志。", "en": "Delete recorded Agent traffic? If recording is enabled, future activity will continue to generate logs."},
+  "SettingsPage.debugUsageFailed": {"zh": "无法读取日志用量。", "en": "Couldn't read log usage."},
+  "SettingsPage.wireCleared": {"zh": "已清理 Agent 日志。", "en": "Agent logs cleared."},
+  "SettingsPage.wireClearFailed": {"zh": "日志清理未完成，可以重试。", "en": "Log cleanup failed. Try again."},
+  "SettingsPage.requestPopupLabel": {"zh": "待处理请求弹窗", "en": "Request pop-ups"},
+  "SettingsPage.requestPopupDescription": {"zh": "在其他应用里也能直接处理待确认请求。启用后，这类请求通过卡片显示。", "en": "Answer pending requests while using another app. With this enabled, those requests appear as cards."},
+  "SettingsPage.islandAlwaysDescription": {"zh": "「始终」让灵动岛常驻，显示运行中、有新回复和等待确认的 Agent。新回复也通过灵动岛显示。", "en": "Always keeps the island visible and shows active agents, new replies, and pending requests. New replies also appear in the island."},
+  "UsageSettings.agentSettings": {"zh": "额度设置", "en": "Quota settings"},
+  "UsageSettings.commonSettings": {"zh": "额度通用设置", "en": "Common quota settings"},
+  "UsageSettings.showAgentBadge": {"zh": "显示此 Agent 的额度标签", "en": "Show this agent’s quota badge"},
+  "UsageSettings.showBadges": {"zh": "显示已登录账户的额度标签", "en": "Show quota badges for signed-in accounts"},
+  "UsageSettings.badgesDisabled": {"zh": "请先在本页的「额度通用设置」中开启额度标签。", "en": "Enable quota badges in Common quota settings on this page first."},
+  "Appearance.colorMode": {"zh": "明暗模式", "en": "Color mode"},
+  "PhotoBackground.title": {"zh": "照片背景", "en": "Photo background"},
+  "PhotoBackground.description": {"zh": "照片覆盖整个工作区，可用遮罩和模糊调整阅读清晰度。", "en": "Photos cover the entire workspace. Adjust the overlay and blur for readability."},
+  "PhotoBackground.none": {"zh": "无背景", "en": "No background"},
+  "PhotoBackground.photo": {"zh": "照片", "en": "Photo"},
+  "PhotoBackground.choose": {"zh": "选择照片", "en": "Choose photo"},
+  "PhotoBackground.replace": {"zh": "更换照片", "en": "Replace photo"},
+  "PhotoBackground.remove": {"zh": "移除照片", "en": "Remove photo"},
+  "PhotoBackground.formats": {"zh": "JPEG、PNG、WebP，最大 20 MB。照片仅保存在此设备。", "en": "JPEG, PNG or WebP, up to 20 MB. Photos stay on this device."},
+  "PhotoBackground.processing": {"zh": "正在处理照片…", "en": "Processing photo…"},
+  "PhotoBackground.invalidFile": {"zh": "请选择 20 MB 以内、4000 万像素以内的 JPEG、PNG 或 WebP 照片。", "en": "Choose a JPEG, PNG or WebP photo under 20 MB and 40 megapixels."},
+  "PhotoBackground.decodeError": {"zh": "无法读取这张照片，请尝试其他图片。", "en": "Could not read this photo. Try another image."},
+  "PhotoBackground.storageError": {"zh": "照片未保存，本地存储空间不足或不可用。请清理空间后重试。", "en": "Photo was not saved. Local storage is full or unavailable. Free some space and try again."},
+  "PhotoBackground.overlay": {"zh": "背景遮罩", "en": "Background overlay"},
+  "PhotoBackground.blur": {"zh": "背景模糊", "en": "Background blur"},
+  "PhotoBackground.fit": {"zh": "显示方式", "en": "Image fit"},
+  "PhotoBackground.cover": {"zh": "铺满窗口", "en": "Fill window"},
+  "PhotoBackground.contain": {"zh": "完整显示", "en": "Show entire photo"},
+  "palettes.forest": {"zh": "墨绿", "en": "Forest green"},
+  "palettes.forestDescription": {"zh": "柔和灰绿底色与深绿强调色。", "en": "Muted green-gray surfaces with forest green accents."},
+  "palettes.jade": {"zh": "青瓷", "en": "Jade"},
+  "palettes.jadeDescription": {"zh": "清透青灰底色与蓝绿强调色。", "en": "Pale teal-gray surfaces with jade accents."},
+  "palettes.rose": {"zh": "玫瑰", "en": "Rose"},
+  "palettes.roseDescription": {"zh": "淡玫瑰灰底色与莓红强调色。", "en": "Soft rose-gray surfaces with berry accents."},
+  "palettes.amber": {"zh": "琥珀", "en": "Amber"},
+  "palettes.amberDescription": {"zh": "暖沙色底色与琥珀强调色。", "en": "Warm sand surfaces with amber accents."},
+  "palettes.graphite": {"zh": "石墨", "en": "Graphite"},
+  "palettes.graphiteDescription": {"zh": "中性黑白灰，强调色保持低饱和。", "en": "Neutral gray surfaces with restrained slate accents."},
+  "StartupScreen.starting": {"zh": "正在启动袖蝶", "en": "Starting Helico"},
+  "StartupScreen.progress": {"zh": "启动进度", "en": "Startup progress"},
+  "StartupScreen.connecting": {"zh": "连接服务", "en": "Connecting to the service"},
+  "StartupScreen.sessions": {"zh": "加载会话与任务", "en": "Loading conversations and tasks"},
+  "StartupScreen.workspace": {"zh": "恢复工作区", "en": "Restoring your workspace"},
+  "StartupScreen.agents": {"zh": "检测 Agent 与运行环境", "en": "Checking agents and environment"},
+  "StartupScreen.waiting": {"zh": "正在等待服务启动…", "en": "Waiting for the service to start…"},
+  "StartupScreen.takingLonger": {"zh": "仍在准备中，完成后将自动进入。", "en": "Still preparing. Your workspace will open when ready."},
+  "StartupScreen.retrying": {"zh": "启动未完成，正在自动重试…", "en": "Startup is incomplete. Retrying automatically…"},
+  "StartupScreen.connectionLost": {"zh": "加载期间服务连接已断开。", "en": "The service disconnected during startup."},
+  "Navigation.collaboration": {"zh": "智能体", "en": "Agents"},
+  "Navigation.automation": {"zh": "自动化", "en": "Routines"},
+  "InboxEntry.sourceInbox": {"zh": "工作项 · 任务来源", "en": "Work items · Task sources"},
   "ProfileEditor.basics": {"zh":"基础配置","en":"Basics"},
   "ProfileEditor.basicsHint": {"zh":"身份、指令与模型","en":"Identity, instructions and model"},
   "ProfileEditor.tools": {"zh":"能力与协作","en":"Tools & delegation"},
@@ -34,7 +162,7 @@ export const MESSAGES = {
   "ProfileEditor.toUsage": {"zh":"前往基础配置","en":"Go to Basics"},
   "ProfileEditor.saveBeforeConnect": {"zh":"连接使用已保存的智能体配置。请先保存本页更改，再添加或调整平台连接。","en":"Connections use the saved agent configuration. Save changes before adding or editing connections."},
   "ProfileEditor.nameRequired": {"zh":"请填写智能体名称。","en":"Enter an agent name."},
-  "ProfileEditor.unsupportedPlatformAgent": {"zh":"当前外部智能体不支持聊天平台，请更换执行器或关闭平台入口。","en":"This agent cannot run on chat platforms. Choose another agent or disable the platform entry."},
+  "ProfileEditor.unsupportedPlatformAgent": {"zh":"当前Agent不支持聊天平台，请更换执行器或关闭平台入口。","en":"This agent cannot run on chat platforms. Choose another agent or disable the platform entry."},
   "TeamCalls.title": {"zh": "团队", "en": "Teams"},
   "TeamCalls.callable": {"zh": "可调用的团队", "en": "Callable teams"},
   "TeamCalls.openTask": {"zh": "打开团队任务", "en": "Open team task"},
@@ -375,6 +503,20 @@ export const MESSAGES = {
   "SkillsSettingsSection.activationHelp": {"zh": "启用、更新与兼容性说明", "en": "Activation, updates and compatibility"},
   "SkillsSettingsSection.detailsAndMaintenance": {"zh": "技能明细与仓库维护", "en": "Skills and repository maintenance"},
   "SkillsSettingsSection.installSafety": {"zh": "技能可能包含脚本，只安装你信任的仓库；安装后可选择启用范围。", "en": "Skills may contain scripts. Install only repositories you trust; choose their activation scope after installation."},
+  "McpSettingsSection.back": {"zh":"返回 MCP 服务器","en":"Back to MCP servers"},
+  "McpSettingsSection.connectionSettings": {"zh":"连接配置","en":"Connection settings"},
+  "McpSettingsSection.removeNamed": {"zh":"删除 MCP 服务器「{name}」？","en":"Delete MCP server “{name}”?"},
+  "McpSettingsSection.agentCount": {"zh":"{count} 个 Agent","en":"{count} agents"},
+  "McpSettingsSection.enable": {"zh":"启用","en":"Enabled"},
+  "McpSettingsSection.incomplete": {"zh":"测试未完成","en":"Test incomplete"},
+  "McpSettingsSection.saveFailed": {"zh":"保存失败，请检查配置后重试。","en":"Could not save. Check the configuration and try again."},
+  "McpSettingsSection.importAs": {"zh":"导入为","en":"Import as"},
+  "McpSettingsSection.source": {"zh":"来源 Agent","en":"Source agent"},
+  "McpSettingsSection.commandOrUrl": {"zh":"命令或地址","en":"Command or URL"},
+  "McpSettingsSection.importFromAgent": {"zh":"从 Agent 导入","en":"Import from agents"},
+  "McpSettingsSection.nameConflict": {"zh":"名称已被使用，请换一个。","en":"This name is already in use. Choose another."},
+  "McpSettingsSection.itemFailed": {"zh":"此项导入失败，可重试。","en":"Could not import this server. You can retry."},
+  "McpSettingsSection.importedCount": {"zh":"已导入 {count} 个服务器","en":"Imported {count}"},
   "McpSettingsSection.emptyTitle": {"zh": "把外部工具交给 Agent", "en": "Connect external tools to agents"},
   "McpSettingsSection.emptyHint": {"zh": "添加本地命令或远程 MCP 地址，也可导入已有配置。保存后测试连接，再查看服务器提供的工具。", "en": "Add a local command or remote MCP URL, or import existing configuration. Save and test the connection to inspect its tools."},
   "McpSettingsSection.enabled": {"zh": "已启用", "en": "Enabled"},
@@ -389,39 +531,82 @@ export const MESSAGES = {
   "SettingsPage.quotaAuthExpired": {"zh": "登录已过期，请重新登录；已有读数可能已过时。", "en": "Sign-in expired. Sign in again; existing readings may be outdated."},
   "SettingsPage.quotaRefreshFailed": {"zh": "刷新失败；已有读数可能已过时。", "en": "Refresh failed; existing readings may be outdated."},
   "SettingsPage.quotaDisplay": {"zh": "显示方式", "en": "Display"},
-  "SettingsPage.quotaAgents": {"zh": "Agent 额度与状态栏显示", "en": "Agent quota and status bar visibility"},
-  "SettingsPage.quotaAgentsHint": {"zh": "查看当前额度，选择哪些 Agent 显示在状态栏。", "en": "View current readings and choose which agents appear in the status bar."},
-  "SettingsPage.quotaBarHidden": {"zh": "状态栏额度已隐藏，以下选择会保留。", "en": "Quota is hidden from the status bar. Your selections are preserved."},
-  "SettingsPage.quotaEmptyHint": {"zh": "登录支持额度查询的外部智能体后，这里会显示实际用量。", "en": "Sign in to an external agent that supports quota readings to see its usage here."},
-  "SettingsPage.manageNamedAccount": {"zh": "管理账号「{name}」", "en": "Manage account “{name}”"},
-  "SettingsPage.accountsLoading": {"zh": "正在读取账号", "en": "Loading accounts"},
-  "SettingsPage.accountsLoadingHint": {"zh": "账号与登录状态会在读取完成后显示。", "en": "Accounts and sign-in status will appear when loading finishes."},
-  "SettingsPage.accountsDisconnected": {"zh": "连接后查看账号", "en": "Connect to view accounts"},
-  "SettingsPage.accountCount": {"zh": "{count} 个账号", "en": "Accounts: {count}"},
-  "SettingsPage.accountEmptyHint": {"zh": "添加一个账号并登录，随后可在这里切换。", "en": "Add and sign in to an account, then switch accounts here."},
-  "SettingsPage.noAccountAgents": {"zh": "尚未安装支持账号管理的外部智能体", "en": "No installed agents support account management"},
-  "SettingsPage.noAccountAgentsHint": {"zh": "安装支持账号管理的外部智能体后，即可在这里登录和切换账号。", "en": "Install an agent that supports account management to sign in and switch accounts here."},
-  "SettingsPage.viewAgents": {"zh": "查看外部智能体", "en": "View external agents"},
-  "SettingsPage.accountSwitchingHelp": {"zh": "账号切换如何影响会话？", "en": "How does switching affect conversations?"},
-  "SettingsPage.backToProviders": {"zh": "返回服务商", "en": "Back to providers"},
+  "SettingsPage.quotaAgents": {"zh": "Agent 额度与标签显示", "en": "Agent quota and badge visibility"},
+  "SettingsPage.quotaAgentsHint": {"zh": "查看当前额度，选择哪些Agent显示额度标签。", "en": "View current readings and choose which external agents show quota badges."},
+  "SettingsPage.quotaBarHidden": {"zh": "Agent的额度标签已隐藏，以下选择会保留。", "en": "External agent quota badges are hidden. Your selections are preserved."},
+  "SettingsPage.quotaEmptyHint": {"zh": "登录支持额度查询的Agent后，这里会显示实际用量。", "en": "Sign in to an external agent that supports quota readings to see its usage here."},
+  "SettingsPage.manageNamedAccount": {"zh": "管理账户「{name}」", "en": "Manage account “{name}”"},
+  "SettingsPage.accountsLoading": {"zh": "正在读取账户", "en": "Loading accounts"},
+  "SettingsPage.accountsLoadingHint": {"zh": "账户与登录状态会在读取完成后显示。", "en": "Accounts and sign-in status will appear when loading finishes."},
+  "SettingsPage.accountsDisconnected": {"zh": "连接后查看账户", "en": "Connect to view accounts"},
+  "SettingsPage.accountCount": {"zh": "{count} 个账户", "en": "Accounts: {count}"},
+  "SettingsPage.accountEmptyHint": {"zh": "添加一个账户并登录，随后可在这里切换。", "en": "Add and sign in to an account, then switch accounts here."},
+  "SettingsPage.noAccountAgents": {"zh": "尚未安装支持账户管理的Agent", "en": "No installed agents support account management"},
+  "SettingsPage.noAccountAgentsHint": {"zh": "安装支持账户管理的Agent后，即可在这里登录和切换账户。", "en": "Install an agent that supports account management to sign in and switch accounts here."},
+  "SettingsPage.viewAgents": {"zh": "查看Agent", "en": "View external agents"},
+  "SettingsPage.accountSwitchingHelp": {"zh": "账户切换如何影响会话？", "en": "How does switching affect conversations?"},
+  "SettingsPage.backToProviders": {"zh": "返回 API 配置", "en": "Back to API settings"},
+  "SettingsPage.authenticationDescription": {"zh": "管理 Agent 的登录账户和 API Key。", "en": "Manage your agents’ signed-in accounts and API keys."},
+  "AuthenticationPicker.label": {"zh": "认证方式", "en": "Authentication"},
+  "AgentModelBinding.default": {"zh": "默认模型", "en": "Default model"},
+  "AgentModelBinding.follow": {"zh": "跟随 Agent 默认", "en": "Follow Agent default"},
+  "AgentModelBinding.native": {"zh": "Agent 自带模型", "en": "Built-in models"},
+  "AgentModelBinding.unavailable": {"zh": "当前来源或模型不可用", "en": "The selected source or model is unavailable"},
+  "AuthenticationPicker.manage": {"zh": "账户与 API", "en": "Accounts & API"},
+  "AuthenticationPicker.managed": {"zh": "此会话的模型由运行配置指定", "en": "This conversation’s run configuration specifies its model"},
   "SettingsPage.providerAdvanced": {"zh": "模型、适用 Agent 与连接地址", "en": "Models, agents and endpoints"},
   "SettingsPage.providerCustomSetup": {"zh": "配置模型与连接地址", "en": "Configure models and endpoints"},
   "SettingsPage.providerPresetHint": {"zh": "默认模型：{model}；适用于 {agents}。", "en": "Default model: {model}. Available to {agents}."},
   "SettingsPage.providerTested": {"zh": "连接测试通过", "en": "Connection test passed"},
   "SettingsPage.providerTestFailed": {"zh": "连接测试失败", "en": "Connection test failed"},
   "SettingsPage.providerUntested": {"zh": "尚未测试连接", "en": "Connection not tested"},
-  "SettingsPage.providersDisconnected": {"zh": "连接后管理服务商", "en": "Connect to manage providers"},
+  "SettingsPage.providersDisconnected": {"zh": "连接后管理 API", "en": "Connect to manage APIs"},
   "SettingsPage.providerGetStarted": {"zh": "接入你已有的编程套餐", "en": "Connect your coding plan"},
-  "SettingsPage.providerEmptyHint": {"zh": "选择已开通的套餐，填入对应的 API Key。也可以配置自定义服务商。", "en": "Choose a plan you already have and enter its API key, or configure a custom provider."},
-  "SettingsPage.providerCustomAdd": {"zh": "添加自定义服务商", "en": "Add a custom provider"},
-  "SettingsPage.providerChoosePlan": {"zh": "选择要配置的套餐", "en": "Choose a plan to configure"},
-  "SettingsPage.providerAccountAlternative": {"zh": "使用官方账号？无需添加服务商", "en": "Using an agent’s own account? No provider needed"},
-  "SettingsPage.providerAccountHint": {"zh": "未选择服务商的会话会使用外部智能体自己的登录账号。服务商的额度与官方账号分别计算。", "en": "Conversations without a provider use the external agent’s own signed-in account. Provider usage and account quota are separate."},
+  "SettingsPage.providerEmptyHint": {"zh": "选择已开通的套餐，填入对应的 API Key。也可以配置自定义 API。", "en": "Choose a plan you already have and enter its API key, or configure a custom provider."},
+  "SettingsPage.providerCustomAdd": {"zh": "添加自定义 API", "en": "Add custom API"},
+  "SettingsPage.providerChoosePlan": {"zh": "选择 API 模板", "en": "Choose an API template"},
+  "SettingsPage.providerAccountAlternative": {"zh": "使用官方账户？可直接登录", "en": "Using an official account? Sign in directly"},
+  "SettingsPage.providerAccountHint": {"zh": "未选择 API 的会话会使用 Agent 自己登录的账户。API 用量与官方账户额度分别计算。", "en": "Conversations without a provider use the external agent’s own signed-in account. Provider usage and account quota are separate."},
   "SettingsPage.automationLoadFailed": {"zh": "读取自动化设置失败，请重试。", "en": "Could not load automation settings. Try again."},
   "SettingsPage.automationLoading": {"zh": "正在读取额度自动化设置…", "en": "Loading quota automation settings…"},
-  "SettingsPage.automationNoAccounts": {"zh": "还没有支持额度自动化的账号，添加账号后可配置预热和自动用卡。", "en": "No accounts support quota automation yet. Add an account to configure warmup and automatic reset credits."},
+  "SettingsPage.automationNoAccounts": {"zh": "还没有支持额度自动化的账户，添加账户后可配置预热和自动用卡。", "en": "No accounts support quota automation yet. Add an account to configure warmup and automatic reset credits."},
   "SettingsPage.previewCodeTitle": {"zh":"专注于当前任务", "en":"Focus on the current task"},
   "SettingsPage.appearanceSections": {"zh": "外观分类", "en": "Appearance sections"},
+  "SettingsPage.manageProject": {"zh": "管理项目 {name}", "en": "Manage project {name}"},
+  "SettingsPage.removeRecentProject": {"zh": "从最近使用移除", "en": "Remove from recent projects"},
+  "SettingsPage.projectsLoadFailed": {"zh": "无法读取最近使用的项目。", "en": "Couldn't load recent projects."},
+  "ModelProviderSettings.editCatalog": {"zh":"管理模型清单","en":"Manage model list"},
+  "ModelProviderSettings.enterKey": {"zh":"粘贴 API Key","en":"Paste your API key"},
+  "ModelProviderSettings.compatibility": {"zh":"其他 Agent 的兼容性","en":"Compatibility with other agents"},
+  "ModelProviderSettings.endpointForAgents": {"zh":"先填写协议地址，即可选择适用的 Agent。","en":"Enter an endpoint to choose compatible agents."},
+  "ModelProviderSettings.fillField": {"zh":"填写 {field}","en":"Enter {field}"},
+  "ModelProviderSettings.checkField": {"zh":"检查 {field}","en":"Check {field}"},
+  "ModelProviderSettings.protocolAddresses": {"zh":"协议地址","en":"Protocol endpoints"},
+  "ModelProviderSettings.searchPlans": {"zh": "搜索套餐或 API", "en": "Search plans or APIs"},
+  "ModelProviderSettings.noPlans": {"zh": "没有匹配的套餐或 API。", "en": "No matching plans or APIs."},
+  "ModelProviderSettings.configured": {"zh": "已添加的 API（{count}）", "en": "Configured APIs ({count})"},
+  "ModelProviderSettings.availableTo": {"zh": "适用 Agent", "en": "Agents"},
+  "ModelProviderSettings.running": {"zh": "测试中", "en": "Testing…"},
+  "ModelProviderSettings.providerDetails": {"zh": "{name} 的连接详情与管理", "en": "Connection details and management for {name}"},
+  "ModelProviderSettings.removeNamed": {"zh": "删除 API「{name}」？", "en": "Remove API “{name}”?"},
+  "ModelProviderSettings.connection": {"zh": "连接与凭据", "en": "Connection and credentials"},
+  "ModelProviderSettings.modelsAndDefaults": {"zh": "模型与默认值", "en": "Models and defaults"},
+  "ModelProviderSettings.manageProvider": {"zh": "管理 API", "en": "Manage API"},
+  "ModelProviderSettings.advanced": {"zh": "请求头与轻量任务", "en": "Request headers and quick tasks"},
+  "ProjectConfigDialog.worktree": {"zh": "工作树", "en": "Worktree"},
+  "ProjectConfigDialog.pullRequestDefaults": {"zh": "拉取请求默认值", "en": "Pull request defaults"},
+  "ProjectConfigDialog.pullRequestBase": {"zh": "目标分支", "en": "Target branch"},
+  "ProjectConfigDialog.pullRequestBaseDefault": {"zh": "留空时使用任务的起始分支", "en": "Uses the task’s starting branch when empty"},
+  "ProjectConfigDialog.pullRequestMode": {"zh": "创建方式", "en": "Open as"},
+  "ProjectConfigDialog.pullRequestUseDefault": {"zh": "沿用默认设置", "en": "Use default"},
+  "ProjectConfigDialog.pullRequestDraft": {"zh": "草稿", "en": "Draft"},
+  "ProjectConfigDialog.pullRequestReady": {"zh": "可供评审", "en": "Ready for review"},
+  "ProjectConfigDialog.saveFailed": {"zh": "项目配置保存失败，可以重试。", "en": "Couldn't save project configuration. Try again."},
+  "SettingsPage.replyAndTodos": {"zh": "回复与待办", "en": "Replies and to-dos"},
+  "SettingsPage.conversationOrganization": {"zh": "会话整理", "en": "Conversation organization"},
+  "SessionImportSettings.scanFailed": {"zh": "扫描未完成，可以重新扫描。", "en": "The scan couldn't finish. Try rescanning."},
+  "SessionImportSettings.importFailed": {"zh": "导入未完成。剩余会话仍处于选中状态，可以重试。", "en": "Import stopped. The remaining sessions are still selected for retry."},
+  "SessionImportSettings.statusReady": {"zh": "可导入", "en": "Ready to import"},
   "SettingsPage.compareDefaults": {"zh": "对比本组默认效果", "en": "Compare group defaults"},
   "SettingsPage.showCurrent": {"zh": "返回当前效果", "en": "Show current appearance"},
   "SettingsPage.comparingDefaults": {"zh": "正在预览本组默认效果，已保存的设置不会改变。", "en": "Previewing this group’s defaults. Your saved settings are unchanged."},
@@ -440,6 +625,16 @@ export const MESSAGES = {
   "SettingsPage.clearSearch": {"zh": "清除搜索", "en": "Clear search"},
   "ChatActivityStep.done": {"zh": "步骤已结束", "en": "Step finished"},
   "ChatActivityStep.awaiting": {"zh": "等待你确认或回答", "en": "Waiting for your approval or answer"},
+  "Collaboration.member": {"zh":"成员","en":"Member"},
+  "Collaboration.engineModel": {"zh":"引擎与模型","en":"Engine and model"},
+  "Collaboration.access": {"zh":"能力与接入","en":"Capabilities and channels"},
+  "Collaboration.actions": {"zh":"操作","en":"Actions"},
+  "Collaboration.updated": {"zh":"最近更新","en":"Last updated"},
+  "Collaboration.removeMember": {"zh":"移除成员 {name}","en":"Remove member {name}"},
+  "Collaboration.configureNamed": {"zh":"配置智能体 {name}","en":"Configure agent {name}"},
+  "Collaboration.templateDetails": {"zh":"用途说明","en":"When to use"},
+  "Collaboration.template": {"zh":"模板","en":"Template"},
+  "Collaboration.teamEmpty": {"zh":"还没有团队。","en":"No teams yet."},
   "AgentTemplates.title": {"zh":"智能体模板","en":"Agent templates"},
   "AgentTemplates.chooseHint": {"zh":"选择一个起点，调整配置后保存为自己的智能体。","en":"Choose a starting point, customize it, and save your own agent."},
   "AgentTemplates.emptyHint": {"zh":"还没有使用中的智能体。可以从模板开始，也可以空白创建。","en":"No active agents yet. Start from a template or create one from scratch."},
@@ -452,12 +647,12 @@ export const MESSAGES = {
   "AgentTemplates.balanced": {"zh":"建议均衡模型","en":"Balanced model suggested"},
   "AgentTemplates.strong": {"zh":"建议较强模型","en":"More capable model suggested"},
   "AgentTemplates.modelHint": {"zh":"模板仅提供模型建议，请确认当前型号适合任务；降低推理强度不会切换成轻量模型。","en":"The model tier is a suggestion. Check the selected model; lowering reasoning effort does not select a smaller model."},
-  "AgentTemplates.readOnlyUnsupported": {"zh":"所选外部智能体不支持只读模式，请选择其他外部智能体或切换为开发测试。","en":"This external agent does not support read-only mode. Choose another external agent or switch to development and testing."},
-  "AgentTemplates.readOnlyHint": {"zh":"只运行已确认不会产生持久变更的检查；可用命令、网络和审批取决于外部智能体。","en":"Run only checks known not to make persistent changes. Commands, network access, and approvals depend on the external agent."},
+  "AgentTemplates.readOnlyUnsupported": {"zh":"所选Agent不支持只读模式，请选择其他Agent或切换为开发测试。","en":"This external agent does not support read-only mode. Choose another external agent or switch to development and testing."},
+  "AgentTemplates.readOnlyHint": {"zh":"只运行已确认不会产生持久变更的检查；可用命令、网络和审批取决于Agent。","en":"Run only checks known not to make persistent changes. Commands, network access, and approvals depend on the external agent."},
   "AgentTemplates.developHint": {"zh":"委派时沿用主会话的权限模式，与同一目录的其他修改串行。","en":"Delegated work runs in the calling conversation's permission mode, one edit at a time in the same directories."},
   "AgentTemplates.developModeHint": {"zh":"委派时按这里选的权限工作，不论主会话是什么模式；主会话只读或在规划时仍只读。与同一目录的其他修改串行。","en":"Delegated work runs in the permission chosen here, whatever the calling conversation's mode, and stays read-only when that conversation is read-only or planning. One edit at a time in the same directories."},
   "AgentTemplates.developBypassHint": {"zh":"任何会话委派给它的工作都什么都不问、不受沙箱限制，可以运行任何命令、修改项目之外的文件。只在你信任它会收到的任务时选择；主会话只读或在规划时仍只读。","en":"Work any conversation delegates to it asks nothing and runs unsandboxed: it can run any command and change files outside the project. Choose this only if you trust the work it will get. It stays read-only when the calling conversation is read-only or planning."},
-  "AgentTemplates.toolsHint": {"zh":"这里只选择 袖蝶 Helico 附加的技能和 MCP；外部智能体自身的配置仍可能加载。只读智能体仅收到服务器声明为只读的 MCP 工具。","en":"These choices control skills and MCP servers added by helico. The external agent may still load its own configuration. Read-only agents receive only MCP tools the server marks as read-only."},
+  "AgentTemplates.toolsHint": {"zh":"这里只选择 袖蝶 Helico 附加的技能和 MCP；Agent自身的配置仍可能加载。只读智能体仅收到服务器声明为只读的 MCP 工具。","en":"These choices control skills and MCP servers added by helico. The external agent may still load its own configuration. Read-only agents receive only MCP tools the server marks as read-only."},
   "AgentTemplates.example": {"zh":"例如：{example}","en":"Example: {example}"},
   "AgentTemplates.contextInstructions": {"zh":"先读取适用的仓库指令，围绕调用者给出的目标、文件范围和验收要求工作。\n如果本次是被委派的子任务，不假定自己拥有主会话的聊天历史。信息不足但可以安全继续时明确记录假设；缺失信息会影响目标、授权、环境或结论正确性时，返回“缺少必要信息”及最小所需信息，不猜测、不反复提问等待。直接作为主会话使用时可以正常澄清需求。权限审批仍须遵守。","en":"Read applicable repository instructions first. Work within the caller’s goal, file scope, and acceptance criteria.\nFor a delegated task, do not assume access to the main conversation’s history. If it is safe to proceed, state assumptions. If missing information affects the goal, authorization, environment, or correctness, return “Missing required information” and the minimum information needed. Do not guess or wait on repeated questions. In a direct conversation, clarify requirements normally. Always follow approval requirements."},
   "AgentTemplates.readOnlyInstructions": {"zh":"只读分析：不修改文件、数据、配置或部署状态，不提交、不推送。仅运行已确认不会产生持久变更的命令；测试、构建和类型检查都不默认视为只读。工具、网络或权限不足时说明限制，不绕过审批。","en":"Read-only analysis: do not modify files, data, configuration, or deployments; do not commit or push. Run only commands known not to make persistent changes. Tests, builds, and type checks are not inherently read-only. State tool, network, or permission limits rather than bypassing approvals."},
@@ -523,7 +718,7 @@ export const MESSAGES = {
   "AgentProfiles.pinToSidebar": {"zh": "固定到智能体栏目", "en": "Pin under Agents"},
   "AgentProfiles.unpinFromSidebar": {"zh": "取消固定智能体", "en": "Unpin agent"},
   "AgentProfiles.agentActions": {"zh": "智能体 {name} 的操作", "en": "Actions for agent {name}"},
-  "AgentProfiles.roles": {"zh": "我的智能体", "en": "My agents"},
+  "AgentProfiles.roles": {"zh": "角色配置", "en": "My agents"},
   "AgentProfiles.role": {"zh": "智能体", "en": "Agent"},
   "AgentProfiles.configure": {"zh": "配置智能体", "en": "Configure agent"},
   "AgentProfiles.description": {"zh": "保存指令、模型与工具配置，直接聊天、加入团队或接受委派。", "en": "Save instructions, models and tools for conversations, teams and delegated work."},
@@ -538,7 +733,7 @@ export const MESSAGES = {
   "AgentProfiles.name": {"zh": "名称", "en": "Name"},
   "AgentProfiles.expertise": {"zh": "擅长的工作与调用时机", "en": "Expertise and when to call"},
   "AgentProfiles.instructions": {"zh": "工作指令", "en": "Instructions"},
-  "AgentProfiles.engine": {"zh": "外部智能体", "en": "External agent"},
+  "AgentProfiles.engine": {"zh": "Agent", "en": "External agent"},
   "AgentProfiles.allowEdits": {"zh": "允许修改文件", "en": "Allow file edits"},
   "AgentProfiles.inWorktree": {"zh": "在独立 worktree 里做", "en": "Work in its own worktree"},
   "AgentProfiles.inWorktreeHint": {"zh": "从当前提交拉出分支，和主会话互不阻塞；做完要你或主会话合并。项目须已提交所有改动。", "en": "Branches from the current commit and runs beside this conversation; you or the main agent merge it afterwards. The project must have no uncommitted changes."},
@@ -554,7 +749,7 @@ export const MESSAGES = {
   "AgentProfiles.callable": {"zh": "允许调用的智能体", "en": "Agents it can call"},
   "AgentProfiles.callableHint": {"zh": "选中的智能体可在主会话中接受委派；子会话完成工作后返回结果。", "en": "Selected agents can receive delegated work from the main conversation and return results."},
   "AgentProfiles.skills": {"zh": "技能", "en": "Skills"},
-  "AgentProfiles.inherit": {"zh": "沿用所选外部智能体的设置", "en": "Inherit this external agent’s settings"},
+  "AgentProfiles.inherit": {"zh": "沿用所选Agent的设置", "en": "Inherit this external agent’s settings"},
   "AgentProfiles.delegationMode": {"zh": "委派时的权限", "en": "Permission when delegated"},
   "AgentProfiles.delegationModeCaller": {"zh": "跟随主会话", "en": "Same as the calling conversation"},
   "AgentProfiles.searchSkills": {"zh": "搜索技能、描述或仓库", "en": "Search skills, descriptions or repositories"},
@@ -565,7 +760,7 @@ export const MESSAGES = {
   "GroupedChecklist.count": {"zh": "已选 {picked} / 共 {total}", "en": "{picked} of {total}"},
   "GroupedChecklist.noMatches": {"zh": "没有匹配的项", "en": "Nothing matches"},
   "AgentProfiles.customMember": {"zh": "单独配置成员", "en": "Configure this member"},
-  "AgentProfiles.noRole": {"zh": "直接使用外部智能体", "en": "Use an external agent directly"},
+  "AgentProfiles.noRole": {"zh": "直接使用Agent", "en": "Use an external agent directly"},
   "AgentProfiles.saveFromConversation": {"zh": "保存为智能体", "en": "Save as agent"},
   "AgentProfiles.editAgent": {"zh": "编辑智能体", "en": "Edit agent"},
   "AgentProfiles.calls": {"zh": "委派", "en": "Delegation"},
@@ -608,7 +803,7 @@ export const MESSAGES = {
   "MobileSettings.wifiDescription": {"zh": "手机和电脑连着同一个 Wi‑Fi 就能用，不用设置。", "en": "Works whenever the phone is on the same Wi‑Fi as this computer. Nothing to set up."},
   "MobileSettings.wifiNone": {"zh": "没找到局域网地址", "en": "No local address found"},
   "MobileSettings.tailscale": {"zh": "方式 2：Tailscale", "en": "Way 2: Tailscale"},
-  "MobileSettings.tailscaleDescription": {"zh": "电脑和手机都装上 Tailscale、登录同一个账号，在外面也能连回来。", "en": "Install Tailscale on this computer and the phone with the same account, and the phone reaches it from anywhere."},
+  "MobileSettings.tailscaleDescription": {"zh": "电脑和手机都装上 Tailscale、登录同一个账户，在外面也能连回来。", "en": "Install Tailscale on this computer and the phone with the same account, and the phone reaches it from anywhere."},
   "MobileSettings.tailscaleReady": {"zh": "已就绪 · {name}", "en": "Ready · {name}"},
   "MobileSettings.tailscaleDownload": {"zh": "下载 Tailscale", "en": "Get Tailscale"},
   "MobileSettings.relay": {"zh": "方式 3：自己的服务器（WireGuard）", "en": "Way 3: Your own server (WireGuard)"},
@@ -733,33 +928,33 @@ export const MESSAGES = {
   "ProjectStar.openGithub": {"zh": "打开 GitHub", "en": "Open GitHub"},
   "ProjectStar.unavailable": {"zh": "登录已失效，请在 GitHub 网页操作。", "en": "Sign-in is no longer available. Use GitHub in your browser."},
   "ProjectStar.permissionDenied": {"zh": "当前凭据没有 Star 权限，请在 GitHub 网页操作。", "en": "The current credentials cannot add stars. Use GitHub in your browser."},
-  "ProjectStar.accountChanged": {"zh": "GitHub 账号已变化，请重试。", "en": "The GitHub account changed. Please try again."},
+  "ProjectStar.accountChanged": {"zh": "GitHub 账户已变化，请重试。", "en": "The GitHub account changed. Please try again."},
   "ProjectStar.failed": {"zh": "未能完成 Star，可重试或打开 GitHub 网页。", "en": "Could not add the star. Try again or open GitHub."},
   "Readiness.unknownProvider": { "zh": "已安装，原生服务商配置尚未确认", "en": "Installed; native provider setup is not yet confirmed" },
   "SetupGuide.title": {"zh": "检查使用环境", "en": "Check your setup"},
-  "SetupGuide.agentStep": {"zh": "先准备一个外部智能体", "en": "Set up an external agent"},
+  "SetupGuide.agentStep": {"zh": "先准备一个Agent", "en": "Set up an external agent"},
   "SetupGuide.sourceStep": {"zh": "要接入任务来源吗？", "en": "Connect a task source?"},
   "SetupGuide.done": {"zh": "准备好了。", "en": "You’re all set."},
   "SetupGuide.waiting": {"zh": "正在读取环境和配置…", "en": "Reading your environment and configuration…"},
   "SetupGuide.disconnected": {"zh": "连接工作台后继续检查，已有进度会保留。", "en": "Reconnect to the workspace to continue. Your progress is saved."},
-  "SetupGuide.chooseAgent": {"zh": "选择要使用的外部智能体", "en": "Choose an external agent"},
+  "SetupGuide.chooseAgent": {"zh": "选择要使用的Agent", "en": "Choose an external agent"},
   "SetupGuide.pause": {"zh": "退出引导", "en": "Exit guide"},
   "SetupGuide.resumeHint": {"zh": "可在左下角「帮助 → 检查使用环境」继续。", "en": "Resume from Help → Check your setup at the bottom left."},
-  "SetupGuide.agents": {"zh": "打开外部智能体", "en": "Open external agents"},
-  "SetupGuide.enable": {"zh": "启用这个外部智能体", "en": "Enable this external agent"},
-  "SetupGuide.providers": {"zh": "配置服务商", "en": "Configure a provider"},
+  "SetupGuide.agents": {"zh": "打开Agent", "en": "Open external agents"},
+  "SetupGuide.enable": {"zh": "启用这个Agent", "en": "Enable this external agent"},
+  "SetupGuide.providers": {"zh": "配置 API", "en": "Configure API"},
   "SetupGuide.refresh": {"zh": "重新检测", "en": "Check again"},
   "SetupGuide.checking": {"zh": "正在检查…", "en": "Checking…"},
-  "SetupGuide.confirm": {"zh": "已在外部智能体中配置", "en": "Already configured in the external agent"},
+  "SetupGuide.confirm": {"zh": "已在Agent中配置", "en": "Already configured in the external agent"},
   "SetupGuide.deferAuth": {"zh": "知道了，稍后授权", "en": "Got it, authorize on first use"},
   "SetupGuide.confirmed": {"zh": "原生配置由你确认，尚未进行连接验证。", "en": "You confirmed the native setup; its connection has not been verified."},
   "SetupGuide.deferredAuth": {"zh": "已了解首次使用时需授权，当前尚未登录。", "en": "Authorization is deferred to first use; you are not signed in yet."},
-  "SetupGuide.providerConfigured": {"zh": "已配置服务商「{name}」，连接状态以测试结果为准。", "en": "Provider “{name}” is configured. Connection status is shown by its test result."},
-  "SetupGuide.providerUntested": {"zh": "尚未执行连接测试；可在服务商设置中手动测试。", "en": "Connection not tested yet. You can run a test in provider settings."},
-  "SetupGuide.providerPassed": {"zh": "服务商连接测试已通过。", "en": "Provider connection test passed."},
-  "SetupGuide.providerFailed": {"zh": "服务商连接测试未通过，请到服务商设置查看原因。", "en": "Provider connection test failed. Open provider settings for details."},
-  "SetupGuide.providerTesting": {"zh": "服务商正在测试连接…", "en": "Testing the provider connection…"},
-  "SetupGuide.sourceQuestion": {"zh": "外部智能体已准备好。可以接入 GitHub、Jira 等任务来源，也可以暂时跳过。", "en": "Your external agent is prepared. Connect a task source such as GitHub or Jira, or skip for now."},
+  "SetupGuide.providerConfigured": {"zh": "已配置 API「{name}」，连接状态以测试结果为准。", "en": "Provider “{name}” is configured. Connection status is shown by its test result."},
+  "SetupGuide.providerUntested": {"zh": "尚未执行连接测试；可在 API 设置中手动测试。", "en": "Connection not tested yet. You can run a test in provider settings."},
+  "SetupGuide.providerPassed": {"zh": "API 连接测试已通过。", "en": "Provider connection test passed."},
+  "SetupGuide.providerFailed": {"zh": "API 连接测试未通过，请到 API 设置查看原因。", "en": "Provider connection test failed. Open provider settings for details."},
+  "SetupGuide.providerTesting": {"zh": "正在测试 API 连接…", "en": "Testing the provider connection…"},
+  "SetupGuide.sourceQuestion": {"zh": "Agent已准备好。可以接入 GitHub、Jira 等任务来源，也可以暂时跳过。", "en": "Your external agent is prepared. Connect a task source such as GitHub or Jira, or skip for now."},
   "SetupGuide.configureSources": {"zh": "配置任务来源", "en": "Configure a task source"},
   "SetupGuide.skipSources": {"zh": "暂时不需要", "en": "Not now"},
   "SetupGuide.installSources": {"zh": "安装任务来源插件", "en": "Install a task-source plugin"},
@@ -778,7 +973,7 @@ export const MESSAGES = {
   "ResumableSessions.resuming": {"zh": "正在导入…", "en": "Importing…"},
   "ResumableSessions.viewAll": {"zh": "查看全部会话", "en": "View all conversations"},
   "SetupGuide.finish": {"zh": "完成检查", "en": "Finish setup"},
-  "SetupGuide.noSupportedAgent": {"zh": "当前工作台未提供可检测的外部智能体，请检查连接或更新工作台。", "en": "This workspace provides no detectable external agents. Check the connection or update the workspace."},
+  "SetupGuide.noSupportedAgent": {"zh": "当前工作台未提供可检测的Agent，请检查连接或更新工作台。", "en": "This workspace provides no detectable external agents. Check the connection or update the workspace."},
   "Readiness.checking": {"zh": "正在读取 Agent 状态", "en": "Reading agent status"},
   "Readiness.unsupported": {"zh": "当前工作台尚未提供这个 Agent 的检测结果", "en": "This workspace has not reported this agent’s status"},
   "Readiness.disabled": {"zh": "Agent 已停用，请先启用", "en": "Agent disabled; enable it first"},
@@ -787,11 +982,15 @@ export const MESSAGES = {
   "Readiness.incompatible-version": {"zh": "当前版本与 袖蝶 Helico 不兼容，需要更新", "en": "This version is incompatible with Helico; update it"},
   "Readiness.probe-failed": {"zh": "已找到 Agent，但未能完成启动或版本检测", "en": "Agent found, but its launch or version check failed"},
   "Readiness.needs-check": {"zh": "已找到 Agent，启动和兼容性尚未确认", "en": "Agent found; launch and compatibility are not yet confirmed"},
-  "Readiness.needs-account": {"zh": "需要登录账号", "en": "Sign in to an account"},
+  "Readiness.needs-account": {"zh": "需要登录账户", "en": "Sign in to an account"},
   "Readiness.needs-provider": {"zh": "需要配置模型服务商", "en": "Configure a model provider"},
-  "Readiness.unknown-auth": {"zh": "已安装，原生账号或服务商配置尚未确认", "en": "Installed; native account or provider setup is not yet confirmed"},
+  "Readiness.provider-credentials-missing": {"zh": "服务商凭据缺失", "en": "Provider credentials missing"},
+  "Readiness.unknown-auth": {"zh": "已安装，原生账户或服务商配置尚未确认", "en": "Installed; native account or provider setup is not yet confirmed"},
   "Readiness.authorize-on-use": {"zh": "已安装，首次使用时会在浏览器请求授权", "en": "Installed; browser authorization is requested on first use"},
   "Readiness.accountReady": {"zh": "环境已就绪", "en": "Environment ready"},
+  "Readiness.apiKeyReady": {"zh": "API Key 已配置", "en": "API key configured"},
+  "Readiness.accessKeyReady": {"zh": "访问密钥已配置", "en": "Access key configured"},
+  "Readiness.externalProviderReady": {"zh": "CLI 服务商已配置", "en": "CLI provider configured"},
   "Readiness.providerReady": {"zh": "服务商已配置", "en": "Provider configured"},
   "ModelsUnavailable.text": {"zh": "选不了模型：{reason}", "en": "No models to pick: {reason}"},
   "ModelsUnavailable.openSettings": {"zh": "去设置", "en": "Open settings"},
@@ -837,26 +1036,26 @@ export const MESSAGES = {
   "Pet.downloadFailedBecause": {"zh": "下载或加载失败，已保留原宠物：{reason}", "en": "Could not download or load this pet. Your current pet is unchanged: {reason}"},
   "Pet.removeFailed": {"zh": "未能移除宠物，请稍后重试。", "en": "Could not remove this pet. Try again later."},
   "Pet.downloadUnavailable": {"zh": "连接支持宠物下载的工作台后，可下载其他宠物。", "en": "Connect to a workspace that supports pet downloads to install more pets."},
-  "Pet.title": { "zh": "Pet · 宠物", "en": "Pet" },
+  "Pet.title": { "zh": "宠物", "en": "Pet" },
   "Pet.description": { "zh": "选择陪你工作的小伙伴，调整风格、大小和活跃程度。", "en": "Choose a companion and adjust its style, size, and activity." },
   "Pet.style": { "zh": "宠物风格", "en": "Pet style" },
-  "Pet.createYourOwn": { "zh": "创作自己的宠物", "en": "Create your own pet" },
-  "Pet.creationDescription": { "zh": "了解素材规格、动作排列，以及如何制作、预览和分享。", "en": "Learn the artwork requirements, pose layout, and how to build, preview, and share a pet." },
-  "Pet.copyCreationGuide": { "zh": "复制创作指南", "en": "Copy creation guide" },
   "Pet.clay": { "zh": "袖蝶 Helico · 软陶", "en": "Helico · Clay" },
   "Pet.clayDescription": { "zh": "圆润、好奇的橙色小探险家", "en": "A round, curious orange explorer" },
   "Pet.moss": { "zh": "MOSS · 毛毡", "en": "MOSS · Felt" },
   "Pet.mossDescription": { "zh": "柔软、安静的薄荷绿小伙伴", "en": "A soft, quiet mint-green companion" },
   "Pet.zip": { "zh": "ZIP · 漫画", "en": "ZIP · Comic" },
   "Pet.zipDescription": { "zh": "机灵、调皮的多彩漫画小蚁", "en": "A clever, playful, colorful cartoon ant" },
+  "Pet.desktop": { "zh": "桌面宠物", "en": "Desktop pet" },
+  "Pet.showDesktop": { "zh": "显示宠物", "en": "Show pet" },
   "Pet.activity": { "zh": "活跃程度", "en": "Activity" },
   "Pet.activityDescription": { "zh": "关闭后隐藏宠物；安静时以休息为主，活泼时更常探索界面。", "en": "Off hides the pet. Quiet favors resting; lively explores more often." },
+  "Pet.desktopActivityDescription": { "zh": "有待确认、待回复或新消息时，点击宠物可回到对应任务或会话。", "en": "Click the pet to open the task or conversation when an agent needs input or has a new reply." },
   "Pet.off": { "zh": "关闭", "en": "Off" },
   "Pet.quiet": { "zh": "安静", "en": "Quiet" },
   "Pet.medium": { "zh": "适中", "en": "Balanced" },
   "Pet.lively": { "zh": "活泼", "en": "Lively" },
   "Pet.size": { "zh": "宠物大小", "en": "Pet size" },
-  "Pet.sizeDescription": { "zh": "立即应用到窗口里的宠物。", "en": "Applies immediately to the companion in your window." },
+  "Pet.sizeDescription": { "zh": "立即调整宠物显示大小。", "en": "Applies immediately to your companion." },
   "Pet.running": { "zh": "工作", "en": "Work" },
   "Pet.waiting": { "zh": "等你", "en": "Waiting" },
   "Pet.review": { "zh": "查看", "en": "Review" },
@@ -864,10 +1063,16 @@ export const MESSAGES = {
   "Pet.peek": { "zh": "探头", "en": "Peek" },
   "Pet.waving": { "zh": "挥手", "en": "Wave" },
   "Pet.ariaName": { "zh": "宠物，点击互动或拖动更换位置", "en": "Pet: click to interact or drag to move" },
+  "Pet.agentRunning": { "zh": "还在忙，稍等我一下。", "en": "Still working on this." },
+  "Pet.agentApproval": { "zh": "这一步需要你确认。", "en": "Can you approve this step?" },
+  "Pet.agentQuestion": { "zh": "有个问题想请你回答。", "en": "I have a question for you." },
+  "Pet.agentReply": { "zh": "有新回复，来看看吧。", "en": "A new reply just came in." },
+  "Pet.agentReview": { "zh": "结果准备好啦，来验收吧。", "en": "Ready for you to review." },
+  "Pet.agentFailed": { "zh": "运行遇到了问题，来看看吧。", "en": "Something went wrong." },
   "Pet.dismiss": { "zh": "关闭提示", "en": "Dismiss message" },
   "Pet.awaiting": { "zh": "「{title}」在等你回答", "en": "“{title}” needs your input" },
   "Pet.crashed": { "zh": "「{title}」需要你看看", "en": "“{title}” needs a look" },
-  "UsageAnalytics.identityPaused": { "zh": "账号身份已改变或尚未识别，自动化已暂停；登录并重新保存配置后生效。", "en": "The account identity changed or is unknown. Automation is paused; sign in and save the policy again." },
+  "UsageAnalytics.identityPaused": { "zh": "账户身份已改变或尚未识别，自动化已暂停；登录并重新保存配置后生效。", "en": "The account identity changed or is unknown. Automation is paused; sign in and save the policy again." },
   "UsageAnalytics.retryReset": { "zh": "核实并重试上次用卡", "en": "Check and retry the same reset" },
   "UsageAnalytics.unallocated": { "zh": "{count} 个会话只有累计用量（{tokens} token），未计入范围汇总与每日趋势。", "en": "{count} sessions have cumulative usage only ({tokens} tokens), excluded from range totals and daily trends." },
   "agentCli.targetNotReached": { "zh": "检测到版本变化，但未达到目标版本；请查看输出并重新检查。", "en": "The version changed but did not reach the target. Review output and check again." },
@@ -879,6 +1084,7 @@ export const MESSAGES = {
   "agentCli.channelHomebrew": {"zh": "Homebrew 安装", "en": "Homebrew"},
   "agentCli.channelDesktop": {"zh": "桌面应用内置", "en": "Desktop app"},
   "agentCli.openConversation": {"zh": "打开会话：{title}", "en": "Open conversation: {title}"},
+  "agentCli.openTerminal": {"zh": "打开终端：{title}", "en": "Open terminal: {title}"},
   "agentCli.cancel": {"zh": "停止升级", "en": "Stop upgrade"},
   "agentCli.starting": {"zh": "准备升级…", "en": "Preparing upgrade…"},
   "agentCli.upgrade": {"zh": "升级", "en": "Upgrade"},
@@ -902,15 +1108,26 @@ export const MESSAGES = {
   "agentCli.missing": {"zh": "未找到 CLI", "en": "CLI not found"},
   "agentCli.unknown": {"zh": "暂时无法确认最新版本", "en": "Latest version could not be confirmed"},
   "agentCli.latestUncompared": {"zh": "已查到最新版本 {version}，尚未完成版本比较", "en": "Latest version {version} found; version comparison is incomplete"},
+  "agentCli.referenceLatest": {"zh": "发行渠道最新版本 {version}（供参考）", "en": "Latest published release: {version} (for reference)"},
   "agentCli.updateTo": {"zh": "可更新至 {version}", "en": "Update available: {version}"},
   "agentCli.backendNotice": {"zh": "当前暂时无法在这里升级 Agent，不影响已安装 Agent 的使用。", "en": "Agent upgrades are currently unavailable here. Installed agents can still be used."},
   "agentCli.backendNoticeDetails": {"zh": "正在运行的 袖蝶 Helico 后台尚不支持升级。重启后台会中断 Agent 进程，需要等运行中的工作结束后再处理；只关闭窗口不会重启后台。", "en": "The running Helico backend does not support upgrades yet. Restarting it interrupts agent processes, so ongoing work must finish first. Closing the window does not restart the backend."},
   "InstalledAgentsSettings.details": {"zh": "详情", "en": "Details"},
+  "InstalledAgentsSettings.agentDetails": {"zh": "{agent} 详情", "en": "{agent} details"},
+  "InstalledAgentsSettings.authUnconfirmed": {"zh": "认证待确认", "en": "Auth unconfirmed"},
+  "InstalledAgentsSettings.authorizeOnUse": {"zh": "首次使用时授权", "en": "Authorize on first use"},
+  "InstalledAgentsSettings.executable": {"zh": "可执行文件", "en": "Executable"},
+  "InstalledAgentsSettings.copyPath": {"zh": "复制路径", "en": "Copy path"},
+  "InstalledAgentsSettings.noneInstalled": {"zh": "未检测到已安装且受支持的智能体。", "en": "No supported agents detected."},
+  "InstalledAgentsSettings.detectedOnly": {"zh": "已检测，暂未支持", "en": "Detected, not yet supported"},
+  "InstalledAgentsSettings.commandSearchPath": {"zh": "命令搜索路径", "en": "Command search paths"},
+  "InstalledAgentsSettings.generalSettings": {"zh": "通用设置", "en": "General settings"},
   "InstalledAgentsSettings.ready": {"zh": "已就绪", "en": "Ready"},
   "InstalledAgentsSettings.needsSignIn": {"zh": "需登录", "en": "Sign-in required"},
   "InstalledAgentsSettings.needsCheck": {"zh": "需检查", "en": "Needs checking"},
-  "InstalledAgentsSettings.signInUnknown": {"zh": "尚未确认登录状态", "en": "Sign-in status has not been confirmed"},
-  "agentCli.active": {"zh": "该 Agent 仍有进程在运行（包括空闲会话、登录或临时调用），退出后再升级。", "en": "This agent still has a running process, including idle chats, sign-in, or temporary calls. Exit it before upgrading."},
+  "InstalledAgentsSettings.authSetup": {"zh": "配置", "en": "Setup"},
+  "InstalledAgentsSettings.providerCredentials": {"zh": "请检查当前后端环境中所选服务商的凭据。", "en": "Check the selected provider's credentials in the current backend environment."},
+  "agentCli.active": {"zh": "该 Agent 仍有会话、登录或临时命令占用。请先完成正在进行的操作，再重试升级。", "en": "A conversation, sign-in, or temporary command is still using this agent. Finish the ongoing operation and retry the upgrade."},
   "agentCli.busy": {"zh": "另一个 CLI 升级正在进行，请稍后重试。", "en": "Another CLI upgrade is in progress. Try again later."},
   "agentCli.daemonOutdated": {"zh": "当前后台版本不支持升级；待运行中的工作结束后重启 袖蝶 Helico 后台。", "en": "This backend does not support upgrades. Restart the Helico backend after running work has finished."},
   "agentCli.changed": {"zh": "CLI 路径或安装来源已变化，请重新检查更新。", "en": "The CLI path or installation source changed. Check for updates again."},
@@ -1490,18 +1707,6 @@ export const MESSAGES = {
     "zh": "关闭",
     "en": "Close"
   },
-  "BackdropPicker.disableGradientBackground": {
-    "zh": "关闭渐变背景",
-    "en": "Disable gradient background"
-  },
-  "BackdropPicker.fromTheSlackThemeOfTheSameName": {
-    "zh": "{name}：取自 Slack 的同名主题",
-    "en": "{name}: from the Slack theme of the same name"
-  },
-  "BackdropPicker.fromSlackSTheme": {
-    "zh": "取自 Slack 的 {name} 主题",
-    "en": "From Slack's {name} theme"
-  },
   "BranchStatus.noGitBranch": {
     "zh": "无 Git 分支",
     "en": "No Git branch"
@@ -1613,6 +1818,8 @@ export const MESSAGES = {
   "BrowserActions.requestDetails": {"zh": "请求详情", "en": "Request details"},
   "BrowserActions.chooseRequest": {"zh": "选择一条请求，查看请求参数与响应内容。", "en": "Select a request to view its parameters and response."},
   "BrowserActions.loadingDetails": {"zh": "正在读取请求详情…", "en": "Loading request details…"},
+  "BrowserActions.detailsUnavailable": {"zh": "请求详情已不可用。", "en": "Request details are no longer available."},
+  "BrowserActions.retryDetails": {"zh": "重试读取详情", "en": "Retry loading details"},
   "BrowserActions.requestHeaders": {"zh": "请求头", "en": "Request headers"},
   "BrowserActions.requestBody": {"zh": "请求内容", "en": "Request body"},
   "BrowserActions.responseHeaders": {"zh": "响应头", "en": "Response headers"},
@@ -2128,7 +2335,7 @@ export const MESSAGES = {
     "en": "Message to Agent"
   },
   "ChatComposer.askHelper": {
-    "zh": "交给小助手…",
+    "zh": "交给助手…",
     "en": "Ask helper…"
   },
   "ChatComposer.handOffToAddInstructionsOrPressEnter": {"zh": "交给 {value1} 接着做：写下要它做的事，也可以不写{send}", "en": "Hand off to {value1}: add instructions, or leave it empty{send}"},
@@ -2271,7 +2478,7 @@ export const MESSAGES = {
     "en": "Retry"
   },
   "ChatContextMenu.askHelper": {
-    "zh": "交给小助手",
+    "zh": "交给助手",
     "en": "Ask helper"
   },
   "ChatDiagram.viewImage": {
@@ -2603,6 +2810,16 @@ export const MESSAGES = {
   "ChatPicker.defaultModel": {
     "zh": "默认模型",
     "en": "Default model"
+  },
+  "ChatPicker.defaultEffort": { "zh": "默认强度", "en": "Default effort" },
+  "ChatPicker.switchingModel": { "zh": "正在切换模型…", "en": "Switching model…" },
+  "ChatPicker.searchModels": {
+    "zh": "搜索模型…",
+    "en": "Search models…"
+  },
+  "ChatPicker.noMatchingModels": {
+    "zh": "没有匹配的模型",
+    "en": "No matching models"
   },
   "ChatPicker.modelAndReasoningEffort": {
     "zh": "模型和推理强度",
@@ -3436,7 +3653,7 @@ export const MESSAGES = {
     "en": "Generate message"
   },
   "ConversationActions.onlyWasFoundOnThisComputerInstallAnother": {
-    "zh": "这台电脑上只找到了 {value1}。装好另一个外部智能体后，在 设置 → 外部智能体 里重新检测，就可以移交了。",
+    "zh": "这台电脑上只找到了 {value1}。装好另一个Agent后，在 设置 → Agent 里重新检测，就可以移交了。",
     "en": "Only {value1} was found on this computer. Install another external agent and scan again in Settings → External agents to enable handoffs."
   },
   "ConversationActions.deleteThisConversationAndItsChatHistoryProject": {
@@ -3683,6 +3900,8 @@ export const MESSAGES = {
     "zh": "正在推送 {value1}…",
     "en": "Pushing {value1}…"
   },
+  "ConversationBranches.committing": {"zh": "正在提交改动…", "en": "Committing changes…"},
+  "ConversationBranches.retryPush": {"zh": "重试推送", "en": "Retry push"},
   "ConversationChat.totalTokens": {
     "zh": " · 总 {value1} tokens",
     "en": " · Total {value1} {value1, plural, one {token} other {tokens}}"
@@ -4152,6 +4371,7 @@ export const MESSAGES = {
     "zh": "回到总览",
     "en": "Back to Overview"
   },
+  "ConversationSplit.switchPane": { "zh": "切换分屏会话", "en": "Switch split conversation" },
   "ConversationSplit.rightPane": {
     "zh": "右列",
     "en": "Right pane"
@@ -4245,7 +4465,7 @@ export const MESSAGES = {
     "en": "Collapse inspector"
   },
   "ConversationView.helperNeedsYourResponse": {
-    "zh": "小助手等你处理",
+    "zh": "助手等你处理",
     "en": "Helper needs your response"
   },
   "ConversationView.closeThisPane": {
@@ -4365,12 +4585,12 @@ export const MESSAGES = {
     "en": "{range} {range, plural, one {day} other {days}}"
   },
   "DashboardPanel.taskStatus": {
-    "zh": "任务状态",
-    "en": "Task status"
+    "zh": "当前任务",
+    "en": "Current tasks"
   },
   "DashboardPanel.totalNow": {
-    "zh": "现在共 {value1} 个",
-    "en": "{value1} total now"
+    "zh": "共 {value1} 个",
+    "en": "{value1} total"
   },
   "DashboardPanel.noTasksYet": {
     "zh": "还没有任务。",
@@ -4388,6 +4608,10 @@ export const MESSAGES = {
     "zh": "正在读取…",
     "en": "Loading…"
   },
+  "DashboardPanel.failed": {"zh": "读取运行统计失败，可刷新重试。", "en": "Could not load run statistics. Refresh to retry."},
+  "DashboardPanel.loadingUsage": {"zh": "正在读取用量…", "en": "Loading usage…"},
+  "DashboardPanel.noActivityInRange": {"zh": "所选时间范围内没有活动。", "en": "No activity in this time range."},
+  "DashboardPanel.noUsageForFilters": {"zh": "所选时间范围内没有符合筛选条件的用量记录。", "en": "No usage matches the current filters in this time range."},
   "DashboardPanel.noRunHistoryYetCompletedTaskRunsConversation": {
     "zh": "还没有运行记录。任务、对话回合或轻量请求结束后会计入这里。",
     "en": "No run history yet. Completed task runs, conversation turns, and quick requests appear here."
@@ -4667,8 +4891,8 @@ export const MESSAGES = {
     "en": "Position or perspective"
   },
   "DiscussionDraft.addMember": {
-    "zh": "＋ 添加成员",
-    "en": "＋ Add member"
+    "zh": "添加成员",
+    "en": "Add member"
   },
   "DiscussionDraft.twoMembersAreNamedRenameOneSoThey": {
     "zh": "有两个成员都叫「{clash}」，改一个名字，好在消息里 @ 它。",
@@ -5783,15 +6007,15 @@ export const MESSAGES = {
     "en": "Ask a small model about selected content or give it a task without using main-conversation context."
   },
   "HelperPanel.startingHelper": {
-    "zh": "正在启动小助手…",
+    "zh": "正在启动助手…",
     "en": "Starting helper…"
   },
   "HelperPanel.clearHelperHistoryAndStartANewConversation": {
-    "zh": "清空小助手的聊天记录，开始一段新对话？",
+    "zh": "清空助手的聊天记录，开始一段新对话？",
     "en": "Clear helper history and start a new conversation?"
   },
   "HelperPanel.helper": {
-    "zh": "小助手",
+    "zh": "助手",
     "en": "Helper"
   },
   "HelperPanel.newConversation": {
@@ -5834,6 +6058,14 @@ export const MESSAGES = {
     "zh": "也可以直接粘贴或拖进来",
     "en": "You can also paste or drag them here"
   },
+  "ChatImages.longImage": {"zh": "长图", "en": "Long image"},
+  "ImageViewer.saveAs": {"zh": "另存为…", "en": "Save as…"},
+  "ImageViewer.saveFailed": {"zh": "图片保存失败，请重试", "en": "Could not save the image. Please try again."},
+  "ImageViewer.referenceImage": {"zh": "引用图片", "en": "Reference image"},
+  "ImageViewer.referenceFailed": {"zh": "图片引用失败，请重试", "en": "Could not reference the image. Please try again."},
+  "ImageViewer.imageActions": {"zh": "图片操作", "en": "Image actions"},
+  "ImageViewer.saving": {"zh": "正在保存…", "en": "Saving…"},
+  "ImageViewer.referencing": {"zh": "正在引用…", "en": "Referencing…"},
   "ImageViewer.nameThisImageOptional": {
     "zh": "给图片起个名字（可选）",
     "en": "Name this image (optional)"
@@ -5899,8 +6131,8 @@ export const MESSAGES = {
     "en": "Rotate right (R)"
   },
   "InboxEntry.inbox": {
-    "zh": "收件箱{value1}",
-    "en": "Inbox{value1}"
+    "zh": "工作项{value1}",
+    "en": "Work items{value1}"
   },
   "InboxEntry.syncFailed": {
     "zh": "，同步失败",
@@ -5915,8 +6147,8 @@ export const MESSAGES = {
     "en": ", {waiting} pending, some new"
   },
   "InboxEntry.inbox_1125": {
-    "zh": "收件箱",
-    "en": "Inbox"
+    "zh": "工作项",
+    "en": "Work items"
   },
   "Inspector.added": {
     "zh": "新增",
@@ -6031,7 +6263,7 @@ export const MESSAGES = {
     "en": "Sign in:"
   },
   "InstalledAgentsSettings.keepAtLeastOneAgentEnabled": {
-    "zh": "至少保留一个启用的外部智能体",
+    "zh": "至少保留一个启用的Agent",
     "en": "Keep at least one external agent enabled"
   },
   "InstalledAgentsSettings.cliNotFound": {
@@ -6079,7 +6311,7 @@ export const MESSAGES = {
     "en": "Installation command finished. If CLI is still missing, check PATH and scan again."
   },
   "InstalledAgentsSettings.appFoundAgentCommandNotFound": {
-    "zh": "仅发现应用 · 未找到外部智能体命令",
+    "zh": "仅发现应用 · 未找到Agent命令",
     "en": "App found · External agent command not found"
   },
   "InstalledAgentsSettings.commandResponded": {
@@ -6111,7 +6343,7 @@ export const MESSAGES = {
     "en": "App"
   },
   "InstalledAgentsSettings.agentsOnThisComputer": {
-    "zh": "这台电脑上的外部智能体",
+    "zh": "这台电脑上的Agent",
     "en": "External agents on this computer"
   },
   "InstalledAgentsSettings.scanAgainAfterInstallingOrSigningIn": {
@@ -6147,7 +6379,7 @@ export const MESSAGES = {
     "en": "Helico searches these directories for commands ({value1})"
   },
   "InstalledAgentsSettings.pathUsedByCoreAndAgentsPlusCommon": {
-    "zh": "core 和外部智能体启动时用的 PATH，另外也会查常见目录里的 App。CLI 装在别处时，把它的目录加进 PATH 后重启 袖蝶 Helico。",
+    "zh": "core 和Agent启动时用的 PATH，另外也会查常见目录里的 App。CLI 装在别处时，把它的目录加进 PATH 后重启 袖蝶 Helico。",
     "en": "PATH used by core and external agents, plus common app directories. If your CLI is elsewhere, add its directory to PATH and restart helico."
   },
   "KnowledgeBaseSettings.chooseObsidianVault": {
@@ -6667,7 +6899,7 @@ export const MESSAGES = {
     "en": "{value1} more {value1, plural, one {conversation} other {conversations}}"
   },
   "OverviewView.now": {
-    "zh": "现在",
+    "zh": "当前工作",
     "en": "Now"
   },
   "OverviewView.statistics": {
@@ -6927,10 +7159,6 @@ export const MESSAGES = {
   "PluginSettings.disabled": {
     "zh": "已停用",
     "en": "Disabled"
-  },
-  "PluginSettings.bundledWithHelico": {
-    "zh": "旧版随 袖蝶 Helico 安装",
-    "en": "Installed by an earlier Helico version"
   },
   "PluginSettings.pluginEnabled": {
     "zh": "插件已启用",
@@ -7260,6 +7488,9 @@ export const MESSAGES = {
     "zh": "每天",
     "en": "Daily"
   },
+  "RoutineEditor.execution": { "zh": "执行配置", "en": "Execution" },
+  "RoutineEditor.projects": { "zh": "项目", "en": "Projects" },
+  "RoutineEditor.chooseTime": { "zh": "请选择执行时间", "en": "Choose a time" },
   "RoutineEditor.weekdays": {
     "zh": "工作日",
     "en": "Weekdays"
@@ -7349,8 +7580,8 @@ export const MESSAGES = {
     "en": "Create"
   },
   "RoutinesEntry.scheduled": {
-    "zh": "定时",
-    "en": "Routines"
+    "zh": "定时任务",
+    "en": "Scheduled routines"
   },
   "RoutinesEntry.unreadRuns": {
     "zh": "{unread} 次运行未看",
@@ -7612,20 +7843,12 @@ export const MESSAGES = {
     "en": "Dark"
   },
   "SettingsPage.palette": {
-    "zh": "配色",
-    "en": "Palette"
+    "zh": "配色主题",
+    "en": "Color theme"
   },
   "SettingsPage.colorsForTheEntireInterfaceWithLightAnd": {
     "zh": "整套界面颜色，随主题切换浅色或深色；色卡左浅右深。",
     "en": "Colors for the entire interface, with light and dark variants. Swatches show light on the left, dark on the right."
-  },
-  "SettingsPage.gradientBackgroundExperimental": {
-    "zh": "渐变背景（实验）",
-    "en": "Gradient background (experimental)"
-  },
-  "SettingsPage.aGradientBehindTheSidebarAndWindowEdges": {
-    "zh": "侧边栏和窗口四周铺一层渐变，内容区浮在上面。取自 Slack 的主题，和配色分开选，左浅右深。",
-    "en": "A gradient behind the sidebar and window edges, with content above it. From Slack themes, independent of palette; light on the left, dark on the right."
   },
   "SettingsPage.chat": {
     "zh": "聊天",
@@ -7796,8 +8019,8 @@ export const MESSAGES = {
     "en": "Show usage"
   },
   "SettingsPage.subscriptionQuotaWindowsForEachAgentSuchAs": {
-    "zh": "选择在底部状态栏显示用量的 Agent，关闭总开关可全部隐藏。",
-    "en": "Choose which Agents show usage in the bottom status bar. Turn off the main switch to hide them all."
+    "zh": "在「Agent」中对应 Agent 的名称旁显示额度标签，关闭总开关可全部隐藏。",
+    "en": "Show quota badges beside agent names in External agents. Turn off the main switch to hide them all."
   },
   "SettingsPage.percentageDisplay": {
     "zh": "百分比显示",
@@ -7828,7 +8051,7 @@ export const MESSAGES = {
     "en": "Show service-wide reset announcements"
   },
   "SettingsPage.showUpcomingAndRecentResetsWhenServicesSuch": {
-    "zh": "OpenAI 等在 X 上宣布给所有人重置额度时，在用量卡片里显示预告和最近一次重置。由社区网站 LimitReset 汇总，每小时问一次，请求不带你的账号信息。",
+    "zh": "OpenAI 等在 X 上宣布给所有人重置额度时，在用量卡片里显示预告和最近一次重置。由社区网站 LimitReset 汇总，每小时问一次，请求不带你的账户信息。",
     "en": "Show upcoming and recent resets when services such as OpenAI announce them on X. Aggregated by the community site LimitReset and checked hourly, without sending account information."
   },
   "SettingsPage.checking": {
@@ -7967,10 +8190,8 @@ export const MESSAGES = {
     "zh": "还没有用过的项目。给任务或会话添加项目后，会出现在这里。",
     "en": "No recent projects. Projects added to tasks or conversations appear here."
   },
-  "SettingsPage.projectConfigurationIsStoredInHelicoProjectJson": {
-    "zh": "「项目配置」写在项目里的 .helico/project.json：新建 worktree 时复制哪些文件、运行什么准备命令，任务提交验收前跑什么检查。移除只是不在最近列表里显示，不影响已有任务和会话。",
-    "en": "“Project configuration” is stored in .helico/project.json: files to copy and setup commands for new worktrees, plus checks before task review. Removing a recent entry does not affect existing tasks or conversations."
-  },
+  "SettingsPage.recentProjectsNote": {"zh": "从最近使用移除后，已有任务和会话仍可访问。", "en": "Existing tasks and conversations stay accessible after removing a recent project."},
+  "BackendLocation.diagnostics": {"zh": "诊断输出", "en": "Diagnostic output"},
   "SettingsPage.invalidFormat": {
     "zh": "格式有误",
     "en": "Invalid format"
@@ -8108,8 +8329,8 @@ export const MESSAGES = {
     "en": "Usage quota"
   },
   "SettingsPage.agentSubscriptionQuotaInTheStatusBar": {
-    "zh": "状态栏里的 Agent 订阅额度。",
-    "en": "Agent subscription quota in the status bar."
+    "zh": "Agent的订阅额度与标签显示。",
+    "en": "Subscription quota and badges for external agents."
   },
   "SettingsPage.statusBar": {
     "zh": "状态栏",
@@ -8193,11 +8414,11 @@ export const MESSAGES = {
   "SettingsPage.conversationDescription": {"zh": "下一步建议、待办、标题、自动归档、翻译和轻量任务用的模型。", "en": "Next-step suggestions, to-dos, titles, auto-archive, translation, and the model for quick tasks."},
   "SettingsPage.extensions": {"zh": "扩展", "en": "Extensions"},
   "SettingsPage.localAgents": {
-    "zh": "外部智能体",
+    "zh": "Agent",
     "en": "External agents"
   },
   "SettingsPage.installationSignInAndDefaultsForAgentExecution": {
-    "zh": "管理 Claude Code、Codex、Cursor 等外部智能体的安装、登录和可用状态。",
+    "zh": "管理 Claude Code、Codex、Cursor 等Agent的安装、登录和可用状态。",
     "en": "Manage installation, sign-in and availability for external agents such as Claude Code, Codex and Cursor."
   },
   "SettingsPage.local": {
@@ -8429,8 +8650,8 @@ export const MESSAGES = {
     "en": "Task source plugins. Configure sign-in and filters on each integration page."
   },
   "SettingsPage.syncIssuesAssignedToYouInToThe": {
-    "zh": "把 {value1} 里分给你的 issue 同步到收件箱，挑选后导入为任务。",
-    "en": "Sync issues assigned to you in {value1} to the inbox, then select issues to import as tasks."
+    "zh": "同步 {value1} 中分配给你的工作项，可挑选并导入为任务。",
+    "en": "Sync issues assigned to you in {value1} to Work items, then select issues to import as tasks."
   },
   "SettingsPage.settingsCategories": {
     "zh": "设置分类",
@@ -8636,7 +8857,7 @@ export const MESSAGES = {
     "en": "Unavailable"
   },
   "SmallModelStats.translationCountsOnlyTheModelPriceDifferenceCommit": {
-    "zh": "翻译只算模型差价；提交说明和小助手另计避免读取主上下文的成本。未报告的 token 与金额显示为未提供；当前 Cursor 小助手不报告回合用量。",
+    "zh": "翻译只算模型差价；提交说明和助手另计避免读取主上下文的成本。未报告的 token 与金额显示为未提供；当前 Cursor 助手不报告回合用量。",
     "en": "Translation counts only the model price difference. Commit messages and helpers also count avoided main-context reads. Unreported tokens and costs show as unavailable; Cursor helpers currently do not report turn usage."
   },
   "SourceInboxView._1782": {
@@ -8664,12 +8885,11 @@ export const MESSAGES = {
     "en": "Sync failed"
   },
   "SourceInboxView.inbox": {
-    "zh": "{name} 收件箱",
-    "en": "{name} inbox"
+    "zh": "{name} 工作项",
+    "en": "{name} work items"
   },
   "SourceInboxView.filterProject": { "zh": "项目", "en": "Project" },
   "SourceInboxView.allProjects": { "zh": "全部项目", "en": "All projects" },
-  "SourceLoginDialog.noOptions": { "zh": "没有匹配的选项", "en": "No matching options" },
   "SourceInboxView.searchProjects": { "zh": "搜索项目", "en": "Search projects" },
   "SourceInboxView.previousProject": { "zh": "所选项目", "en": "Selected project" },
   "SourceInboxView.filterStatus": { "zh": "状态", "en": "Status" },
@@ -8758,8 +8978,8 @@ export const MESSAGES = {
     "en": "Issues synced from task sources: import as tasks or investigate in a conversation first."
   },
   "SourceInboxView.noTaskSourceConnectedConfigureASiteAnd": {
-    "zh": "还没有连接任务来源。在对应的集成页保存筛选条件、登录并开启「同步到收件箱」，符合条件的事项会出现在这里。",
-    "en": "No task source connected. Save your filters and sign in on the source's integration page, then enable Sync to inbox to see matching issues here."
+    "zh": "还没有连接任务来源。在对应的集成页保存筛选条件、登录并开启「同步工作项」，符合条件的工作项会出现在这里。",
+    "en": "No task source connected. Open the source's integration page, save your filters, sign in, and enable Sync work items."
   },
   "SourceInboxView.installASourcePluginFirst": {
     "zh": "先在「设置 → 插件」安装任务或 Bug 来源，再到对应的集成页配置并登录。",
@@ -8777,6 +8997,10 @@ export const MESSAGES = {
     "zh": "打开任务",
     "en": "Open task"
   },
+  "SourceLoginDialog.chooseOptions": { "zh": "请选择", "en": "Select" },
+  "SourceLoginDialog.choicesSelected": { "zh": "已选 {count} 项", "en": "{count} selected" },
+  "SourceLoginDialog.searchOptions": { "zh": "搜索选项", "en": "Search options" },
+  "SourceLoginDialog.noOptions": { "zh": "没有匹配的选项", "en": "No matching options" },
   "SourceLoginDialog.signInTo": {
     "zh": "登录 {value1}",
     "en": "Sign in to {value1}"
@@ -8798,7 +9022,7 @@ export const MESSAGES = {
     "en": "Signed in (from environment variables)"
   },
   "SourceSettingsSection.unknownAccount": {
-    "zh": "未知账号",
+    "zh": "未知账户",
     "en": "Unknown account"
   },
   "SourceSettingsSection.changingThisRequiresSigningInAgainSavedCredentials": {
@@ -8806,7 +9030,7 @@ export const MESSAGES = {
     "en": "Changing this requires signing in again. Saved credentials are never sent to a new address."
   },
   "SourceSettingsSection.account": {
-    "zh": "账号",
+    "zh": "账户",
     "en": "Account"
   },
   "SourceSettingsSection.syncFailed": {
@@ -8821,9 +9045,37 @@ export const MESSAGES = {
     "zh": "重新登录",
     "en": "Sign in again"
   },
+  "SourceToolScopes.title": {
+    "zh": "允许 Agent 写入",
+    "en": "Allow Agent writes"
+  },
+  "SourceToolScopes.none": {
+    "zh": "尚未授权",
+    "en": "No write access granted"
+  },
+  "SourceToolScopes.selected": {
+    "zh": "已授权 {value1} 个范围",
+    "en": "{value1} scopes authorized"
+  },
+  "SourceToolScopes.edit": {
+    "zh": "选择项目或仓库",
+    "en": "Choose projects or repositories"
+  },
+  "SourceToolScopes.revoke": {
+    "zh": "撤销全部授权",
+    "en": "Revoke all access"
+  },
+  "SourceToolScopes.noOptions": {
+    "zh": "当前账户没有可授权的项目或仓库",
+    "en": "No projects or repositories are available"
+  },
+  "SourceToolScopes.cancel": {
+    "zh": "取消",
+    "en": "Cancel"
+  },
   "SourceSettingsSection.syncToInbox": {
-    "zh": "同步到收件箱",
-    "en": "Sync to inbox"
+    "zh": "同步工作项",
+    "en": "Sync work items"
   },
   "SourceSettingsSection.saving": {
     "zh": "正在保存…",
@@ -9066,7 +9318,7 @@ export const MESSAGES = {
     "en": "Read only {readers}"
   },
   "Squads.developmentSquads": {
-    "zh": "团队",
+    "zh": "团队协作",
     "en": "Teams"
   },
   "Squads.inUse": {
@@ -9251,7 +9503,7 @@ export const MESSAGES = {
     "en": "New team"
   },
   "Squads.preFilledWithLeaderDeveloperAndReviewerChange": {
-    "zh": "先按 队长 / 开发 / 审查 三名成员预填好了，改名字、换外部智能体或模型都可以。",
+    "zh": "先按 队长 / 开发 / 审查 三名成员预填好了，改名字、换Agent或模型都可以。",
     "en": "Pre-filled with a team lead, developer, and reviewer. Change names, external agents, or models as needed."
   },
   "Squads.aReadOnlyLeaderCoordinatesMembersBreaksDown": {
@@ -9599,7 +9851,7 @@ export const MESSAGES = {
     "en": "Agent finished this turn and awaits your reply or approval"
   },
   "TaskBoard.backToTaskBoardEsc": {
-    "zh": "回到任务看板 Esc",
+    "zh": "返回任务看板（Esc）",
     "en": "Back to task board Esc"
   },
   "TaskBoard.byRecentActivity": {
@@ -9674,6 +9926,9 @@ export const MESSAGES = {
     "zh": "还不能{value1}：{value2}",
     "en": "Cannot {value1} yet: {value2}"
   },
+  "TaskBoard.filterTasks": { "zh": "筛选任务", "en": "Filter tasks" },
+  "TaskBoard.jumpToStatus": { "zh": "跳转到任务状态列", "en": "Jump to a task status column" },
+  "TaskBoard.columns": { "zh": "任务看板各列", "en": "Task board columns" },
   "TaskBoard.filterByProject": {
     "zh": "按项目筛选",
     "en": "Filter by project"
@@ -10594,17 +10849,11 @@ export const MESSAGES = {
     "zh": " {value1} 个 worktree",
     "en": " {value1} {value1, plural, one {worktree} other {worktrees}}"
   },
-  "WorktreeManager.totalUsedCleanable": {
-    "zh": "共 {value1} 个 · 占用 {value2}{value3} · {value4} 个可以清理",
-    "en": "{value1} total · {value2} used{value3} · {value4} cleanable"
-  },
+  "WorktreeManager.totalCount": {"zh": "Worktree 总数", "en": "Worktrees"},
+  "WorktreeManager.diskUsed": {"zh": "磁盘占用", "en": "Disk usage"},
   "WorktreeManager.stillCalculating": {
     "zh": "（还在统计）",
     "en": "(Still calculating)"
-  },
-  "WorktreeManager.cleanupDeletesOnlyWorktreeDirectories": {
-    "zh": "清理只删 worktree 目录。{CLEAN_NOTE}",
-    "en": "Cleanup deletes only worktree directories.{CLEAN_NOTE}"
   },
   "WorktreeManager.cleanSelected": {
     "zh": "清理所选（{value1} 个）",
@@ -10890,7 +11139,7 @@ export const MESSAGES = {
     "en": "Invalid settings"
   },
   "labels.authenticationFailedAccountOrTokenIsInvalidOr": {
-    "zh": "认证失败：账号或 token 不对，或者已经过期",
+    "zh": "认证失败：账户或 token 不对，或者已经过期",
     "en": "Authentication failed: account or token is invalid or expired"
   },
   "labels.noPermissionToAccessTheseIssues": {
@@ -11790,40 +12039,40 @@ export const MESSAGES = {
     "en": "Tomorrow"
   },
   "palettes.terracotta": {
-    "zh": "赤陶",
-    "en": "Terracotta"
+    "zh": "暖橙",
+    "en": "Warm orange"
   },
   "palettes.helicoDefaultNeutralGraysWithTerracotta": {
     "zh": "袖蝶 Helico 的默认，中性灰阶配赤陶色",
     "en": "Helico default: neutral grays with terracotta"
   },
   "palettes.indigo": {
-    "zh": "靛蓝",
-    "en": "Indigo"
+    "zh": "雾蓝",
+    "en": "Misty blue"
   },
   "palettes.fromLinearCoolGraysWithIndigo": {
     "zh": "取自 Linear：冷灰和一点靛蓝",
     "en": "From Linear: cool grays with indigo"
   },
   "palettes.nord": {
-    "zh": "极夜",
-    "en": "Nord"
+    "zh": "霜灰",
+    "en": "Frost gray"
   },
   "palettes.fromNordPolarBlueGraysAndFrost": {
     "zh": "取自 Nord：极地的蓝灰和霜色",
     "en": "From Nord: polar blue-grays and frost"
   },
   "palettes.paper": {
-    "zh": "宣纸",
-    "en": "Paper"
+    "zh": "米白",
+    "en": "Ivory"
   },
   "palettes.warmPaperInspiredByNotionAndReadersWith": {
     "zh": "取自 Notion 和阅读器的暖纸色，配古铜",
     "en": "Warm paper inspired by Notion and readers, with bronze"
   },
   "palettes.catppuccin": {
-    "zh": "猫爪",
-    "en": "Catppuccin"
+    "zh": "柔紫",
+    "en": "Soft purple"
   },
   "palettes.fromCatppuccinLatteAndMochaWithLavender": {
     "zh": "取自 Catppuccin：Latte 与 Mocha，配淡紫",
@@ -12362,7 +12611,7 @@ export const MESSAGES = {
     "en": ", expected {value1}"
   },
   "usageFormat.latestResetCardDistributionToAllPaidAccounts": {
-    "zh": "最近一次给每个付费账号发重置卡",
+    "zh": "最近一次给每个付费账户发重置卡",
     "en": "Latest reset card distribution to all paid accounts"
   },
   "usageFormat.latestServiceWideReset": {
@@ -12657,17 +12906,17 @@ export const MESSAGES = {
   "ModelProviderSettings.plan": { "zh": "套餐", "en": "Plan" },
   "ModelProviderSettings.custom": { "zh": "自定义", "en": "Custom" },
   "ModelProviderSettings.cliProxyHint": { "zh": "本机的 CLIProxyAPI，默认端口 8317", "en": "CLIProxyAPI on this machine, port 8317 by default" },
-  "ModelProviderSettings.cliProxyNote": { "zh": "Key 填 CLIProxyAPI 配置里 access.api-keys 中的一个。地址按默认端口 8317 填好了，改过端口就在下面改。填好后点「从接口获取模型」。注意：通过代理使用 Claude、Gemini 等订阅账号可能违反其服务条款并导致封号，长时间无人值守或多会话并发时更容易触发；所以这里默认不让标题、翻译这类小任务走它。", "en": "Use one of the keys under access.api-keys in CLIProxyAPI's config. The addresses assume its default port 8317; change them below if you moved it. Then fetch the models from the endpoints. Note: using Claude, Gemini or other subscription accounts through a proxy may break their terms and get them banned, more so when left running unattended or with many conversations at once; so small jobs such as titles and translations are kept off it by default." },
+  "ModelProviderSettings.cliProxyNote": { "zh": "Key 填 CLIProxyAPI 配置里 access.api-keys 中的一个。协议地址已填入默认端口 8317，端口可修改。填写 Key 后，可在「模型」中从接口获取模型。注意：通过代理使用 Claude、Gemini 等订阅账户可能违反其服务条款并导致封号，长时间无人值守或多会话并发时更容易触发；所以这里默认不让标题、翻译这类小任务走它。", "en": "Use one of the keys under access.api-keys in CLIProxyAPI's config. The endpoints use port 8317 by default. Adjust the port if needed, then enter the key and fetch the available models under Models. Note: using Claude, Gemini or other subscription accounts through a proxy may break their terms and get them banned, more so when left running unattended or with many conversations at once; so small jobs such as titles and translations are kept off it by default." },
   "ModelProviderSettings.customHint": { "zh": "自己填地址、Key 和模型", "en": "Your own address, key and models" },
   "ModelProviderSettings.verified": { "zh": "已验证", "en": "Verified" },
   "ModelProviderSettings.unverified": { "zh": "未验证", "en": "Unverified" },
   "ModelProviderSettings.unverifiedHint": { "zh": "「未验证」的预设按各家文档填好，还没在 袖蝶 Helico 里用真 Key 实测过。", "en": "Unverified presets follow each vendor's docs and have not been tried with a real key in Helico yet." },
   "ModelProviderSettings.keyHint": { "zh": "只存在本机的 袖蝶 Helico 里，不进 Agent 的配置、命令行和日志。", "en": "Kept only in Helico on this machine, never in an agent's configuration, command line or logs." },
   "ModelProviderSettings.smallJobs": { "zh": "标题、翻译、提交说明", "en": "Titles, translations and commit messages" },
-  "ModelProviderSettings.smallJobsProvider": { "zh": "用服务商的小模型", "en": "On the provider's small model" },
-  "ModelProviderSettings.smallJobsAccount": { "zh": "用 Agent 自己的账号", "en": "On the agent's own account" },
+  "ModelProviderSettings.smallJobsProvider": { "zh": "使用 API 的小模型", "en": "On the provider's small model" },
+  "ModelProviderSettings.smallJobsAccount": { "zh": "用 Agent 自己的账户", "en": "On the agent's own account" },
   "ModelProviderSettings.smallJobsOff": { "zh": "不做", "en": "Not done" },
-  "ModelProviderSettings.smallJobsHint": { "zh": "这些是 袖蝶 Helico 自己发的小请求，不经过 Agent。服务商背后是订阅账号时，建议不让它们走服务商。Agent 自己的辅助请求不受这一项控制，比如 OpenCode 每个新会话会自己发一个请求生成标题。", "en": "Helico sends these small requests itself, not through the agent. Keep them off a provider that fronts subscription accounts. An agent's own side requests are not covered: OpenCode, for one, asks for a title in each new conversation." },
+  "ModelProviderSettings.smallJobsHint": { "zh": "这些是 袖蝶 Helico 自己发的小请求，不经过 Agent。服务商背后是订阅账户时，建议不让它们走服务商。Agent 自己的辅助请求不受这一项控制，比如 OpenCode 每个新会话会自己发一个请求生成标题。", "en": "Helico sends these small requests itself, not through the agent. Keep them off a provider that fronts subscription accounts. An agent's own side requests are not covered: OpenCode, for one, asks for a title in each new conversation." },
   "ModelProviderSettings.headers": { "zh": "额外请求头", "en": "Extra request headers" },
   "ModelProviderSettings.headersHint": { "zh": "每行一个「名称: 值」，Agent 和 袖蝶 Helico 发往这个服务商的请求都会带上。不能改 Authorization、x-api-key 这类放 Key 的头；不要在这里放密钥。", "en": "One “Name: value” a line, sent on every request agents and Helico make to this provider. Headers that carry the key, such as Authorization or x-api-key, cannot be set; keep secrets out of here." },
   "ModelProviderSettings.headersInvalid": { "zh": "第 {value1} 行不对：要写成「名称: 值」，不能是放 Key 的头，名称不能重复，最多 20 个。", "en": "Line {value1} is wrong: write “Name: value”, not a header that carries the key, each name once, at most 20." },
@@ -12692,7 +12941,7 @@ export const MESSAGES = {
   "ModelProviderSettings.fetchingModels": { "zh": "正在获取模型列表……", "en": "Fetching the model list…" },
   "ModelProviderSettings.fetchModelsNeeds": { "zh": "先填好接口地址和 API Key。", "en": "Fill in an endpoint and the API key first." },
   "ModelProviderSettings.listedSearch": { "zh": "搜索模型", "en": "Search models" },
-  "ModelProviderSettings.listedEmpty": { "zh": "接口没有列出模型，可以在上面手填。", "en": "The endpoints listed no models; type them above." },
+  "ModelProviderSettings.listedEmpty": { "zh": "接口没有列出模型，可以在下方手动添加。", "en": "The endpoints listed no models; add them below." },
   "ModelProviderSettings.listedContext": { "zh": "上下文 {value1}", "en": "{value1} context" },
   "ModelProviderSettings.listedCount": { "zh": "{value1} 个模型", "en": "{value1} models" },
   "ModelProviderSettings.listedTake": { "zh": "使用勾选的 {value1} 个模型", "en": "Use the {value1} checked models" },
@@ -12708,7 +12957,7 @@ export const MESSAGES = {
   "ModelProviderSettings.agentAddress": { "zh": "{value1}（{value2}）", "en": "{value1} ({value2})" },
   "ModelProviderSettings.listSeparator": { "zh": "、", "en": ", " },
   "ModelProviderSettings.or": { "zh": "或", "en": " or " },
-  "ModelProviderSettings.agentsUnservable": { "zh": "{value1} 用不了这个服务商的接口，只能用自己的账号。", "en": "{value1} cannot use this provider's endpoints and keep their own accounts." },
+  "ModelProviderSettings.agentsUnservable": { "zh": "{value1} 用不了这个服务商的接口，只能用自己的账户。", "en": "{value1} cannot use this provider's endpoints and keep their own accounts." },
   "ModelProviderSettings.addresses": { "zh": "地址", "en": "Addresses" },
   "ModelProviderSettings.anthropicUrl": { "zh": "Anthropic 协议地址", "en": "Anthropic endpoint" },
   "ModelProviderSettings.anthropicUrlHint": { "zh": "给 Claude Code 用，例如 https://api.example.com/anthropic。不用加 /v1。", "en": "For Claude Code, such as https://api.example.com/anthropic, without /v1." },
@@ -12716,7 +12965,7 @@ export const MESSAGES = {
   "ModelProviderSettings.responsesUrl": { "zh": "OpenAI Responses 地址", "en": "OpenAI Responses endpoint" },
   "ModelProviderSettings.chatUrl": { "zh": "OpenAI Chat Completions 地址", "en": "OpenAI Chat Completions endpoint" },
   "ModelProviderSettings.openaiUrlHint": { "zh": "Codex 要 Responses，OpenCode 两种都行。填到 /responses 或 /chat/completions 之前那一级。", "en": "Codex needs Responses; OpenCode takes either. Give the address up to, not including, /responses or /chat/completions." },
-  "ModelProviderSettings.badUrl": { "zh": "地址要用 https://（http:// 只能连本机），不能带账号密码、? 参数或 # 片段。", "en": "Use https:// (http:// only for this machine), with no user name, password, ? query or # fragment." },
+  "ModelProviderSettings.badUrl": { "zh": "地址要用 https://（http:// 只能连本机），不能带账户密码、? 参数或 # 片段。", "en": "Use https:// (http:// only for this machine), with no user name, password, ? query or # fragment." },
   "ModelProviderSettings.testing": { "zh": "正在测试，每个接口和模型各发一个很短的请求……", "en": "Testing: one short request per endpoint and model…" },
   "ModelProviderSettings.noResponse": { "zh": "没有回应", "en": "no response" },
   "ModelProviderSettings.probeFailedHint": { "zh": "可能是 Key、地址或模型名不对，以服务商返回的原话为准。", "en": "The key, address or model name may be wrong; the provider's own words above say which." },
@@ -12724,57 +12973,54 @@ export const MESSAGES = {
   "ModelProviderSettings.noKey": { "zh": "还没有 API Key", "en": "No API key yet" },
   "ModelProviderSettings.console": { "zh": "控制台看用量 ↗", "en": "Usage in the console ↗" },
   "ModelProviderSettings.removeWarning": { "zh": "删除后，用它的会话和任务不能再继续，直到重新添加。", "en": "Conversations and tasks on it cannot go on until it is added again." },
-  "ModelProviderSettings.intro": { "zh": "不改 Agent 自己的配置。没选服务商的会话照常用 Agent 自己登录的账号；选了服务商的会话，用量按服务商算，不占官方账号的额度。", "en": "Agents' own configuration is left as it is. A conversation without a provider uses the agent's own account; one on a provider spends the provider's plan, not the account's quota." },
-  "ModelProviderSettings.none": { "zh": "还没有服务商", "en": "No providers yet" },
-  "ModelProviderSettings.add": { "zh": "添加服务商", "en": "Add provider" },
-  "SettingsPage.modelProviders": { "zh": "服务商", "en": "Model providers" },
+  "ModelProviderSettings.intro": { "zh": "未选择 API 的会话使用 Agent 自己登录的账户；选择 API 后，用量按对应套餐计算，不占官方账户额度。", "en": "Agents' own configuration is left as it is. A conversation without a provider uses the agent's own account; one on a provider spends the provider's plan, not the account's quota." },
+  "ModelProviderSettings.none": { "zh": "还没有 API 配置", "en": "No APIs configured" },
+  "ModelProviderSettings.add": { "zh": "添加 API", "en": "Add API" },
+  "SettingsPage.modelProviders": { "zh": "API", "en": "API" },
   "SettingsPage.modelProvidersDescription": { "zh": "让 Agent 用第三方编程套餐的模型，比如火山方舟、智谱 GLM。新建会话时选用哪一个。", "en": "Let agents use a third-party coding plan's models, such as Volcengine Ark or Zhipu GLM. Pick one when starting a conversation." },
-  "ProviderPicker.provider": { "zh": "服务商", "en": "Provider" },
-  "ProviderPicker.ownAccount": { "zh": "{value1} 账号", "en": "{value1} account" },
-  "ProviderPicker.ownAccountDescription": { "zh": "用 {value1} 自己登录的账号", "en": "The account {value1} is signed in with" },
-  "ProviderPicker.manage": { "zh": "管理服务商…", "en": "Manage providers…" },
+  "ProviderPicker.provider": { "zh": "API", "en": "API" },
+  "ProviderPicker.ownAccount": { "zh": "{value1} 账户", "en": "{value1} account" },
+  "ProviderPicker.ownAccountDescription": { "zh": "用 {value1} 自己登录的账户", "en": "The account {value1} is signed in with" },
+  "ProviderPicker.manage": { "zh": "管理 API…", "en": "Manage APIs…" },
   "RouteBadge.onProvider": { "zh": "在服务商「{value1}」上运行，这个会话固定用它", "en": "Runs on {value1}, fixed for this conversation" },
-  "RouteBadge.ownAccount": { "zh": "服务商「{value2}」不服务 {value1}，它用自己的账号", "en": "{value2} does not serve {value1}, which uses its own account" },
-  "RouteBadge.ownAccountShort": { "zh": "{value1} 账号", "en": "{value1} account" },
+  "RouteBadge.ownAccount": { "zh": "服务商「{value2}」不服务 {value1}，它用自己的账户", "en": "{value2} does not serve {value1}, which uses its own account" },
+  "RouteBadge.ownAccountShort": { "zh": "{value1} 账户", "en": "{value1} account" },
   "RouteBadge.unavailable": { "zh": "服务商「{value1}」已删除或没有 Key，补上之前 Agent 不能继续", "en": "{value1} is gone or has no key; the agent cannot go on until it is back" },
-  "RouteBadge.removedProvider": { "zh": "已删除的服务商", "en": "Removed provider" },
+  "RouteBadge.removedProvider": { "zh": "已删除的 API", "en": "Removed API" },
   "ChatHandoff.keepsProvider": { "zh": "沿用服务商「{value1}」", "en": "Keeps {value1}" },
-  "AgentAccounts.title": { "zh": "账号", "en": "Accounts" },
-  "AgentAccounts.onServer": {"zh": "后端在服务器上，账号也登录在服务器上：添加账号时，在服务器上的终端里按提示完成登录。也可以给 Agent 配模型服务商。", "en": "The backend runs on a server, so accounts sign in there: adding one opens a terminal on the server; follow its prompts. You can also give an Agent a model provider."},
-  "AgentAccounts.description": { "zh": "登录多个 Claude、Codex 账号，或添加 CodeBuddy 的 API Key；在状态栏切换，也可以给每个会话单独选账号。", "en": "Sign in to several Claude and Codex accounts, or add CodeBuddy API keys; switch in the status bar, or pick one for each conversation." },
-  "AgentAccounts.intro": { "zh": "每个账号在自己的配置目录里运行，会话历史、设置、技能和 MCP 服务器与本机账号共享，所以换号后会话原样接着跑。正在运行的会话保持原账号，之后启动的用当前账号；在会话输入框下方选定了账号的会话，一直用它，也不参与额度用完时的自动切换。", "en": "Each account runs in a config folder of its own that shares conversation history, settings, skills and MCP servers with your own, so a conversation carries on as it was after a switch. Running conversations keep their account; whatever starts next uses the active one. A conversation given an account below its composer keeps it, and is not moved when one runs out." },
-  "AgentAccounts.own": { "zh": "本机账号", "en": "Default account" },
-  "AgentAccounts.unnamed": { "zh": "账号 {value1}", "en": "Account {value1}" },
+  "AgentAccounts.title": { "zh": "账户", "en": "Accounts" },
+  "AgentAccounts.onServer": {"zh": "后端在服务器上，账户也登录在服务器上：添加账户时，在服务器上的终端里按提示完成登录。也可以给 Agent 配模型服务商。", "en": "The backend runs on a server, so accounts sign in there: adding one opens a terminal on the server; follow its prompts. You can also give an Agent a model provider."},
+  "AgentAccounts.description": { "zh": "登录多个 Claude、Codex 账户，或添加 CodeBuddy 的 API Key；在状态栏切换，也可以给每个会话单独选账户。", "en": "Sign in to several Claude and Codex accounts, or add CodeBuddy API keys; switch in the status bar, or pick one for each conversation." },
+  "AgentAccounts.intro": { "zh": "每个账户在自己的配置目录里运行，会话历史、设置、技能和 MCP 服务器与本机账户共享，所以换号后会话原样接着跑。当前回合使用启动时的账户。之后发送消息时，登录账户来源的模型使用该 Agent 的当前账户。旧会话里明确绑定的账户仍可继续使用。", "en": "Each account runs in a config folder of its own that shares conversation history, settings, skills and MCP servers with your own, so a conversation carries on as it was after a switch. A turn keeps the account it started with. Later messages for models in the signed-in source use the agent’s active account. Existing conversations with a pinned account keep it." },
+  "AgentAccounts.own": { "zh": "本机账户", "en": "Default account" },
+  "AgentAccounts.unnamed": { "zh": "账户 {value1}", "en": "Account {value1}" },
   "AgentAccounts.active": { "zh": "当前", "en": "Active" },
   "AgentAccounts.makeActive": { "zh": "设为当前", "en": "Make active" },
   "AgentAccounts.signIn": { "zh": "登录", "en": "Sign in" },
   "AgentAccounts.signInAgain": { "zh": "重新登录", "en": "Sign in again" },
-  "AgentAccounts.add": { "zh": "添加 {value1} 账号", "en": "Add {value1} account" },
+  "AgentAccounts.add": { "zh": "添加 {value1} 账户", "en": "Add {value1} account" },
   "AgentAccounts.namePlaceholder": { "zh": "名称（可选），比如「工作」", "en": "Name (optional), such as Work" },
   "AgentAccounts.addAndSignIn": { "zh": "添加并登录", "en": "Add and sign in" },
-  "AgentAccounts.signInHint": { "zh": "在下方终端里按提示完成登录；登录结束后，这里会显示账号的邮箱。", "en": "Finish signing in in the terminal below; the account’s email shows here once it is done." },
+  "AgentAccounts.signInHint": { "zh": "在下方终端里按提示完成登录；登录结束后，这里会显示账户的邮箱。", "en": "Finish signing in in the terminal below; the account’s email shows here once it is done." },
   "AgentAccounts.rename": { "zh": "改名", "en": "Rename" },
-  "AgentAccounts.removeWarning": { "zh": "会退出这个账号并删掉它的配置目录；会话历史留在本机账号里。", "en": "Signs this account out and deletes its config folder; conversation history stays with your own." },
-  "AgentAccounts.autoSwitch": { "zh": "额度用完时自动换下一个账号", "en": "Move to the next account when one runs out" },
-  "AgentAccounts.autoSwitchDescription": { "zh": "撞上额度上限的会话立即在有额度的账号上接着跑，状态栏的当前账号也跟着换；所有账号都用完时，等最早的那次重置。", "en": "A conversation that hits a usage limit goes on at once on an account with quota, which becomes the active one; with every account spent, it waits for the earliest reset." },
-  "AgentAccounts.manage": { "zh": "管理账号…", "en": "Manage accounts…" },
+  "AgentAccounts.removeWarning": { "zh": "会退出这个账户并删掉它的配置目录；会话历史留在本机账户里。", "en": "Signs this account out and deletes its config folder; conversation history stays with your own." },
+  "AgentAccounts.autoSwitch": { "zh": "额度用完时自动换下一个账户", "en": "Move to the next account when one runs out" },
+  "AgentAccounts.autoSwitchDescription": { "zh": "撞上额度上限的会话立即在有额度的账户上接着跑，Agent额度标签中的当前账户也跟着换；所有账户都用完时，等最早的那次重置。", "en": "A conversation that hits a usage limit goes on at once on an account with quota, which becomes the active one; with every account spent, it waits for the earliest reset." },
+  "AgentAccounts.manage": { "zh": "管理账户…", "en": "Manage accounts…" },
   "AgentAccounts.switchTo": { "zh": "切换到 {value1}", "en": "Switch to {value1}" },
   "AgentAccounts.noUsage": { "zh": "还没有额度数据", "en": "No usage yet" },
+  "AgentAccounts.plan": { "zh": "{plan} 套餐", "en": "{plan} plan" },
   "AgentAccounts.spent": { "zh": "已用完", "en": "Spent" },
-  "AgentAccounts.switchedTo": { "zh": "已换到账号「{value1}」继续", "en": "Moved to {value1} and went on" },
-  "AgentAccounts.switchingTo": { "zh": "额度用完，正在换到账号「{value1}」继续", "en": "Usage limit reached; going on with {value1}" },
+  "AgentAccounts.switchedTo": { "zh": "已换到账户「{value1}」继续", "en": "Moved to {value1} and went on" },
+  "AgentAccounts.switchingTo": { "zh": "额度用完，正在换到账户「{value1}」继续", "en": "Usage limit reached; going on with {value1}" },
   "AgentAccounts.apiKey": { "zh": "API Key", "en": "API key" },
   "AgentAccounts.edition": { "zh": "版本", "en": "Edition" },
   "AgentAccounts.addKey": { "zh": "添加", "en": "Add" },
   "AgentAccounts.changeKey": { "zh": "更换 API Key", "en": "Change API key" },
   "AgentAccounts.keyAccount": { "zh": "API Key · {value1}", "en": "API key · {value1}" },
-  "AccountPicker.label": { "zh": "账号", "en": "Account" },
-  "AccountPicker.followActive": { "zh": "当前账号", "en": "Active account" },
-  "AccountPicker.followActiveDescription": { "zh": "跟随状态栏的当前账号（{value1}）", "en": "Follows the status bar’s active account ({value1})" },
-  "AccountPicker.afterTurn": { "zh": "本轮结束后再切换账号", "en": "Switch accounts after this turn" },
-  "AccountPicker.restarts": { "zh": "切换后会用新账号重新接上这个会话", "en": "Switching resumes this conversation on the new account" },
-  "AgentAccounts.onAccount": { "zh": "在账号「{value1}」上运行", "en": "Runs on {value1}" },
-  "ChatHandoff.ownAccountInstead": { "zh": "用自己的账号：「{value1}」不服务它", "en": "Its own account: {value1} does not serve it" },
+  "AccountPicker.label": { "zh": "账户", "en": "Account" },
+  "AgentAccounts.onAccount": { "zh": "在账户「{value1}」上运行", "en": "Runs on {value1}" },
+  "ChatHandoff.ownAccountInstead": { "zh": "用自己的账户：「{value1}」不服务它", "en": "Its own account: {value1} does not serve it" },
   "GitPage.amend": {"zh": "修改上一次提交（Amend）", "en": "Amend last commit"},
   "GitPage.amendExplained": {"zh": "把改动并进上一次提交，并用上面的说明替换它原来的说明。", "en": "Folds the changes into the last commit and replaces its message with the one above."},
   "GitPage.amendPushed": {"zh": "上一次提交已经推送到 {upstream}，修改后要强制推送才能更新远端。", "en": "The last commit is already on {upstream}; after amending, only a force push updates it."},
@@ -12884,6 +13130,9 @@ export const MESSAGES = {
     "zh": "这个分支和远端已分叉，切换到这个分支后再更新。",
     "en": "This branch has diverged from its remote; switch to it to update it."
   },
+  "GitPush.title": { "zh": "推送", "en": "Push" },
+  "GitPush.forceAction": { "zh": "强制推送", "en": "Force push" },
+  "GitInspector.commitAndPush": { "zh": "提交并推送", "en": "Commit & push" },
   "GitPush.pushTo": {
     "zh": "推送到 {name}",
     "en": "Push to {name}"
@@ -12916,6 +13165,7 @@ export const MESSAGES = {
     "zh": "将推送 {count} 个提交",
     "en": "{count} {count, plural, one {commit} other {commits}} to push"
   },
+  "GitPush.loadFailed": { "zh": "无法读取待推送的提交。", "en": "Could not load outgoing commits." },
   "GitPush.loading": {
     "zh": "正在计算要推送的提交…",
     "en": "Working out what to push…"
@@ -13144,14 +13394,14 @@ export const MESSAGES = {
   "UsageAnalytics.external": {"zh": "外部", "en": "External"},
   "UsageAnalytics.source": {"zh": "用量来源", "en": "Usage source"},
   "UsageAnalytics.clearFilters": {"zh": "返回全部", "en": "Clear filters"},
-  "UsageAnalytics.unknownAccount": {"zh": "未知账号", "en": "Unknown account"},
+  "UsageAnalytics.unknownAccount": {"zh": "未知账户", "en": "Unknown account"},
   "UsageAnalytics.unknownModel": {"zh": "未知模型", "en": "Unknown model"},
   "UsageAnalytics.failed": {"zh": "读取用量失败，可刷新重试", "en": "Could not load usage. Refresh to retry."},
   "UsageAnalytics.costNote": {"zh": "已计价 {priced}/{total} 条记录；折算金额不代表订阅扣款", "en": "{priced}/{total} records priced; estimates are not subscription charges"},
   "UsageAnalytics.reportedEstimated": {"zh": "报告 {reported} · 折算 {estimated}", "en": "Reported {reported} · Estimated {estimated}"},
   "UsageAnalytics.dailyTokens": {"zh": "每日 token 消耗", "en": "Daily token usage"},
   "UsageAnalytics.models": {"zh": "按模型", "en": "By model"},
-  "UsageAnalytics.accounts": {"zh": "按账号", "en": "By account"},
+  "UsageAnalytics.accounts": {"zh": "按账户", "en": "By account"},
   "UsageAnalytics.sessions": {"zh": "会话明细", "en": "Session details"},
   "UsageAnalytics.background": {"zh": "后台请求", "en": "Background request"},
   "UsageAnalytics.sessionLimit": {"zh": "最多显示最近 100 个会话；会话级汇总不分配到每日趋势。", "en": "Shows up to 100 recent sessions; session aggregates are excluded from daily trends."},
@@ -13167,13 +13417,13 @@ export const MESSAGES = {
   "UsageAnalytics.resetFirst": {"zh": "预计重置前不会用完", "en": "Not expected to run out before reset"},
   "UsageAnalytics.exhaustsAt": {"zh": "预计 {at} 用完", "en": "Expected to run out at {at}"},
   "UsageAnalytics.automation": {"zh": "额度预热与自动用卡", "en": "Quota warmup and automatic resets"},
-  "UsageAnalytics.account": {"zh": "账号", "en": "Account"},
+  "UsageAnalytics.account": {"zh": "账户", "en": "Account"},
   "UsageAnalytics.dailyWarmup": {"zh": "每日预热时间", "en": "Daily warmup times"},
   "UsageAnalytics.dailyHint": {"zh": "多个时间用英文逗号分隔；留空关闭定时预热。", "en": "Separate times with commas. Leave empty to disable daily warmup."},
   "UsageAnalytics.timeZone": {"zh": "时区", "en": "Time zone"},
   "UsageAnalytics.afterReset": {"zh": "窗口重置后预热", "en": "Warm up after a window resets"},
   "UsageAnalytics.weekReset": {"zh": "周额度用完后自动用卡", "en": "Use a reset when weekly quota runs out"},
-  "UsageAnalytics.weekHint": {"zh": "有工作等待时先尝试自动换号；无替代账号时才用卡，每个原周窗口最多一张。", "en": "For waiting work, try account switching first. Spend at most one reset per original weekly window when no alternative is available."},
+  "UsageAnalytics.weekHint": {"zh": "有工作等待时先尝试自动换号；无替代账户时才用卡，每个原周窗口最多一张。", "en": "For waiting work, try account switching first. Spend at most one reset per original weekly window when no alternative is available."},
   "UsageAnalytics.expiringReset": {"zh": "重置卡临期自动使用", "en": "Use expiring reset credits"},
   "UsageAnalytics.expiringHint": {"zh": "剩余 24 小时内、可清除的额度已有消耗时，优先使用最早到期卡。", "en": "Within 24 hours of expiry, spend the earliest credit when its eligible windows have usage."},
   "UsageAnalytics.invalidPolicy": {"zh": "请填写 HH:mm 时间和有效的 IANA 时区。", "en": "Enter HH:mm times and a valid IANA time zone."},
@@ -13357,7 +13607,7 @@ export const MESSAGES = {
   "AgentChannels.hintDetail": {"zh": "它只读你选的项目来回答，碰不到这台电脑上别的东西。", "en": "It answers only from the projects you pick and reaches nothing else on this computer."},
   "AgentChannels.daemonOutdated": {"zh": "这台电脑上的 袖蝶 Helico 后台是旧版本，聊天平台上的提问都会失败。没有 Agent 和终端在运行时，它会自动换成新版。想马上换：退出 袖蝶 Helico，在活动监视器或任务管理器里结束 PID 为 {pid} 的进程，再重新打开；正在运行的 Agent 和终端会被中断。", "en": "Helico's backend on this computer is an older version, so every question from a chat platform fails. It is replaced by itself once no agent or terminal runs. To replace it now, quit Helico, end the process with PID {pid} in Activity Monitor or Task Manager, and open Helico again; running agents and terminals are interrupted."},
   "AgentChannels.saveFirst": {"zh": "先保存智能体，再添加聊天平台。", "en": "Save the agent first, then add a chat platform."},
-  "AgentChannels.quotaHint": {"zh": "没有选模型服务商时，同事的提问会用掉 {agent} 当前账号的额度，用上面的每天次数来限制。", "en": "With no model provider picked, colleagues' questions spend {agent}'s current account. The daily limits above cap it."},
+  "AgentChannels.quotaHint": {"zh": "没有选模型服务商时，同事的提问会用掉 {agent} 当前账户的额度，用上面的每天次数来限制。", "en": "With no model provider picked, colleagues' questions spend {agent}'s current account. The daily limits above cap it."},
   "AgentChannels.add": {"zh": "添加 {platform}", "en": "Add {platform}"},
   "AgentChannels.edit": {"zh": "编辑", "en": "Edit"},
   "AgentChannels.remove": {"zh": "移除", "en": "Remove"},
@@ -13444,7 +13694,7 @@ export const MESSAGES = {
   "AgentChannels.onPlatform": {"zh": "已接入 {platform}：{state}", "en": "On {platform}: {state}"},
   "labels.channelManaged": {"zh": "这个会话在回答聊天平台上的提问，只能查看、停止或删除。", "en": "This conversation answers a chat platform. It can only be read, stopped or deleted."},
   "labels.profileHasChannels": {"zh": "先移除这个智能体的聊天平台接入。", "en": "Remove this agent's chat platforms first."},
-  "labels.agentNoLockdown": {"zh": "这个外部智能体还不能接入聊天平台。", "en": "This external agent cannot be put on a chat platform yet."},
+  "labels.agentNoLockdown": {"zh": "这个Agent还不能接入聊天平台。", "en": "This external agent cannot be put on a chat platform yet."},
   "labels.channelsUnavailable": {"zh": "这个 core 不支持聊天平台。", "en": "This core has no chat platforms."},
   "labels.channelProjectNotRecent": {"zh": "只能选最近用过的项目", "en": "Only recent projects can be picked"},
   "labels.channelCredentialInvalid": {"zh": "token 填错了位置，或者不是这种 token", "en": "A token is in the wrong field, or is not of this kind"},
@@ -13463,11 +13713,11 @@ export const MESSAGES = {
   "AgentProfiles.audienceChannelsHint": {"zh": "同事在 Slack、飞书、Lark 或钉钉上 @ 它提问。", "en": "Colleagues mention it on Slack, Feishu, Lark or DingTalk to ask."},
   "AgentProfiles.audienceChannelsDetail": {"zh": "渠道运行只读指定项目，不使用本地技能、MCP 或委派能力。可同时开启本地使用。", "en": "Channel runs read only selected projects and never use local skills, MCP servers or delegation. Local use can be enabled too."},
   "AgentProfiles.audienceLocked": {"zh": "关闭聊天平台入口前，请先移除下面的接入。", "en": "Remove connected channels below before disabling the chat platform entry."},
-  "AgentProfiles.channelsRunHint": {"zh": "在聊天平台上它始终只读，没有命令行，也不加载外部智能体自己的设置、技能和 MCP。", "en": "On a chat platform it is always read-only, with no command line and none of the external agent's own settings, skills or MCP servers."},
+  "AgentProfiles.channelsRunHint": {"zh": "在聊天平台上它始终只读，没有命令行，也不加载Agent自己的设置、技能和 MCP。", "en": "On a chat platform it is always read-only, with no command line and none of the external agent's own settings, skills or MCP servers."},
   "labels.profileForChannels": {"zh": "这个智能体只在聊天平台上回答，不能用在会话、委派或团队里。", "en": "This agent answers only on chat platforms and cannot be used in conversations, delegations or teams."},
   "labels.profileNotForChannels": {"zh": "先把这个智能体设成「接到聊天平台」并保存。", "en": "Set this agent to “On a chat platform” and save it first."},
   "AgentProfiles.sectionIdentityHint": {"zh": "名字和工作指令决定它怎么说话、做什么。", "en": "Its name and instructions decide how it talks and what it does."},
-  "AgentProfiles.sectionRuntimeHint": {"zh": "用哪个外部智能体和模型来跑。", "en": "Which external agent and model run it."},
+  "AgentProfiles.sectionRuntimeHint": {"zh": "用哪个Agent和模型来跑。", "en": "Which external agent and model run it."},
   "AgentChannels.none": {"zh": "还没有接入平台。选择上方的平台添加连接。", "en": "No platform yet. Choose a platform above to add a connection."},
   "ConversationSettings.general": {"zh": "常规", "en": "General"},
   "ConversationSettings.archived": {"zh": "已归档", "en": "Archived"},

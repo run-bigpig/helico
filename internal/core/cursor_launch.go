@@ -104,6 +104,10 @@ func probeCursorCLI(ctx context.Context, paths []string, home string) environmen
 			}
 		}
 	}
+	if check.Status == "ok" && strings.TrimSpace(os.Getenv("CURSOR_API_KEY")) != "" {
+		check.AuthMode = cli.APIKey
+		return check
+	}
 	if text, err := cursorOutput(ctx, program, home, "about", "--format", "json"); err == nil {
 		start := strings.IndexByte(text, '{')
 		var account map[string]json.RawMessage

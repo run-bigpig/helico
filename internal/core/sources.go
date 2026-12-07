@@ -26,17 +26,35 @@ func (s *Server) sourcesChanged() {
 	}
 }
 
+func sourceLoginAnswer(raw json.RawMessage) any {
+	var text *string
+	if json.Unmarshal(raw, &text) == nil && text != nil && textLength(*text) <= 4000 {
+		return *text
+	}
+	var choices []string
+	if json.Unmarshal(raw, &choices) != nil || len(choices) == 0 {
+		return nil
+	}
+	for _, choice := range choices {
+		if choice == "" || textLength(choice) > 4000 {
+			return nil
+		}
+	}
+	return choices
+}
+
 func (s *Server) sourceCall(ctx context.Context, client *client, method string, params json.RawMessage) (any, error) {
 	var input struct {
 		sources.SettingsUpdate
-		FlowID   string
-		PromptID string
-		Value    *string
-		Key      string
-		Images   bool
-		Options  sources.CommentOptions
-		Agent    *string
-		TaskID   string
+		FlowID              string
+		PromptID            string
+		Value               json.RawMessage
+		SupportsMultiSelect bool
+		Key                 string
+		Images              bool
+		Options             sources.CommentOptions
+		Agent               *string
+		TaskID              string
 	}
 	switch method {
 	case "sources.list", "sources.inbox":
@@ -84,13 +102,14 @@ func (s *Server) sourceCall(ctx context.Context, client *client, method string, 
 		}
 		result, err = s.sources.SaveSettings(ctx, input.SettingsUpdate)
 	case "sources.login":
-		err = s.sources.Login(ctx, client.login, input.Ref, input.FlowID)
+		err = s.sources.Login(ctx, client.login, input.Ref, input.FlowID, input.SupportsMultiSelect)
 		result = map[string]string{"flowId": input.FlowID}
 	case "sources.answer":
-		if input.PromptID == "" || textLength(input.PromptID) > 64 || input.Value == nil || textLength(*input.Value) > 4000 {
+		value := sourceLoginAnswer(input.Value)
+		if input.PromptID == "" || textLength(input.PromptID) > 64 || value == nil {
 			return nil, invalid("invalid sign-in answer")
 		}
-		err = s.sources.Answer(client.login, input.FlowID, input.PromptID, *input.Value)
+		err = s.sources.Answer(client.login, input.FlowID, input.PromptID, value)
 	case "sources.cancelLogin":
 		err = s.sources.CancelLogin(client.login, input.FlowID)
 	case "sources.disconnect":

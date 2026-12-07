@@ -256,7 +256,10 @@ func (s *Server) cliStatusFromEnvironment(ctx context.Context, status agentCLISt
 	if err != nil {
 		status.Error = new("agent-cli-network")
 	}
-	_, reason := s.cliMaintenanceDaemon(ctx)
+	var reason string
+	if target.update.Program != "" {
+		_, reason = s.cliMaintenanceDaemon(ctx)
+	}
 	if status.Error == nil {
 		status.Error = optionalText(reason)
 	}
@@ -264,7 +267,7 @@ func (s *Server) cliStatusFromEnvironment(ctx context.Context, status agentCLISt
 	status.Channel, status.UpgradeCommand = target.channel, optionalText(target.display)
 	status.CanUpgrade = reason == "" && target.update.Program != "" && target.version != ""
 	status.Availability = "unknown"
-	if comparison, valid := compareCLIVersions(target.version, latest); valid {
+	if comparison, valid := compareCLIVersions(target.version, latest); valid && target.channel != "unknown" {
 		status.Availability = "current"
 		if comparison < 0 {
 			status.Availability = "available"
@@ -379,24 +382,6 @@ func (s *Server) startAgentCLIUpgrade(ctx context.Context, starting *agentCLISta
 	if err != nil {
 		return agentCLIUpgrade{}, err
 	}
-	var list struct{ Sessions []daemon.SessionInfo }
-	if err := conn.Call(ctx, "list", nil, &list); err != nil {
-		return failure("daemon-unavailable")
-	}
-	for _, live := range list.Sessions {
-		if !live.Exited && (live.Agent == agent || live.Agent == "" && live.IO == "pipe") {
-			op.Status.Blockers = append(op.Status.Blockers, live.SessionID)
-		}
-	}
-	if len(op.Status.Blockers) != 0 {
-		m.mu.Lock()
-		_, err = s.saveAgentCLI(ctx, op, false)
-		m.mu.Unlock()
-		if err != nil {
-			return agentCLIUpgrade{}, err
-		}
-		return failure("agent-cli-active")
-	}
 	target := resolveCLITarget(ctx, s.home, agent, environment)
 	if checked.path == target.path && checked.canonical == target.canonical && checked.update.Program != "" &&
 		(target.channel == "unknown" || target.version == "") && ctx.Err() == nil {
@@ -437,6 +422,23 @@ func (s *Server) startAgentCLIUpgrade(ctx context.Context, starting *agentCLISta
 		m.mu.Unlock()
 		return agentCLIUpgrade{Status: status}, nil
 	}
+	blockers, err := s.releaseAgentCLIIdleChats(ctx, conn, agent)
+	if err != nil {
+		return failure("daemon-unavailable")
+	}
+	m.mu.Lock()
+	if starting.cancelled {
+		m.mu.Unlock()
+		return failure("agent-cli-cancelled")
+	}
+	if len(blockers) != 0 {
+		op.Status.Blockers = blockers
+		op.Status.Phase, op.Status.Error = "error", new("agent-cli-active")
+		status, err := s.saveAgentCLI(ctx, op, true)
+		m.mu.Unlock()
+		return agentCLIUpgrade{Status: status}, err
+	}
+	m.mu.Unlock()
 	env := map[string]string{"HELICO_OWNER": "terminal:" + op.ID, "COLORTERM": "truecolor", "TERM_PROGRAM": "helico",
 		"PATH": strings.Join(environment.SearchPath, string(os.PathListSeparator))}
 	maps.Copy(env, target.update.Env)
@@ -469,6 +471,34 @@ func (s *Server) startAgentCLIUpgrade(ctx context.Context, starting *agentCLISta
 		return agentCLIUpgrade{}, err
 	}
 	return s.adoptAgentCLIUpgrade(ctx, conn, op)
+}
+
+func (s *Server) releaseAgentCLIIdleChats(ctx context.Context, conn *daemon.Client, agent string) ([]string, error) {
+	var list struct{ Sessions []daemon.SessionInfo }
+	if err := conn.Call(ctx, "list", nil, &list); err != nil {
+		return nil, err
+	}
+	var blockers []string
+	for _, live := range list.Sessions {
+		if !live.Exited && (live.Agent == agent || live.Agent == "" && live.IO == "pipe") {
+			blockers = append(blockers, live.SessionID)
+		}
+	}
+	if len(blockers) == 0 {
+		return blockers, nil
+	}
+	// The daemon can still own conversations after Core restarts or the desktop switches backends.
+	if err := s.recoverChats(ctx, conn); err != nil {
+		log.Printf("Restore conversations before upgrading %s: %v", agent, err)
+		return blockers, nil
+	}
+	return slices.DeleteFunc(blockers, func(id string) bool {
+		if value, found := s.chatSessions.Load(id); found && ctx.Err() == nil {
+			stage := value.(*chatSession)
+			return stage.chat.agent == agent && s.releaseIdleChat(ctx, conn, stage, 0)
+		}
+		return false
+	}), nil
 }
 
 func sameCLITarget(a, b cliTarget) bool {

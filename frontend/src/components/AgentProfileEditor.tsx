@@ -15,6 +15,7 @@ import { AgentIcon, CheckIcon, GroupChatIcon, PersonIcon, PlugIcon, SlidersIcon 
 import { AgentModelPicker } from './AgentModelPicker'
 import { ChatPicker } from './ChatPicker'
 import { modeOptions } from './ChatOptionsBar'
+import { BoundModelPicker } from './BoundModelPicker'
 import { ProviderPicker } from './ProviderPicker'
 import { GroupedChecklist } from './GroupedChecklist'
 import type { ChecklistGroup } from '../grouped-checklist'
@@ -54,6 +55,7 @@ export function AgentProfileEditor({ profile, seed, template, onSaved }: { profi
   const servers = useCore((state) => state.mcpServers)
   const provider = useCore((state) => state.modelProviders.find((item) => item.id === fields.modelProvider) ?? null)
   const hasProviders = useCore((state) => servingProviders(state.modelProviders, fields.agent).length > 0)
+  const modelBindings = useCore((s) => s.rpc?.features.includes('agent-model-bindings') ?? false)
   const modeSupported = useProfileDelegationModeSupported()
   const channels = useChannels()
   const readOnlyUnsupported = !forChannels(fields) && fields.capability !== 'develop' && agentDescriptor(fields.agent).capabilities.readOnly === false
@@ -108,7 +110,6 @@ export function AgentProfileEditor({ profile, seed, template, onSaved }: { profi
     <header className="profile-editor-summary">
       <span className="profile-editor-avatar">{profile ? <AgentAvatar id={profile.id} /> : <AgentIcon agent={fields.agent} />}</span>
       <div><h3>{fields.name.trim() || t('AgentProfiles.create')}</h3><p>{[agentLabel(fields.agent), fields.model].filter(Boolean).join(' · ')} · {t(toChannels ? 'ProfileEditor.platformOnly' : 'ProfileEditor.localAvailable')}</p></div>
-      <span className="profile-editor-draft">{draft.dirty ? t('ProfileEditor.unsaved') : saved ? t('ProfileEditor.saved') : t(profile ? 'ProfileEditor.savedConfiguration' : 'ProfileEditor.newDraft')}</span>
     </header>
     <div className="profile-editor-layout">
       <nav className="profile-editor-nav" aria-label={t('ProfileEditor.navigation')}>
@@ -120,8 +121,13 @@ export function AgentProfileEditor({ profile, seed, template, onSaved }: { profi
     <fieldset className="squad-fields" disabled={busy}>
     <div hidden={section !== 'basics'} className="profile-editor-basics">
       {template && <p className="agent-template-origin">{t('AgentTemplates.fromTemplate', { name: template.name })}</p>}
-      <div className="profile-editor-section-heading"><h3>{t('ProfileEditor.usage')}</h3><p>{t('ProfileEditor.usageHint')}</p></div>
-      {channelsSupported && <div className="profile-editor-audience" role="group" aria-label={t('AgentProfiles.audience')}>
+      <section className="profile-editor-section"><header className="agent-card-head"><span className="agent-card-icon"><PersonIcon /></span><div><h3>{t('AgentProfiles.sectionIdentity')}</h3><p>{t('AgentProfiles.sectionIdentityHint')}</p></div></header>
+      <div className="squad-field"><label htmlFor={`${formId}-name`}>{t('AgentProfiles.name')}</label><input id={`${formId}-name`} className="input" required autoFocus={!profile} maxLength={60} value={fields.name} onChange={(event) => setFields({ ...fields, name: event.target.value })} /></div>
+      <div className="squad-field"><label htmlFor={`${formId}-description`}>{t('AgentProfiles.expertise')}</label><textarea id={`${formId}-description`} className="input" rows={2} maxLength={2000} value={fields.description ?? ''} onChange={(event) => setFields({ ...fields, description: event.target.value })} /></div>
+      <div className="squad-field"><label htmlFor={`${formId}-instructions`}>{t('AgentProfiles.instructions')}</label><textarea id={`${formId}-instructions`} className="input" rows={6} maxLength={20000} value={fields.instructions ?? ''} onChange={(event) => setFields({ ...fields, instructions: event.target.value })} /></div>
+      </section>
+      {channelsSupported && <section className="profile-editor-section"><div className="profile-editor-section-heading"><h3>{t('ProfileEditor.usage')}</h3><p>{t('ProfileEditor.usageHint')}</p></div>
+      <div className="profile-editor-audience" role="group" aria-label={t('AgentProfiles.audience')}>
         {([['user', PersonIcon, 'AgentProfiles.audienceUser', 'AgentProfiles.audienceUserHint', null], ['channels', GroupChatIcon, 'AgentProfiles.audienceChannels', 'AgentProfiles.audienceChannelsHint', 'AgentProfiles.audienceChannelsDetail']] as const).map(([value, Icon, title, hint, detail]) =>
           <button key={value} type="button" role="checkbox" aria-checked={value === 'user' ? !toChannels : channelsEnabled} className="profile-editor-entry" disabled={(audience === value) || (onPlatform && value === 'channels' && channelsEnabled)}
             title={onPlatform && value === 'channels' ? t('AgentProfiles.audienceLocked') : undefined} data-tooltip={detail ? t(detail) : undefined}
@@ -130,16 +136,15 @@ export function AgentProfileEditor({ profile, seed, template, onSaved }: { profi
             <span className="profile-editor-entry-text"><strong>{t(title)}</strong><span>{t(hint)}</span></span>
             <span className="profile-editor-entry-check" aria-hidden="true"><CheckIcon /></span>
           </button>)}
-      </div>}
-      <section className="profile-editor-section"><header className="agent-card-head"><span className="agent-card-icon"><PersonIcon /></span><div><h3>{t('AgentProfiles.sectionIdentity')}</h3><p>{t('AgentProfiles.sectionIdentityHint')}</p></div></header>
-      <div className="squad-field"><label htmlFor={`${formId}-name`}>{t('AgentProfiles.name')}</label><input id={`${formId}-name`} className="input" required autoFocus={!profile} maxLength={60} value={fields.name} onChange={(event) => setFields({ ...fields, name: event.target.value })} /></div>
-      <div className="squad-field"><label htmlFor={`${formId}-description`}>{t('AgentProfiles.expertise')}</label><textarea id={`${formId}-description`} className="input" rows={2} maxLength={2000} value={fields.description ?? ''} onChange={(event) => setFields({ ...fields, description: event.target.value })} /></div>
-      <div className="squad-field"><label htmlFor={`${formId}-instructions`}>{t('AgentProfiles.instructions')}</label><textarea id={`${formId}-instructions`} className="input" rows={6} maxLength={20000} value={fields.instructions ?? ''} onChange={(event) => setFields({ ...fields, instructions: event.target.value })} /></div>
-      </section>
+      </div></section>}
       <section className="profile-editor-section"><header className="agent-card-head"><span className="agent-card-icon"><SlidersIcon /></span><div><h3>{t('AgentProfiles.sectionRuntime')}</h3><p>{t('AgentProfiles.sectionRuntimeHint')}</p></div></header>
       <div className="agent-profile-options"><div className="squad-field">{t('AgentProfiles.engine')}<ChatPicker label={t('AgentProfiles.engine')} value={fields.agent} placeholder="" size="field" placement="below" options={(channelsEnabled ? agents.filter((agent) => lockable.includes(agent)) : agents).map((agent) => ({ value: agent, label: agentLabel(agent), icon: <AgentIcon agent={agent} /> }))} onChange={(value) => { const agent = agents.find((item) => item === value); if (agent) { setFields({ ...fields, agent, model: null, effort: null, modelProvider: null, delegationMode: fields.delegationMode && delegationModes(agent).includes(fields.delegationMode) ? fields.delegationMode : null }); setModelPending(Boolean(template)) } }} /></div>
-        <div className="squad-field">{t('AgentModelPicker.model')}<AgentModelPicker catalog={catalog} choice={{ model: fields.model ?? undefined, effort: fields.effort ?? undefined }} size="field" onChange={(choice) => { setModelPending(false); setFields({ ...fields, model: choice.model ?? null, effort: choice.effort ?? null }) }} /></div>
-        {hasProviders && <div className="squad-field">{t('ProviderPicker.provider')}<ProviderPicker agent={fields.agent} value={fields.modelProvider ?? null} size="field" placement="below" onChange={(modelProvider) => { setFields({ ...fields, modelProvider, model: null, effort: null }); setModelPending(Boolean(template)) }} /></div>}
+        <div className="squad-field">{t('AgentModelPicker.model')}{modelBindings ? <BoundModelPicker agent={fields.agent} size="field" settingDefault={toChannels}
+          allowProvider={!channelsEnabled || fields.agent !== 'codex'} legacyProvider={fields.modelProvider}
+          binding={fields.model ? { model: fields.model, modelProvider: fields.modelProvider ?? null, effort: fields.effort ?? null } : null}
+          onChange={(binding) => { setModelPending(false); setFields({ ...fields, modelProvider: binding?.modelProvider ?? null, model: binding?.model ?? null, effort: binding?.effort ?? null }) }} />
+          : <AgentModelPicker catalog={catalog} choice={{ model: fields.model ?? undefined, effort: fields.effort ?? undefined }} size="field" onChange={(choice) => { setModelPending(false); setFields({ ...fields, model: choice.model ?? null, effort: choice.effort ?? null }) }} />}</div>
+        {!modelBindings && hasProviders && <div className="squad-field">{t('ProviderPicker.provider')}<ProviderPicker agent={fields.agent} value={fields.modelProvider ?? null} size="field" placement="below" onChange={(modelProvider) => { setFields({ ...fields, modelProvider, model: null, effort: null }); setModelPending(Boolean(template)) }} /></div>}
         {!toChannels && <div className="squad-field">{t('Squads.capability_1905')}<ChatPicker label={t('Squads.capability_1905')} value={fields.capability ?? 'readOnly'} placeholder="" size="field" placement="below" options={[{ value: 'readOnly', label: t('Squads.readOnlyAnalysis') }, { value: 'develop', label: t('Squads.developmentTesting') }]} onChange={(value) => setFields({ ...fields, ...(value === 'develop' ? { capability: 'develop' } : { capability: 'readOnly', delegationMode: null }) })} /></div>}
         {modeSupported && !toChannels && fields.capability === 'develop' && <div className="squad-field">{t('AgentProfiles.delegationMode')}<ChatPicker label={t('AgentProfiles.delegationMode')} value={fields.delegationMode ?? CALLER_MODE} placeholder="" size="field" placement="below"
           options={[{ value: CALLER_MODE, label: t('AgentProfiles.delegationModeCaller') }, ...modeOptions(fields.agent, delegationModes(fields.agent))]}
@@ -157,11 +162,11 @@ export function AgentProfileEditor({ profile, seed, template, onSaved }: { profi
       <div className="profile-editor-resources">
         <details className="profile-editor-resource"><summary>{t('AgentProfiles.callable')}<span>{fields.callableProfiles?.length ?? 0}</span></summary><div className="profile-editor-resource-body"><p className="muted">{t('AgentProfiles.callableHint')}</p>
           {!Object.values(profiles).some((item) => item.archivedAt === null && !forChannels(item) && item.id !== profile?.id) && <p className="muted">{t('ProfileEditor.noAgents')}</p>}
-          {Object.values(profiles).filter((item) => item.archivedAt === null && !forChannels(item) && item.id !== profile?.id).map((item) => <label key={item.id} className="agent-profile-check"><input type="checkbox" checked={fields.callableProfiles?.includes(item.id) ?? false} onChange={(event) => setFields({ ...fields, callableProfiles: event.target.checked ? [...(fields.callableProfiles ?? []), item.id] : fields.callableProfiles?.filter((id) => id !== item.id) })} />{item.name}</label>)}
+          {Object.values(profiles).filter((item) => item.archivedAt === null && !forChannels(item) && item.id !== profile?.id).map((item) => <label key={item.id} className="profile-editor-select-row"><input type="checkbox" checked={fields.callableProfiles?.includes(item.id) ?? false} onChange={(event) => setFields({ ...fields, callableProfiles: event.target.checked ? [...(fields.callableProfiles ?? []), item.id] : fields.callableProfiles?.filter((id) => id !== item.id) })} /><span>{item.name}</span><small>{agentLabel(item.agent)}</small></label>)}
         </div></details>
         <details className="profile-editor-resource"><summary>{t('TeamCalls.callable')}<span>{fields.callableSquads?.length ?? 0}</span></summary><div className="profile-editor-resource-body">
           {!Object.values(squads).some((item) => item.archivedAt === null) && <p className="muted">{t('ProfileEditor.noTeams')}</p>}
-          {Object.values(squads).filter((item) => item.archivedAt === null).map((item) => <label key={item.id} className="agent-profile-check"><input type="checkbox" checked={fields.callableSquads?.includes(item.id) ?? false} onChange={(event) => setFields({ ...fields, callableSquads: event.target.checked ? [...(fields.callableSquads ?? []), item.id] : fields.callableSquads?.filter((id) => id !== item.id) })} />{item.name}</label>)}
+          {Object.values(squads).filter((item) => item.archivedAt === null).map((item) => <label key={item.id} className="profile-editor-select-row"><input type="checkbox" checked={fields.callableSquads?.includes(item.id) ?? false} onChange={(event) => setFields({ ...fields, callableSquads: event.target.checked ? [...(fields.callableSquads ?? []), item.id] : fields.callableSquads?.filter((id) => id !== item.id) })} /><span>{item.name}</span><small>{t('SquadLaunchDialog.members', { value1: item.members.length - 1 })}</small></label>)}
         </div></details>
         <details className="profile-editor-resource"><summary>{t('AgentProfiles.skills')}<span>{fields.skills == null ? t('ProfileEditor.inherited') : fields.skills.length}</span></summary><div className="profile-editor-resource-body">
           <label className="agent-profile-check"><input type="checkbox" checked={fields.skills == null} onChange={(event) => setFields({ ...fields, skills: event.target.checked ? null : [] })} />{t('AgentProfiles.inherit')}</label>

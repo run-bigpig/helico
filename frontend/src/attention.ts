@@ -3,7 +3,7 @@ import { conversationAlert, conversationAsking, conversationCrashed, conversatio
 import { isScheduleOpen, limitOf, PLAN_TOOLS, type AgentKind, type Conversation, type ConversationRequest, type Routine, type ScheduledRun, type SquadRun, type Task } from '@helico/protocol'
 
 // What waits on the user: a task or a conversation.
-export type ActionableTarget = { kind: 'task' | 'conversation'; id: string }
+export type ActionableTarget = { kind: 'task' | 'conversation'; id: string; conversationId?: string }
 // Where a notification leads when clicked: one of those, the page of routines (for a routine's
 // run that has no conversation to show), an agent's usage card (for quota advice), or an inbox's
 // tab (for issues it synced).

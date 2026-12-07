@@ -1,11 +1,14 @@
-import { localized, t, tr } from '../i18n'
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { t, tr } from '../i18n'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { AGENT_KINDS, agentDescriptor, McpServerName, type AgentKind, type McpImportCandidate, type McpProbe, type McpServer, type McpServerInput } from '@helico/protocol'
 import { perform, useCore } from '../core-store'
 import { agentLabel } from '../labels'
 import { Segmented, SettingsGroup, Toggle } from './SettingsControls'
 import { SettingsEmptyState } from './SettingsEmptyState'
-import { DownloadIcon, PlugIcon } from './icons'
+import { askConfirm } from '../confirm-dialog'
+import './collaboration-tables.css'
+import './mcp-settings.css'
+import { ArrowLeftIcon, ChevronRightIcon, DownloadIcon, PlugIcon, PlusIcon } from './icons'
 
 // The agents a server can be handed to, as their descriptors say.
 const TAKERS = AGENT_KINDS.filter((kind) => agentDescriptor(kind).capabilities.userMcp)
@@ -99,7 +102,10 @@ function ServerForm({ initial, onDone }: { initial: Draft; onDone: (saved: strin
   const [json, setJson] = useState<string | null>(null)
   const [jsonError, setJsonError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
+  const inactiveSecrets = useRef<Secret[]>([])
   const typeId = useId()
+  const secretSettings = useRef<HTMLDetailsElement>(null)
   const set = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }))
   const setSecret = (index: number, patch: Partial<Secret>) => set({ secrets: draft.secrets.map((secret, at) => (at === index ? { ...secret, ...patch } : secret)) })
   const badName = draft.name.trim().length > 0 && !McpServerName.safeParse(draft.name.trim()).success
@@ -108,91 +114,112 @@ function ServerForm({ initial, onDone }: { initial: Draft; onDone: (saved: strin
   const save = async (event?: FormEvent) => {
     event?.preventDefault()
     if (!ready || saving) return
+    setSaveFailed(false)
     setSaving(true)
     const saved = await perform((rpc) => rpc.call('mcpServers.save', inputOf(draft)))
     setSaving(false)
     if (saved) onDone(saved.name)
+    else setSaveFailed(true)
   }
   const fill = () => {
     const filled = draftFromJson(json ?? '', draft)
     if (typeof filled === 'string') { setJsonError(filled); return }
+    inactiveSecrets.current = []
     setDraft(filled)
+    if (secretSettings.current && filled.secrets.length) secretSettings.current.open = true
     setJson(null)
     setJsonError(null)
   }
   const what = draft.type === 'stdio' ? t('McpSettingsSection.environmentVariables') : t('McpSettingsSection.requestHeaders')
 
   return (
-    <SettingsGroup title={initial.previousName ? t('McpSettingsSection.editServer', { name: initial.previousName }) : t('McpSettingsSection.addServer')} icon={<PlugIcon />}>
-      <form className="chat-command-form" onSubmit={(event) => void save(event)}>
-      {json === null ? (
-        <button type="button" className="button ghost mcp-json-toggle" onClick={() => setJson('')}>{t('McpSettingsSection.pasteJsonToFillFields')}</button>
-      ) : (
-        <label className="chat-command-field">
-          <span>JSON</span>
-          <textarea className="input mono chat-command-prompt" rows={6} value={json} onChange={(event) => setJson(event.target.value)} spellCheck={false} autoFocus
-            placeholder={'{ "mcpServers": { "github": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"], "env": { "GITHUB_TOKEN": "…" } } } }'} />
-          {jsonError && <span className="chat-command-hint warning">{jsonError}</span>}
-          <span className="chat-command-actions">
-            <button type="button" className="button ghost" onClick={() => { setJson(null); setJsonError(null) }}>{t('ChatCommandSettings.cancel')}</button>
-            <button type="button" className="button" onClick={fill}>{t('McpSettingsSection.fill')}</button>
-          </span>
-        </label>
-      )}
-      <label className="chat-command-field">
-        <span>{t('ChatCommandSettings.name')}</span>
-        <input className="input mono" value={draft.name} onChange={(event) => set({ name: event.target.value })} placeholder="github" maxLength={32} spellCheck={false} autoFocus={json === null} aria-invalid={badName} />
-        <span className="chat-command-hint">{badName ? t('McpSettingsSection.useLowercaseLettersNumbersStartingWithALetter') : t('McpSettingsSection.agentToolNamesIncludeThisNameEG')}</span>
-      </label>
-      <div className="chat-command-field">
-        <span id={typeId}>{t('McpSettingsSection.type')}</span>
-        <Segmented labelId={typeId} value={draft.type} options={[{ value: 'stdio', label: t('McpSettingsSection.localCommand') }, { value: 'http', label: t('McpSettingsSection.remoteUrl') }]} onChange={(type) => set({ type, secrets: [] })} />
-      </div>
-      {draft.type === 'stdio' ? (
-        <>
-          <label className="chat-command-field">
-            <span>{t('chatTools.command')}</span>
-            <input className="input mono" value={draft.command} onChange={(event) => set({ command: event.target.value })} placeholder="npx" spellCheck={false} />
-          </label>
-          <label className="chat-command-field">
-            <span>{t('chatCommands.arguments')}</span>
-            <textarea className="input mono mcp-args" rows={3} value={draft.args} onChange={(event) => set({ args: event.target.value })} placeholder={'-y\n@modelcontextprotocol/server-github'} spellCheck={false} />
-            <span className="chat-command-hint">{t('McpSettingsSection.onePerLinePassedDirectlyWithoutAShell')}</span>
-          </label>
-          <label className="chat-command-field">
-            <span>{t('McpSettingsSection.workingDirectory')}</span>
-            <input className="input mono" value={draft.cwd} onChange={(event) => set({ cwd: event.target.value })} placeholder={t('McpSettingsSection.optionalAbsolutePathDefaultsToTheConversationS')} spellCheck={false} />
-          </label>
-        </>
-      ) : (
-        <label className="chat-command-field">
-          <span>{t('BrowserPanel.address')}</span>
-          <input className="input mono" value={draft.url} onChange={(event) => set({ url: event.target.value })} placeholder="https://mcp.example.com/mcp" spellCheck={false} />
-          <span className="chat-command-hint">{t('McpSettingsSection.streamableHttpHttpIsAllowedOnlyForLocalhost')}</span>
-        </label>
-      )}
-      <div className="chat-command-field">
-        <span>{what}</span>
-        {draft.secrets.map((secret, index) => (
-          <span key={index} className="mcp-secret">
-            <input className="input mono" value={secret.key} disabled={secret.stored} onChange={(event) => setSecret(index, { key: event.target.value })} placeholder={draft.type === 'stdio' ? 'GITHUB_TOKEN' : 'Authorization'} spellCheck={false} aria-label={t('McpSettingsSection.name', { what: what })} />
-            <input className="input mono" type="password" autoComplete="new-password" value={secret.value} onChange={(event) => setSecret(index, { value: event.target.value })} placeholder={secret.stored ? t('McpSettingsSection.alreadySetLeaveEmptyToKeep') : t('McpSettingsSection.value')} aria-label={t('McpSettingsSection.valueFor', { value1: secret.key || what })} />
-            <button type="button" className="button ghost" onClick={() => set({ secrets: draft.secrets.filter((_, at) => at !== index) })}>{t('ChatQuoteCards.remove')}</button>
-          </span>
-        ))}
-        <span><button type="button" className="button ghost" onClick={() => set({ secrets: [...draft.secrets, { key: '', value: '', stored: false }] })}>{tr('McpSettingsSection.add', { what: what })}</button></span>
-        <span className="chat-command-hint">{t('McpSettingsSection.valuesAreStoredOnlyInHelicoSLocal')}</span>
-      </div>
-      <div className="chat-command-field">
-        <span>{t('McpSettingsSection.shareWithAgents')}</span>
-        <AgentChoices value={draft.agents} onChange={(agents) => set({ agents })} />
-      </div>
-      <div className="chat-command-actions">
-        <button type="button" className="button ghost" onClick={() => onDone(null)}>{t('ChatCommandSettings.cancel')}</button>
+    <form className="mcp-editor" onSubmit={(event) => void save(event)}>
+      <fieldset className="mcp-editor-body" disabled={saving}>
+        <header className="settings-section-toolbar mcp-editor-heading">
+          <div>
+            <button type="button" className="link-button" onClick={() => onDone(null)}><ArrowLeftIcon />{t('McpSettingsSection.back')}</button>
+            <h3>{initial.previousName ? t('McpSettingsSection.editServer', { name: initial.previousName }) : t('McpSettingsSection.addServer')}</h3>
+          </div>
+          {json === null && <button type="button" className="button" onClick={() => setJson('')}>{t('McpSettingsSection.pasteJsonToFillFields')}</button>}
+        </header>
+        {json !== null && (
+          <div className="chat-command-field mcp-json-panel">
+            <label htmlFor={typeId + '-json'}>JSON</label>
+            <textarea id={typeId + '-json'} className="input mono chat-command-prompt" rows={6} value={json} onChange={(event) => setJson(event.target.value)} spellCheck={false} autoFocus
+              placeholder={'{ "mcpServers": { "github": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"], "env": { "GITHUB_TOKEN": "…" } } } }'} />
+            {jsonError && <span className="chat-command-hint warning">{jsonError}</span>}
+            <span className="chat-command-actions">
+              <button type="button" className="button ghost" onClick={() => { setJson(null); setJsonError(null) }}>{t('ChatCommandSettings.cancel')}</button>
+              <button type="button" className="button" onClick={fill}>{t('McpSettingsSection.fill')}</button>
+            </span>
+          </div>
+        )}
+        <SettingsGroup title={t('McpSettingsSection.connectionSettings')}>
+          <div className="mcp-fields">
+            <div className="mcp-identity-fields">
+              <label className="chat-command-field">
+                <span>{t('ChatCommandSettings.name')}</span>
+                <input className="input mono" value={draft.name} onChange={(event) => set({ name: event.target.value })} placeholder="github" maxLength={32} spellCheck={false} autoFocus={json === null} aria-invalid={badName} />
+                <span className="chat-command-hint">{badName ? t('McpSettingsSection.useLowercaseLettersNumbersStartingWithALetter') : t('McpSettingsSection.agentToolNamesIncludeThisNameEG')}</span>
+              </label>
+              <div className="chat-command-field">
+                <span id={typeId}>{t('McpSettingsSection.type')}</span>
+                <Segmented labelId={typeId} value={draft.type} options={[{ value: 'stdio', label: t('McpSettingsSection.localCommand') }, { value: 'http', label: t('McpSettingsSection.remoteUrl') }]} onChange={(type) => {
+                  if (type === draft.type) return
+                  set({ type, secrets: inactiveSecrets.current })
+                  inactiveSecrets.current = draft.secrets
+                }} />
+              </div>
+            </div>
+            {draft.type === 'stdio' ? (
+              <>
+                <label className="chat-command-field">
+                  <span>{t('chatTools.command')}</span>
+                  <input className="input mono" value={draft.command} onChange={(event) => set({ command: event.target.value })} placeholder="npx" spellCheck={false} />
+                </label>
+                <label className="chat-command-field">
+                  <span>{t('chatCommands.arguments')}</span>
+                  <textarea className="input mono mcp-args" rows={3} value={draft.args} onChange={(event) => set({ args: event.target.value })} placeholder={'-y\n@modelcontextprotocol/server-github'} spellCheck={false} />
+                  <span className="chat-command-hint">{t('McpSettingsSection.onePerLinePassedDirectlyWithoutAShell')}</span>
+                </label>
+                <label className="chat-command-field">
+                  <span>{t('McpSettingsSection.workingDirectory')}</span>
+                  <input className="input mono" value={draft.cwd} onChange={(event) => set({ cwd: event.target.value })} placeholder={t('McpSettingsSection.optionalAbsolutePathDefaultsToTheConversationS')} spellCheck={false} />
+                </label>
+              </>
+            ) : (
+              <label className="chat-command-field">
+                <span>{t('BrowserPanel.address')}</span>
+                <input className="input mono" value={draft.url} onChange={(event) => set({ url: event.target.value })} placeholder="https://mcp.example.com/mcp" spellCheck={false} />
+                <span className="chat-command-hint">{t('McpSettingsSection.streamableHttpHttpIsAllowedOnlyForLocalhost')}</span>
+              </label>
+            )}
+            <details ref={secretSettings} className="settings-disclosure mcp-secret-settings">
+              <summary>{what}{draft.secrets.length > 0 && <span className="muted"> ({draft.secrets.length})</span>}</summary>
+              <div className="chat-command-field">
+                {draft.secrets.map((secret, index) => (
+                  <span key={index} className="mcp-secret">
+                    <input className="input mono" value={secret.key} disabled={secret.stored} onChange={(event) => setSecret(index, { key: event.target.value })} placeholder={draft.type === 'stdio' ? 'GITHUB_TOKEN' : 'Authorization'} spellCheck={false} aria-label={t('McpSettingsSection.name', { what: what })} />
+                    <input className="input mono" type="password" autoComplete="new-password" value={secret.value} onChange={(event) => setSecret(index, { value: event.target.value })} placeholder={secret.stored ? t('McpSettingsSection.alreadySetLeaveEmptyToKeep') : t('McpSettingsSection.value')} aria-label={t('McpSettingsSection.valueFor', { value1: secret.key || what })} />
+                    <button type="button" className="button ghost" onClick={() => set({ secrets: draft.secrets.filter((_, at) => at !== index) })}>{t('ChatQuoteCards.remove')}</button>
+                  </span>
+                ))}
+                <span><button type="button" className="button ghost" onClick={() => set({ secrets: [...draft.secrets, { key: '', value: '', stored: false }] })}>{tr('McpSettingsSection.add', { what: what })}</button></span>
+                <span className="chat-command-hint">{t('McpSettingsSection.valuesAreStoredOnlyInHelicoSLocal')}</span>
+              </div>
+            </details>
+          </div>
+        </SettingsGroup>
+        <SettingsGroup title={t('McpSettingsSection.shareWithAgents')}>
+          <div className="mcp-fields"><AgentChoices value={draft.agents} onChange={(agents) => set({ agents })} /></div>
+        </SettingsGroup>
+      </fieldset>
+      <div className="chat-command-actions mcp-footer">
+        {saveFailed && <p role="alert">{t('McpSettingsSection.saveFailed')}</p>}
+        <button type="button" className="button ghost" disabled={saving} onClick={() => onDone(null)}>{t('ChatCommandSettings.cancel')}</button>
         <button type="submit" className="button primary" disabled={!ready || saving}>{saving ? t('McpSettingsSection.saving') : t('McpSettingsSection.saveAndTest')}</button>
       </div>
-      </form>
-    </SettingsGroup>
+    </form>
   )
 }
 
@@ -210,7 +237,7 @@ function ProbeResult({ probe }: { probe: McpProbe | 'running' | 'unavailable' })
   }
   return (
     <div className="mcp-probe" data-ok="true">
-      <p className="settings-note">{tr('McpSettingsSection.connectedTools', { value1: probe.tools.length, value2: probe.tools.length > 0 && <button type="button" className="button ghost" onClick={() => setOpen(!open)}>{open ? t('ChatPlan.collapse') : t('EnvironmentNotice.view')}</button> })}</p>
+      <p className="settings-note">{tr('McpSettingsSection.connectedTools', { value1: probe.tools.length, value2: probe.tools.length > 0 && <button type="button" className="button ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t('ChatPlan.collapse') : t('EnvironmentNotice.view')}</button> })}</p>
       {open && (
         <ul className="mcp-tools">
           {probe.tools.map((tool) => <li key={tool.name}><span className="mono">{tool.name}</span>{tool.description && <span className="muted"> {tool.description}</span>}</li>)}
@@ -220,53 +247,58 @@ function ProbeResult({ probe }: { probe: McpProbe | 'running' | 'unavailable' })
   )
 }
 
-function summary(server: McpServer): string {
-  const { transport } = server
+function summary(transport: McpServer['transport']): string {
   return transport.type === 'stdio' ? [transport.command, ...transport.args].join(' ') : transport.url
 }
 
 function ServerRow({ server, probe, onProbe, onEdit }: { server: McpServer; probe: McpProbe | 'running' | 'unavailable' | undefined; onProbe: () => void; onEdit: () => void }) {
   const labelId = useId()
-  const [removing, setRemoving] = useState(false)
+  const detailId = useId()
+  const [expanded, setExpanded] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
-  const keys = server.transport.type === 'stdio' ? server.transport.envKeys : server.transport.headerKeys
+  const open = expanded ?? (probe === 'unavailable' || (typeof probe === 'object' && !probe.ok))
+  const { transport, agents } = server
+  const keys = transport.type === 'stdio' ? transport.envKeys : transport.headerKeys
+  const names = agents.map(agentLabel).join(t('ModelProviderSettings.listSeparator'))
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true)
     try { await action() } finally { setBusy(false) }
   }
-  return (
-    <article className="mcp-server-entry">
-      <div className="settings-row">
-        <div className="settings-row-text">
-          <div className="settings-entry-title"><span id={labelId} className="settings-row-label mono">{server.name}</span>
-            <span className="settings-state-pill">{server.transport.type === 'stdio' ? t('McpSettingsSection.localCommand') : t('McpSettingsSection.remoteUrl')}</span>
-            <span className="settings-state-pill">{server.enabled ? t('McpSettingsSection.enabled') : t('McpSettingsSection.disabled')}</span>
-          </div>
-          <p className="settings-row-description mono mcp-summary" title={summary(server)}>{summary(server)}</p>
-          <p className="settings-row-description">
-            {server.agents.length ? t('McpSettingsSection.sharedWith', { value1: server.agents.map(agentLabel).join('、') }) : t('McpSettingsSection.notSharedWithAnyAgent')}
-            {keys.length > 0 && ` · ${server.transport.type === 'stdio' ? t('McpSettingsSection.environmentVariables') : t('McpSettingsSection.requestHeaders')} ${keys.join('、')}`}
-          </p>
-        </div>
-        <Toggle labelId={labelId} checked={server.enabled} disabled={busy} onChange={(enabled) => void run(() => perform((rpc) => rpc.call('mcpServers.setEnabled', { name: server.name, enabled })))} />
+  const remove = async () => {
+    if (await askConfirm({ message: t('McpSettingsSection.removeNamed', { name: server.name }) + ' ' + t('McpSettingsSection.afterDeletionAgentsLoseTheseToolsAtTheir'), confirm: t('ChatCommandSettings.delete'), danger: true })) {
+      await run(() => perform((rpc) => rpc.call('mcpServers.remove', { name: server.name })))
+    }
+  }
+  const state = probe === 'running' ? t('ModelProviderSettings.running') : probe === 'unavailable' ? t('McpSettingsSection.incomplete')
+    : probe ? t(probe.ok ? 'SettingsPage.providerTested' : 'SettingsPage.providerTestFailed') : t('SettingsPage.providerUntested')
+  return <>
+    <tr className="collab-row mcp-server-entry">
+      <th scope="row"><button type="button" className="collab-choice mcp-detail-toggle" aria-expanded={open} aria-controls={detailId} onClick={() => setExpanded(!open)}>
+        <ChevronRightIcon /><span className="collab-copy"><strong id={labelId}>{server.name}</strong><small>{transport.type === 'stdio' ? t('McpSettingsSection.localCommand') : t('McpSettingsSection.remoteUrl')}</small></span>
+      </button></th>
+      <td className="mcp-sharing-cell"><span className="collab-cell-label">{t('ModelProviderSettings.availableTo')}</span><span title={names}>{agents.length > 2 ? t('McpSettingsSection.agentCount', { count: agents.length }) : names || t('McpSettingsSection.notSharedWithAnyAgent')}</span></td>
+      <td className="mcp-status-cell"><span className="settings-state-pill" role="status" data-state={probe === 'unavailable' ? 'warning' : typeof probe === 'object' ? probe.ok ? 'ok' : 'error' : 'pending'}>{state}</span></td>
+      <td className="mcp-enabled-cell"><span className="collab-cell-label">{t('McpSettingsSection.enable')}</span>
+        <Toggle labelId={labelId} checked={server.enabled} disabled={busy} onChange={(enabled) => void run(() => perform((rpc) => rpc.call('mcpServers.setEnabled', { name: server.name, enabled })))} /></td>
+      <td className="collab-actions-cell"><div className="collab-row-actions">
+        <button type="button" className="button" disabled={busy || probe === 'running'} onClick={() => { setExpanded(true); onProbe() }}>{t('McpSettingsSection.testConnection')}</button>
+        <button type="button" className="button ghost" disabled={busy} onClick={onEdit}>{t('chatTools.edit')}</button>
+      </div></td>
+    </tr>
+    <tr className="mcp-detail-row" id={detailId} hidden={!open}><td colSpan={5}>
+      <div className="mcp-details">
+        <dl>
+          <dt>{transport.type === 'stdio' ? t('chatTools.command') : t('BrowserPanel.address')}</dt><dd className="mono">{summary(transport)}</dd>
+          {transport.type === 'stdio' && transport.cwd && <><dt>{t('McpSettingsSection.workingDirectory')}</dt><dd className="mono">{transport.cwd}</dd></>}
+          <dt>{t('ModelProviderSettings.availableTo')}</dt><dd>{names || t('McpSettingsSection.notSharedWithAnyAgent')}</dd>
+          {keys.length > 0 && <><dt>{transport.type === 'stdio' ? t('McpSettingsSection.environmentVariables') : t('McpSettingsSection.requestHeaders')}</dt><dd className="mono">{keys.join(', ')}</dd></>}
+        </dl>
+        {probe && <ProbeResult probe={probe} />}
+        <button type="button" className="button ghost mcp-delete" disabled={busy} onClick={() => void remove()}>{t('ChatCommandSettings.delete')}</button>
       </div>
-      <div className="mcp-server-feedback">
-      {probe ? <ProbeResult probe={probe} /> : <p className="settings-note">{t('McpSettingsSection.notTested')}</p>}
-      <div className="settings-inline-actions">
-        <button type="button" className="button" disabled={busy || probe === 'running'} onClick={onProbe}>{t('McpSettingsSection.testConnection')}</button>
-        <button type="button" className="button" disabled={busy} onClick={onEdit}>{t('chatTools.edit')}</button>
-        <button type="button" className="button ghost" disabled={busy} onClick={() => setRemoving(true)}>{t('ChatCommandSettings.delete')}</button>
-      </div></div>
-      {removing && <div className="account-remove-confirm">
-            <span className="settings-note">{t('McpSettingsSection.afterDeletionAgentsLoseTheseToolsAtTheir')}</span>
-            <button type="button" className="button" disabled={busy} onClick={() => void run(() => perform((rpc) => rpc.call('mcpServers.remove', { name: server.name })))}>{t('McpSettingsSection.confirmDeletion')}</button>
-            <button type="button" className="button ghost" onClick={() => setRemoving(false)}>{t('ChatCommandSettings.cancel')}</button>
-      </div>}
-    </article>
-  )
+    </td></tr>
+  </>
 }
-
-const SOURCE_TEXT: Record<AgentKind, string> = localized(() => ({ claude: '~/.claude.json', codex: t('McpSettingsSection.codexConfigToml'), cursor: '~/.cursor/mcp.json', opencode: 'opencode.json', pi: '~/.pi/agent/mcp.json', dsh: '~/.dsh/profiles/helico/cordis.patch.yml', antigravity: '~/.gemini/config/mcp_config.json', zcode: '~/.zcode/cli/config.json', kimi: '~/.kimi-code/mcp.json', gemini: '~/.gemini/settings.json', codebuddy: '~/.codebuddy/.mcp.json', codearts: '~/.codeartsdoer/codearts_cli.json' }))
 
 // Servers the agents have in their own configuration, taken in under names the user can change.
 // Each goes to the chosen agents but the one it came from, which loads it already.
@@ -274,6 +306,10 @@ function ImportPanel({ onDone }: { onDone: (imported: string[]) => void }) {
   const [candidates, setCandidates] = useState<McpImportCandidate[] | null>(null)
   const [chosen, setChosen] = useState<Record<string, string>>({})
   const [agents, setAgents] = useState<AgentKind[]>([...TAKERS])
+  const servers = useCore((s) => s.mcpServers)
+  const [completed, setCompleted] = useState<string[]>([])
+  const importId = useId()
+  const [failedItem, setFailedItem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const load = async () => {
@@ -286,19 +322,30 @@ function ImportPanel({ onDone }: { onDone: (imported: string[]) => void }) {
   useEffect(() => { void load() }, [])
   const keyOf = (candidate: McpImportCandidate) => `${candidate.source}/${candidate.name}`
   const picked = (candidates ?? []).filter((candidate) => keyOf(candidate) in chosen)
-  const valid = picked.length > 0 && picked.every((candidate) => McpServerName.safeParse(chosen[keyOf(candidate)]).success)
+  const usedNames = new Set(servers.map((server) => server.name))
+  const nameProblem = (candidate: McpImportCandidate) => {
+    const name = chosen[keyOf(candidate)]
+    if (!name || !McpServerName.safeParse(name).success) return t('McpSettingsSection.useLowercaseLettersNumbersStartingWithALetter')
+    if (usedNames.has(name) || picked.some((other) => other !== candidate && chosen[keyOf(other)] === name)) return t('McpSettingsSection.nameConflict')
+    return null
+  }
+  const valid = picked.length > 0 && picked.every((candidate) => !nameProblem(candidate))
 
   const submit = async () => {
     if (!valid || busy) return
     setBusy(true)
-    const imported: string[] = []
+    setFailedItem(null)
+    const imported = [...completed]
     try {
-      for (const source of TAKERS) {
-        const items = picked.filter((candidate) => candidate.source === source).map((candidate) => ({ source, name: candidate.name, as: chosen[keyOf(candidate)] ?? '' }))
-        if (!items.length) continue
-        const saved = await perform((rpc) => rpc.call('mcpServers.import', { items, agents: agents.filter((agent) => agent !== source) }))
-        if (!saved) return
+      for (const candidate of picked) {
+        const key = keyOf(candidate)
+        const item = { source: candidate.source, name: candidate.name, as: chosen[key] ?? '' }
+        const saved = await perform((rpc) => rpc.call('mcpServers.import', { items: [item], agents: agents.filter((agent) => agent !== candidate.source) }))
+        if (!saved?.length) { setFailedItem(key); return }
         imported.push(...saved.map((server) => server.name))
+        setCompleted([...imported])
+        setCandidates((current) => current?.filter((each) => keyOf(each) !== key) ?? null)
+        setChosen((current) => { const { [key]: _done, ...remaining } = current; return remaining })
       }
       onDone(imported)
     } finally {
@@ -307,46 +354,62 @@ function ImportPanel({ onDone }: { onDone: (imported: string[]) => void }) {
   }
 
   return (
-    <SettingsGroup title={t('McpSettingsSection.importFromClaudeCodexCursor')} icon={<DownloadIcon />}>
-    <div className="chat-command-form">
-      {failed ? <div className="settings-loading" role="status"><p>{t('McpSettingsSection.importFailed')}</p><button type="button" className="button" onClick={() => void load()}>{t('AppUpdate.retry')}</button></div> : candidates === null ? <p className="settings-empty" role="status">{t('McpSettingsSection.readingAgentConfigurations')}</p> : candidates.length === 0 ? <SettingsEmptyState icon={<PlugIcon />} title={t('McpSettingsSection.noImportTitle')} actions={<button type="button" className="button" onClick={() => void load()}>{t('AppUpdate.retry')}</button>}>{t('McpSettingsSection.noMcpServersInAnyAgentSUser')}</SettingsEmptyState> : (
-        <ul className="settings-project-list">
-          {candidates.map((candidate) => {
-            const key = keyOf(candidate)
-            const on = key in chosen
-            const blocked = candidate.problem ?? (candidate.suggestedName ? null : t('McpSettingsSection.aServerWithThisNameAlreadyExistsIn'))
-            return (
-              <li key={key} className="settings-project mcp-candidate">
-                <input type="checkbox" checked={on} disabled={Boolean(candidate.problem) || busy} aria-label={t('McpSettingsSection.import', { value1: candidate.name })}
-                  onChange={(event) => setChosen((current) => {
-                    const { [key]: _dropped, ...rest } = current
-                    return event.target.checked ? { ...rest, [key]: candidate.suggestedName ?? '' } : rest
-                  })} />
-                <span className="settings-project-name mono">{candidate.name}</span>
-                <span className="muted">{SOURCE_TEXT[candidate.source]}</span>
-                <span className="settings-project-path mono" title={candidate.transport.type === 'stdio' ? candidate.transport.command : candidate.transport.url}>
-                  {candidate.transport.type === 'stdio' ? [candidate.transport.command, ...candidate.transport.args].join(' ') : candidate.transport.url}
-                </span>
-                {on && <input className="input mono mcp-candidate-name" value={chosen[key] ?? ''} aria-label={t('McpSettingsSection.nameForInHelico', { value1: candidate.name })} onChange={(event) => setChosen((current) => ({ ...current, [key]: event.target.value }))} spellCheck={false} />}
-                {blocked && !on && <span className="settings-note warning">{blocked}</span>}
-              </li>
-            )
-          })}
-        </ul>
-      )}
-      {candidates && candidates.length > 0 && (
-        <div className="chat-command-field">
-          <span>{t('McpSettingsSection.shareWithAgents')}</span>
-          <AgentChoices value={agents} onChange={setAgents} />
-          <span className="chat-command-hint">{t('McpSettingsSection.notSharedBackToItsOriginalAgentIt')}</span>
-        </div>
-      )}
-      <div className="chat-command-actions">
-        <button type="button" className="button ghost" onClick={() => onDone([])}>{t('ChatCommandSettings.cancel')}</button>
+    <div className="mcp-editor">
+      <fieldset className="mcp-editor-body" disabled={busy}>
+        <header className="settings-section-toolbar mcp-editor-heading">
+          <div>
+            <button type="button" className="link-button" onClick={() => onDone(completed)}><ArrowLeftIcon />{t('McpSettingsSection.back')}</button>
+            <h3>{t('McpSettingsSection.importFromAgent')}</h3>
+          </div>
+        </header>
+        {failed ? <div className="settings-loading" role="status"><p>{t('McpSettingsSection.importFailed')}</p><button type="button" className="button" onClick={() => void load()}>{t('AppUpdate.retry')}</button></div> : candidates === null ? <p className="settings-empty" role="status">{t('McpSettingsSection.readingAgentConfigurations')}</p> : candidates.length === 0 ? <SettingsEmptyState icon={<PlugIcon />} title={t('McpSettingsSection.noImportTitle')} actions={<button type="button" className="button" onClick={() => void load()}>{t('AppUpdate.retry')}</button>}>{t('McpSettingsSection.noMcpServersInAnyAgentSUser')}</SettingsEmptyState> : (
+          <div className="collab-table-wrap mcp-import-list">
+            <table className="collab-table" aria-label={t('McpSettingsSection.importFromAgent')}>
+              <thead><tr><th scope="col">{t('SettingsPage.servers')}</th><th scope="col">{t('McpSettingsSection.source')}</th><th scope="col">{t('McpSettingsSection.commandOrUrl')}</th></tr></thead>
+              <tbody>{candidates.map((candidate) => {
+                const key = keyOf(candidate)
+                const on = key in chosen
+                const problem = on ? nameProblem(candidate) : candidate.problem ?? (!candidate.suggestedName ? t('McpSettingsSection.aServerWithThisNameAlreadyExistsIn') : null)
+                const problemId = importId + encodeURIComponent(key)
+                const address = summary(candidate.transport)
+                return <tr key={key} className="collab-row mcp-candidate">
+                  <th scope="row">
+                    <label className="mcp-import-choice">
+                      <input type="checkbox" checked={on} disabled={Boolean(candidate.problem)} aria-label={t('McpSettingsSection.import', { value1: candidate.name })}
+                        onChange={(event) => {
+                          if (event.target.checked) setChosen({ ...chosen, [key]: candidate.suggestedName ?? '' })
+                          else { const { [key]: _dropped, ...rest } = chosen; setChosen(rest) }
+                        }} />
+                      <strong>{candidate.name}</strong>
+                    </label>
+                    {on && <label className="mcp-rename"><span>{t('McpSettingsSection.importAs')}</span>
+                      <input className="input mono mcp-candidate-name" value={chosen[key] ?? ''} aria-invalid={Boolean(problem)} aria-describedby={problem ? problemId : undefined}
+                        aria-label={t('McpSettingsSection.nameForInHelico', { value1: candidate.name })} onChange={(event) => setChosen({ ...chosen, [key]: event.target.value })} maxLength={32} spellCheck={false} />
+                    </label>}
+                    {problem && <p id={problemId} className="settings-note warning">{problem}</p>}
+                    {failedItem === key && <p className="settings-note warning" role="alert">{t('McpSettingsSection.itemFailed')}</p>}
+                  </th>
+                  <td><span className="collab-cell-label">{t('McpSettingsSection.source')}</span>{agentLabel(candidate.source)}</td>
+                  <td className="mono">{address}</td>
+                </tr>
+              })}</tbody>
+            </table>
+          </div>
+        )}
+        {candidates && candidates.length > 0 && (
+          <SettingsGroup title={t('McpSettingsSection.shareWithAgents')}>
+            <div className="mcp-fields"><AgentChoices value={agents} onChange={setAgents} />
+              <span className="chat-command-hint">{t('McpSettingsSection.notSharedBackToItsOriginalAgentIt')}</span>
+            </div>
+          </SettingsGroup>
+        )}
+      </fieldset>
+      <div className="chat-command-actions mcp-footer">
+        {completed.length > 0 && <p role="status">{t('McpSettingsSection.importedCount', { count: completed.length })}</p>}
+        <button type="button" className="button ghost" disabled={busy} onClick={() => onDone(completed)}>{t('ChatCommandSettings.cancel')}</button>
         {candidates && candidates.length > 0 && <button type="button" className="button primary" disabled={!valid || busy} onClick={() => void submit()}>{busy ? t('McpSettingsSection.importing') : t('McpSettingsSection.import_1237', { value1: picked.length })}</button>}
       </div>
     </div>
-    </SettingsGroup>
   )
 }
 
@@ -374,14 +437,19 @@ export function McpSettingsSection() {
   return (
     <>
       {servers.length === 0 ? <SettingsEmptyState icon={<PlugIcon />} title={t('McpSettingsSection.emptyTitle')} actions={<>
-        <button type="button" className="button primary" onClick={() => setDraft(NEW_DRAFT)}>{t('McpSettingsSection.addServer')}</button>
-        <button type="button" className="button" onClick={() => setImporting(true)}>{t('McpSettingsSection.importFromClaudeCodexCursor')}</button>
+        <button type="button" className="button primary" onClick={() => setDraft(NEW_DRAFT)}><PlusIcon />{t('McpSettingsSection.addServer')}</button>
+        <button type="button" className="button" onClick={() => setImporting(true)}><DownloadIcon />{t('McpSettingsSection.importFromAgent')}</button>
       </>}>{t('McpSettingsSection.emptyHint')}</SettingsEmptyState> : <>
-      <div className="settings-list-toolbar"><span className="settings-list-count">{t('McpSettingsSection.serverCount', { count: servers.length, enabled: servers.filter((server) => server.enabled).length })}</span><div className="settings-inline-actions">
-        <button type="button" className="button" onClick={() => setImporting(true)}>{t('McpSettingsSection.importFromClaudeCodexCursor')}</button>
-        <button type="button" className="button primary" onClick={() => setDraft(NEW_DRAFT)}>{t('McpSettingsSection.addServer')}</button>
+      <div className="settings-section-toolbar mcp-toolbar"><h3>{t('McpSettingsSection.serverCount', { count: servers.length, enabled: servers.filter((server) => server.enabled).length })}</h3><div className="settings-inline-actions">
+        <button type="button" className="button" onClick={() => setImporting(true)}><DownloadIcon />{t('McpSettingsSection.importFromAgent')}</button>
+        <button type="button" className="button primary" onClick={() => setDraft(NEW_DRAFT)}><PlusIcon />{t('McpSettingsSection.addServer')}</button>
       </div></div>
-      <SettingsGroup>{servers.map((server) => <ServerRow key={server.name} server={server} probe={probes[server.name]?.updatedAt === server.updatedAt ? probes[server.name]?.result : undefined} onProbe={() => void probe(server.name)} onEdit={() => setDraft(draftOf(server))} />)}</SettingsGroup>
+      <div className="collab-table-wrap mcp-server-list">
+        <table className="collab-table" aria-label={t('SettingsPage.servers')}>
+          <thead><tr><th scope="col">{t('SettingsPage.servers')}</th><th scope="col">{t('ModelProviderSettings.availableTo')}</th><th scope="col">{t('SettingsPage.connection')}</th><th scope="col">{t('McpSettingsSection.enable')}</th><th scope="col" className="collab-actions-heading">{t('Collaboration.actions')}</th></tr></thead>
+          <tbody>{servers.map((server) => <ServerRow key={server.name} server={server} probe={probes[server.name]?.updatedAt === server.updatedAt ? probes[server.name]?.result : undefined} onProbe={() => void probe(server.name)} onEdit={() => setDraft(draftOf(server))} />)}</tbody>
+        </table>
+      </div>
       </>}
       <details className="settings-disclosure" open={servers.length === 0}><summary>{t('McpSettingsSection.sharingHelp')}</summary><p className="settings-note">{t('McpSettingsSection.agentConfigurationsStayUntouchedAndTheirExistingServers')}</p></details>
     </>

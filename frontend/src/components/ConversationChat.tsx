@@ -1,3 +1,5 @@
+import { conversationImages } from '../chat-gallery'
+import { ChatImageGallery } from './ChatImageGallery'
 import { TeamCallCard } from './TeamCalls'
 import { useTeamCalls } from '../team-calls'
 import { getLocale, t, tr } from '../i18n'
@@ -8,7 +10,7 @@ import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutE
 import { agentDescriptor, CODEX_IMAGE_GENERATION, cursorProviderError, isBrowserTool, isPlanApproval, isPreviewTool, chatReferencesIn, parseHandoffMessage, toolImagePath, type AgentKind, type ChatItem, type Conversation, type ConversationStage } from '@helico/protocol'
 import { ChatBrowserTabs, firstBrowserCall, shouldOpenBrowser, useWatchBrowserTabs } from '../browser-state'
 import { ChatBrowserCard, ChatBrowserRun, ChatShotCard } from './ChatBrowserCard'
-import { chatBlocks, finalReplies, foldsOfTools, itemKey, pathShortener, prependChatPage, previousTodos, saidText, stageAgents, thoughtDurations, timeline, useChat, type ChatBlock, type TimelineEntry, type TurnAgent, type TurnFile } from '../chat-state'
+import { chatBlocks, finalReplies, foldsOfTools, isConversationWorking, itemKey, pathShortener, prependChatPage, previousTodos, saidText, stageAgents, thoughtDurations, timeline, useChat, type ChatBlock, type TimelineEntry, type TurnAgent, type TurnFile } from '../chat-state'
 import { DelegationRequests } from './AgentRequests'
 import { holdChat } from '../chat-watch'
 import { ChatDisclosureScope, ChatFindExpansion, setOpened, useDisclosure } from '../chat-disclosure'
@@ -60,6 +62,7 @@ import { ArrowDownIcon, ChevronDownIcon, ChevronRightIcon, FileChangesIcon, Agen
 import { StopBackground } from '../background-work'
 import { activityOf } from '../chat-activity'
 import { ChatActivityStep } from './ChatActivityStep'
+import { ChatTurnFlow, useChatTurnFlow } from './ChatTurnFlow'
 
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 const NO_ITEMS: ChatItem[] = []
@@ -889,6 +892,7 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
   // A reply's shell blocks run in this conversation's own terminal tab, in its folder.
   const runScope = useMemo(() => ({ key: conversation.id, cwd: conversation.workspacePath }), [conversation.id, conversation.workspacePath, getLocale()])
   const turn = conversation.sessionId ? (conversation.chat?.turn ?? null) : null
+  const working = isConversationWorking(conversation)
   // What kind of step the turn is at, and what it has out in the background (subagents, and
   // commands run there), for the working line; the step itself shows in the conversation, just above it.
   const running = useMemo(() => {
@@ -913,12 +917,18 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
   }), [conversation.agent, conversation.route, modelId, state?.models, effort, stages, items, getLocale()])
   // A turn runs from the message that set it going.
   const since = useMemo(() => items.findLast((item) => item.kind === 'user')?.at ?? null, [items, getLocale()])
-  const beginRelay = useMessageRelay(view, list, items, id)
-  const lastUserKey = blocks.findLast((block) => userItem(block) !== null)?.key
+  const beginRelay = useMessageRelay(view, list, actualItems, id)
+  // Only core's recorded user messages can start a connection. Its notification
+  // can precede the send response; that response must not delay the running turn.
+  const flowMessage = actualItems.findLast((item) => item.kind === 'user' && !isAgentCallResult(item)
+    && !deliveries.some((delivery) => `u:${delivery.ref}` === item.id && delivery.phase === 'failed'))
+  const flowLayer = useChatTurnFlow(view, list, working && variant !== 'compact' ? flowMessage?.id ?? null : null)
   const fileScope = useMemo(() => ({ conversationId: id, inspector: shown.inspector, roots }), [id, shown.inspector, roots, getLocale()])
+  const gallery = useMemo(() => ({ conversationId: id, images: conversationImages(actualItems, roots) }), [id, actualItems, roots])
   const contextMenu = useChatContextMenu(list, fileScope)
   const stopBackground = useCallback(async (tool: { id: string }) => (await perform((rpc) => rpc.call('conversations.stopBackground', { id, itemId: tool.id }))) !== null, [id])
   return (
+    <ChatImageGallery.Provider value={gallery}>
     <ChatVariant.Provider value={variant}>
     <InvestigationPrompt.Provider value={investigation}>
     <FoldedTurns.Provider value={foldedTurns}>
@@ -941,7 +951,7 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
     <TodoHistory.Provider value={todoHistory}>
     <JumpToEntry.Provider value={jumpTo}>
     <ChatMessageRelay.Provider value={beginRelay}>
-    <div className="chat-view" data-variant={variant} data-conversation-id={id} ref={view} data-searching={find.searching || undefined} data-width={width} {...typeface}>
+    <div className="chat-view" data-variant={variant} data-conversation-id={id} data-runtime={working || undefined} ref={view} data-searching={find.searching || undefined} data-width={width} {...typeface}>
       {variant !== 'compact' && <ChatFind key={id} state={find} scope={view} container={list} onOpen={findOpened} hasOlder={Boolean(page?.before)} loadOlder={loadOlder} />}
       <div
         className="chat-list"
@@ -964,10 +974,10 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
           const sentAt = message?.at ?? null
           const entering = entered.current.has(block.key)
           // The head under the latest message is the running turn's, while it runs.
-          const live = (turn === 'running' || turn === 'awaiting') && block.key === lastUserKey ? turn : null
+          const live = working && message?.id === flowMessage?.id ? (turn === 'awaiting' ? 'awaiting' : 'running') : null
           // A message's answer opens with the agent's head, under the message: as soon as it is sent
           // and the turn runs, before the agent has said anything, and kept in place once it does.
-          const head = sentAt !== null && (next ? userAt(next) === null : live !== null)
+          const head = sentAt !== null && (live !== null || (next ? userAt(next) === null : false))
           return (
             <Fragment key={message?.id.startsWith('u:') ? message.id : block.key}>
               <ActivityBlock conversationId={id} block={block} next={next} task={Boolean(conversation.taskId)} replies={replies} fresh={entering} />
@@ -999,6 +1009,7 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
           >{tr('ConversationChat.jumpToLatest', { value1: <ArrowDownIcon /> })}</button>
         )}
       </div>
+      {working && flowMessage && variant !== 'compact' && <ChatTurnFlow key={`${id}:${flowMessage.id}`} layer={flowLayer} messageId={flowMessage.id} />}
       <ProjectRunNotice conversationId={conversation.id} />
       <ChatDock compact={variant === 'compact'} conversation={conversation} state={state} pending={pending} tools={tools} finishedCalls={finishedCalls} onPrevious={previous} sent={sent} onJump={jump} waiting={<DelegationRequests conversation={conversation} />} />
       {variant !== 'compact' && <SelectionComment
@@ -1035,5 +1046,6 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
     </FoldedTurns.Provider>
     </InvestigationPrompt.Provider>
     </ChatVariant.Provider>
+    </ChatImageGallery.Provider>
   )
 }

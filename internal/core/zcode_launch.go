@@ -171,7 +171,7 @@ func (s *Server) sendZCodeMessage(ctx context.Context, conn *daemon.Client, stag
 		command := zcodeCommandParams(&stage.chat.zcode.session, "sendText", params)
 		logged := encodeJSON(jsonrpc.Request(id, "v4/command", command))
 		var wire json.RawMessage
-		if prompt := stage.chat.withKnowledgeNote(text); prompt != text {
+		if prompt := stage.chat.withResumeHistory(stage.chat.withKnowledgeNote(text)); prompt != text {
 			params["text"] = prompt
 			wire = encodeJSON(jsonrpc.Request(id, "v4/command", command))
 		}
@@ -203,7 +203,7 @@ func (s *Server) sendZCodeMessage(ctx context.Context, conn *daemon.Client, stag
 	}
 	params := map[string]any{"sessionId": stage.chat.zcode.session, "content": text}
 	logged := jsonrpc.Request(id, "session/send", params)
-	params["content"] = stage.chat.withKnowledgeNote(text)
+	params["content"] = stage.chat.withResumeHistory(stage.chat.withKnowledgeNote(text))
 	params["attachments"] = attachments
 	if stage.chat.zcode.readOnly {
 		params["toolDenylist"] = zcodeEditTools

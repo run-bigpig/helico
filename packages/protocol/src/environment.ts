@@ -19,8 +19,9 @@ export const EnvironmentCheck = z.object({
   version: z.string().nullable(),
   // Where it was found, so the user can tell which install helico runs.
   path: z.string().nullable(),
-  // Whether the tool has an account to run with; null for git, and for a tool that is not there.
+  // Native account status. Tools can also report locally configured API authentication.
   signedIn: z.boolean().nullable(),
+  authMode: z.enum(['api-key', 'access-key', 'external-provider', 'external-provider-incomplete']).optional(),
   // Older cores leave the reason unknown; a version string alone does not prove incompatibility.
   problem: z.enum(['incompatible-version', 'probe-failed']).optional()
 })

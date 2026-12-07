@@ -404,6 +404,40 @@ func (s *Server) conversationCallWithInput(ctx context.Context, client *client, 
 		return nil, protocol.Reject("chat-not-running", "chat-not-running")
 	}
 	stage := value.(*chatSession)
+	if method == "conversations.send" {
+		untrimmed := input.Text
+		input.Text = strings.TrimSpace(input.Text)
+		if input.Text == "" && len(input.Images) == 0 || len(input.Images) > 10 || textLength(input.Text) > 100000 ||
+			input.Ref != "" && (uuid.Validate(input.Ref) != nil || len(input.Ref) != 36) {
+			return nil, invalid("a message needs text or an image, and ref must be a UUID when supplied")
+		}
+		references, err := normalizeChatReferences(untrimmed, input.References)
+		if err != nil {
+			return nil, err
+		}
+		input.References = encodeChatReferences(references, 0)
+		updated, stopped, err := s.refreshLiveDefaultModel(ctx, conn, conversation, stage)
+		if err != nil {
+			return nil, err
+		}
+		if stopped {
+			if err := s.resumeScheduledConversation(ctx, updated, nil); err != nil {
+				return nil, err
+			}
+			conversation, err = s.db.Conversation(ctx, input.ID)
+			if err != nil {
+				return nil, err
+			}
+			if conversation.SessionID == nil {
+				return nil, protocol.Reject("chat-not-running", "chat-not-running")
+			}
+			value, found := s.chatSessions.Load(*conversation.SessionID)
+			if !found {
+				return nil, protocol.Reject("chat-not-running", "chat-not-running")
+			}
+			stage = value.(*chatSession)
+		}
+	}
 	if method == "conversations.stop" {
 		stopped, err := s.stopChat(ctx, conn, stage)
 		if err == nil && conversation.AutoInvestigationID != nil {
@@ -420,19 +454,7 @@ func (s *Server) conversationCallWithInput(ctx context.Context, client *client, 
 	stage.mu.Lock()
 	switch method {
 	case "conversations.send":
-		untrimmed := input.Text
-		input.Text = strings.TrimSpace(input.Text)
-		if input.Text == "" && len(input.Images) == 0 || len(input.Images) > 10 || textLength(input.Text) > 100000 ||
-			input.Ref != "" && (uuid.Validate(input.Ref) != nil || len(input.Ref) != 36) {
-			err = invalid("a message needs text or an image, and ref must be a UUID when supplied")
-		} else {
-			var references []chatReference
-			references, err = normalizeChatReferences(untrimmed, input.References)
-			if err == nil {
-				input.References = encodeChatReferences(references, 0)
-				err = s.sendChatMessage(ctx, conn, stage, conversation, input)
-			}
-		}
+		err = s.sendChatMessage(ctx, conn, stage, conversation, input)
 	case "conversations.cancelQueued":
 		if stage.exited || stage.stopping {
 			err = protocol.Reject("chat-not-running", "chat-not-running")
@@ -454,8 +476,8 @@ func (s *Server) conversationCallWithInput(ctx context.Context, client *client, 
 			err = protocol.Reject("chat-request-gone", "this request is no longer waiting for an answer")
 		case approval.Browser:
 			err = s.answerBrowserHost(ctx, stage, input)
-		case approval.PullRequest:
-			err = s.answerPullRequest(ctx, stage, input)
+		case approval.ExternalWrite:
+			err = s.answerExternalWrite(ctx, stage, input)
 		case approval.Terminal:
 			err = s.answerTerminalApproval(ctx, stage, input)
 		case approval.DSHLegacy:

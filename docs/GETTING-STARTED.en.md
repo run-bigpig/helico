@@ -24,11 +24,11 @@ Open **Settings → Backend location** and choose a Linux server you can reach w
 
 **Skip this when the agent uses its own account.** Add one for a coding plan such as Volcengine Ark, Zhipu GLM or Kimi, or to let OpenCode, Pi or DeepSeek Harness answer.
 
-In [**Settings → Model providers**](helico:settings/model-providers), click **Add provider**: pick a plan, paste the API key, tick the agents that use it, and click **Save and test**. A ✓ on every line means it works. Cursor cannot use a provider.
+In [**Settings → Accounts and Providers → API Key**](helico:settings/model-providers), click **Add provider**, pick a plan, paste the API key, select the agents that use it, and click **Save and test**. A ✓ on every line means it works. Cursor cannot use a provider.
 
 ![Plan, name and API key fields in Model providers settings](assets/guide/provider.en.png)
 
-Pick it in the **Provider** control of the input box when starting a conversation. It bills the provider's plan, not the agent's quota, and cannot be changed once the conversation has started.
+Open the agent’s details in **Settings → Agents** and choose a **Default model**. The menu groups models by the signed-in account and service provider. Conversations, tasks, and routines inherit the agent default unless you choose a specific model in that workflow. In a conversation, the next message uses the new source and retains the earlier messages as context.
 
 **A local proxy (CLIProxyAPI and the like)**: pick **CLIProxyAPI**; its addresses are filled in for the default port 8317. Use one of the keys under `access.api-keys` in its config, then click **Fetch models from the endpoints**. For another proxy pick **Custom**: Claude Code needs the Anthropic endpoint, Codex the Responses endpoint, and OpenCode takes any. Where the endpoint does not say how large a model is, enter its real limits in the **Context** and **Max output** columns of the model table; tick **Images** for a model that reads them.
 
@@ -38,17 +38,15 @@ Using Claude, Gemini or other subscription accounts through a proxy may break th
 
 **Optional,** for Claude Code and Codex only.
 
-In [**Settings → Accounts**](helico:settings/accounts), click **Add Claude Code account** (or Codex), then **Add and sign in**, finish in the terminal below and click **Make active**. When an account runs out, the conversation moves on to the next one by default.
+In [**Settings → Accounts and Providers → Accounts**](helico:settings/accounts), click **Add Claude Code account** (or Codex), then **Add and sign in**, finish in the terminal below and click **Make active**. When an account runs out, the conversation moves on to the next one by default.
 
 ![Account switching and the add account control](assets/guide/accounts.en.png)
 
 ## Task sources
 
-Helico installs the GitHub source plugin on first launch. Install other source plugins as needed to sync work items to your inbox.
-
-1. In [**Settings → Plugins**](helico:settings/plugins), open **Recommended** and click **Install plugin** for the source you want.
-2. Open **Settings → Integrations → the source's name**, fill in the site and filters, click **Sign in** with your token, and turn on **Sync to inbox**.
-3. In **Inbox** in the sidebar, click **Sync now**, then **Import task** on an issue.
+1. In [**Settings → Plugins**](helico:settings/plugins), open **Recommended** and click **Install plugin** to download GitHub, Jira, or another source plugin.
+2. Open **Settings → Integrations → the source's name**, fill in the site and filters, click **Sign in** with your token, and turn on **Sync work items**.
+3. In **Work items** in the sidebar, click **Sync now**, then **Import task** on an issue.
 
 ![First-party Go plugins in Plugins settings](assets/guide/plugins.en.png)
 
@@ -58,9 +56,9 @@ Helico installs the GitHub source plugin on first launch. Install other source p
 | Jira | Site, sign-in email, API token and JQL |
 | Linear | Personal API key |
 | ZenTao | RESTful API v1 URL (such as `https://zentao.company.com/zentao/api.php/v1`), token and product ID |
-| PingCode | Project ID and personal access token with the `pcp:read:pjm:workitem` scope |
+| PingCode | Personal access token with the `pcp:read:pjm:project` and `pcp:read:pjm:workitem` scopes |
 
-For PingCode Cloud, enter your team site. Helico sends API requests to `https://open.pingcode.com/v2`. For self-hosted PingCode, enter `https://your-domain/open`. Create a token in PingCode personal settings, set its expiration, grant the `pcp:read:pjm:workitem` scope, and paste the token into Helico's sign-in prompt. Sync also respects the token owner's project permissions. If you know a work item number, fetch that work item through the API and copy its `project.id`. Each source instance syncs one project and can filter by assignee, type, and state. [Using personal access tokens](https://open.pingcode.com/#api-%E4%BD%BF%E7%94%A8%E4%B8%AA%E4%BA%BA%E8%AE%BF%E9%97%AE%E4%BB%A4%E7%89%8C)
+For PingCode Cloud, enter your team site. Helico sends API requests to `https://open.pingcode.com/v2`. For self-hosted PingCode, enter `https://your-domain/open`. Paste your personal access token into Helico’s sign-in prompt, add one or more projects by name, and choose **Done**. Turn on **Sync work items** to see the results under **Work items** in the sidebar. To change projects, select **Sign in again**. [Using personal access tokens](https://open.pingcode.com/#api-%E4%BD%BF%E7%94%A8%E4%B8%AA%E4%BA%BA%E8%AE%BF%E9%97%AE%E4%BB%A4%E7%89%8C)
 
 For a platform outside the recommendations, use **Install from another source** with a GitHub repository or a local ZIP. To write your own, see the Go plugin SDK.
 
@@ -164,6 +162,16 @@ Select part of a reply and right-click:
 | Language to translate into, auto-translate, model used for translation | [**Settings → Conversations**](helico:settings/conversation) |
 
 ![Translation options in Conversations settings](assets/guide/translate.en.png)
+
+### Color themes and photo backgrounds
+
+Open [**Settings → Appearance**](helico:settings/appearance), then **Theme**. Choose Light, Dark or System and select a color theme. Warm orange, Misty blue, Frost gray, Ivory, Soft purple, Forest green, Jade, Rose, Amber and Graphite each include light and dark variants.
+
+Under **Photo background**, choose a JPEG, PNG or WebP image up to 20 MB and 40 megapixels. The photo covers the entire workspace, including the sidebar and main content area. Adjust the overlay, blur and image fit as needed. A compressed copy stays on this device and continues working if the original file moves. **No background** pauses the photo; **Remove photo** deletes the saved copy. Resetting the color group also clears the photo.
+
+**Cover** fills the window while preserving the image proportions and crops the excess. **Contain** shows the entire photo, with the current theme color filling any gaps. The background stays within the window as it resizes, without changing page dimensions or content scrolling.
+
+The old gradient backgrounds have been removed. Existing gradient selections return to no background while keeping the palette and other preferences.
 
 ### Also worth knowing
 

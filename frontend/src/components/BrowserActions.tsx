@@ -106,6 +106,6 @@ export function BrowserDeveloperButton({ tab }: { tab: BrowserTab }) {
       <button type="button" className="menu-item" onClick={() => { close(); setDiagnostics(true) }}>{t('BrowserActions.diagnostics')}</button>
       <button type="button" className="menu-item" disabled={tab.agentActing} onClick={() => { close(); void perform((rpc) => rpc.call('browser.devtools', { tabId: tab.id })) }}>{t(tab.debugging ? 'BrowserActions.closeDevtools' : 'BrowserActions.openDevtools')}</button>
     </Popover>}
-    {diagnostics && <BrowserDiagnostics tab={tab} onClose={() => setDiagnostics(false)} />}
+    {diagnostics && <BrowserDiagnostics key={tab.id} tab={tab} onClose={() => setDiagnostics(false)} />}
   </span>
 }

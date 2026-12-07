@@ -1,3 +1,4 @@
+import type { DesktopPetBridge } from './desktop-pet'
 import { t } from './i18n'
 import { z } from 'zod'
 import { AgentKind, BookmarkFields, type BrowserViewport, type PluginPageFiles } from '@helico/protocol'
@@ -46,6 +47,7 @@ declare global {
   interface Window {
     helico?: {
       platform: string
+      desktopPet?: DesktopPetBridge
       projectRepository?: string
       onFullScreenChange(listener: (fullScreen: boolean) => void): () => void
       getCoreEndpoint(): Promise<unknown>
@@ -70,6 +72,7 @@ declare global {
       qrModules?(text: string): Promise<boolean[][]>
       pathForFile?(file: File | NativeDropFile): string
       pickLocalFiles?(): Promise<NativeDropFile[] | null>
+      saveImage?(filename: string, data: string): Promise<boolean>
       readClipboardImage?(): Promise<string>
       writeClipboardImage?(png: string): Promise<boolean>
       readLocalDropImage?(path: string, offset: number): Promise<string>
@@ -315,7 +318,8 @@ export function whenMainWindowIsAway(run: () => void): void {
 }
 
 const Target = z.union([
-  z.object({ kind: z.enum(['task', 'conversation']), id: z.string() }),
+  z.object({ kind: z.literal('task'), id: z.string(), conversationId: z.string().optional() }),
+  z.object({ kind: z.literal('conversation'), id: z.string() }),
   z.object({ kind: z.literal('routines') }),
   z.object({ kind: z.literal('usage'), agent: AgentKind }),
   z.object({ kind: z.literal('inbox'), key: z.string() }),

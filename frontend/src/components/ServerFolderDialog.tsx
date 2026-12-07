@@ -1,3 +1,4 @@
+import { useModalDialog } from '../use-modal-dialog'
 import { useEffect, useRef, useState } from 'react'
 import type { DirectoryEntry } from '@helico/protocol'
 import { useOccludesBrowser } from '../browser-occlusion'
@@ -21,8 +22,9 @@ export function ServerFolderDialog() {
 
 function ServerFolderForm() {
   useOccludesBrowser()
-  const dialog = useRef<HTMLDialogElement>(null)
+  const dialog = useModalDialog()
   const submit = useRef<HTMLButtonElement>(null)
+  const firstFocus = useRef<Element | null>(null)
   const asking = useServerFolderDialog((state) => state.asking)
   const rpc = useCore((state) => state.rpc)
   const [listing, setListing] = useState<Listing | null>(null)
@@ -47,7 +49,7 @@ function ServerFolderForm() {
 
   // Where it begins: the folder asked for if it is there, else the server's home.
   useEffect(() => {
-    dialog.current?.showModal()
+    firstFocus.current = document.activeElement
     void (async () => {
       if (!rpc) return
       const start = asking?.start
@@ -55,15 +57,12 @@ function ServerFolderForm() {
       const home = resolved?.kind === 'directory' ? null : await rpc.call('files.resolve', { roots: EVERYWHERE, path: '~' }).catch(() => null)
       await open(resolved?.kind === 'directory' ? resolved.path : home?.path ?? '/')
     })()
-    return () => dialog.current?.close()
   }, [])
 
-  // The choice takes focus once the first folder is shown: a disabled button takes none.
-  const focused = useRef(false)
   useEffect(() => {
-    if (!listing || focused.current) return
-    focused.current = true
-    submit.current?.focus()
+    if (!listing || !firstFocus.current) return
+    if (document.activeElement === firstFocus.current) submit.current?.focus()
+    firstFocus.current = null
   }, [listing])
 
   if (!asking) return null

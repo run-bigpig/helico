@@ -1,3 +1,4 @@
+import { useModalDialog } from '../use-modal-dialog'
 import { t, tr } from '../i18n'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { AgentKind, IMAGE_MIME_TYPES, type TaskImage } from '@helico/protocol'
@@ -33,8 +34,8 @@ export function NewTaskDialog() {
   const tasks = useCore((s) => s.tasks)
   const connected = useCore((s) => s.connection === 'connected')
   const error = useCore((s) => s.error)
-  const dialog = useRef<HTMLDialogElement>(null)
   const titleInput = useRef<HTMLInputElement>(null)
+  const dialog = useModalDialog(titleInput, '.task-board-new, .sidebar-tasks-add')
   const imageInput = useRef<HTMLInputElement>(null)
   const ids = useId()
   // Opened on a task already begun (the board's quick add), it goes on from there.
@@ -72,18 +73,13 @@ export function NewTaskDialog() {
   const dropProps = useNativeImageDrop((files) => void addImages(files))
 
   useEffect(() => {
-    const element = dialog.current
-    if (element && !element.open) {
-      element.showModal()
-    }
-    // showModal focuses the first focusable element (the close button); React's
-    // autoFocus never sets the attribute it would honor instead.
-    titleInput.current?.focus()
     dismissError()
-    return () => element?.close()
   }, [])
 
-  const close = () => setNewTaskOpen(false)
+  const close = () => {
+    dismissError()
+    setNewTaskOpen(false)
+  }
 
   async function submit() {
     if (!canSubmit || submitting.current) {

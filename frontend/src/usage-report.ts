@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AGENT_KINDS, type AgentKind, type UsageFilter, type UsageHistory, type UsageTotals } from '@helico/protocol'
 import { perform, useCore } from './core-store'
 
@@ -36,32 +36,45 @@ export function agentShares(models: UsageHistory['models']): AgentUsageShare[] {
 export function useUsageHistory(range: number, drill: UsageDrill) {
   const rpc = useCore((state) => state.rpc)
   const supported = rpc?.features.includes('usage-analytics') === true
-  const [report, setReport] = useState<UsageHistory | null>(null)
-  const [error, setError] = useState(false)
   const [scanning, setScanning] = useState(false)
+  const refreshCurrent = useRef<() => Promise<void>>(async () => {})
   const load = useCallback(async () => {
     if (!rpc || !supported) return
     return rpc.call('usage.history', { range, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...drill })
   }, [rpc, supported, range, drill])
+  const [result, setResult] = useState<{ load: typeof load; report: UsageHistory | null; error: boolean } | null>(null)
+  const report = result?.load === load ? result.report : null
+  const error = result?.load === load && result.error
   useEffect(() => {
     if (!rpc || !supported) return
     let current = true, sequence = 0
-    const refresh = () => {
+    const refresh = async () => {
       const revision = ++sequence
-      void load().then((result) => { if (current && revision === sequence && result) { setReport(result); setError(false) } }, () => { if (current) setError(true) })
+      try {
+        const report = await load()
+        if (current && revision === sequence && report) setResult({ load, report, error: false })
+      } catch {
+        if (current && revision === sequence) {
+          setResult((previous) => ({ load, report: previous?.load === load ? previous.report : null, error: true }))
+        }
+      }
     }
-    setReport(null); refresh()
+    refreshCurrent.current = refresh
+    void refresh()
     const stop = rpc.on('usage.analyticsChanged', refresh)
-    return () => { current = false; stop() }
+    return () => {
+      current = false
+      stop()
+      refreshCurrent.current = async () => {}
+    }
   }, [rpc, supported, load])
   const scan = useCallback(async () => {
     if (!supported) return
     setScanning(true)
     try {
       await perform((client) => client.call('usage.scan', {}))
-      const result = await load()
-      if (result) setReport(result)
+      await refreshCurrent.current()
     } finally { setScanning(false) }
-  }, [supported, load])
-  return { supported, report, error, scanning: scanning || report?.scan.running === true, scan }
+  }, [supported])
+  return { supported, report, error, scanning: scanning || (!error && report?.scan.running === true), scan }
 }

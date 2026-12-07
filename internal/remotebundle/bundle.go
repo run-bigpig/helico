@@ -12,13 +12,11 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-
-	"helico/internal/plugins"
 )
 
 var programs = []string{
 	"helico-core", "helico-daemon", "helico-helper",
-	"helico-channel-gateway", "helico-mcp",
+	"helico-channel-gateway", "helico-mcp", "helico-image",
 }
 
 func Available(dir string) bool {
@@ -48,9 +46,6 @@ func Fingerprint(dir string) (string, error) {
 	}
 	err := visitBundle(dir, func(name string, info os.FileInfo, content io.Reader) error {
 		_, _ = fmt.Fprintf(hash, "%s\x00%d\x00%d\x00", name, info.Mode(), info.Size())
-		if content == nil {
-			return nil
-		}
 		_, err := io.Copy(hash, content)
 		return err
 	})
@@ -86,15 +81,10 @@ func WriteTar(dir string, destination io.Writer) error {
 		header.AccessTime, header.ChangeTime = time.Time{}, time.Time{}
 		header.Uid, header.Gid, header.Uname, header.Gname = 0, 0, "", ""
 		header.Mode = 0700
-		if info.Mode().IsRegular() && strings.Contains(name, "/") {
-			header.Mode = 0600
-		}
 		if err := archive.WriteHeader(header); err != nil {
 			return err
 		}
-		if content != nil {
-			_, err = io.Copy(archive, content)
-		}
+		_, err = io.Copy(archive, content)
 		return err
 	})
 	if err != nil {
@@ -104,23 +94,8 @@ func WriteTar(dir string, destination io.Writer) error {
 }
 
 func visitBundle(dir string, visit func(string, os.FileInfo, io.Reader) error) error {
-	entry := func(filename string, info os.FileInfo) error {
-		name, err := filepath.Rel(dir, filename)
-		if err != nil {
-			return err
-		}
-		if info.IsDir() {
-			return visit(filepath.ToSlash(name), info, nil)
-		}
-		f, err := os.Open(filename)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		return visit(filepath.ToSlash(name), info, f)
-	}
 	for _, name := range programs {
-		filename := filepath.Join(dir, filepath.FromSlash(name))
+		filename := filepath.Join(dir, name)
 		info, err := os.Lstat(filename)
 		if err != nil {
 			return err
@@ -128,26 +103,14 @@ func visitBundle(dir string, visit func(string, os.FileInfo, io.Reader) error) e
 		if !info.Mode().IsRegular() || info.Size() == 0 {
 			return fmt.Errorf("invalid bundled program %s", name)
 		}
-		if err := entry(filename, info); err != nil {
-			return err
-		}
-	}
-	bundled := filepath.Join(dir, plugins.BundledDirectory)
-	if info, err := os.Lstat(bundled); err == nil && info.IsDir() {
-		filename := plugins.BundledPackage(dir, plugins.DefaultPluginID)
-		packageInfo, err := os.Lstat(filename)
+		f, err := os.Open(filename)
 		if err != nil {
 			return err
 		}
-		if !packageInfo.Mode().IsRegular() || packageInfo.Size() == 0 {
-			return fmt.Errorf("invalid bundled plugin %s", plugins.DefaultPluginID)
-		}
-		if err := entry(bundled, info); err != nil {
+		if err := errors.Join(visit(name, info, f), f.Close()); err != nil {
 			return err
 		}
-		return entry(filename, packageInfo)
-	} else if !os.IsNotExist(err) {
-		return errors.New("invalid bundled recommendations directory")
 	}
+
 	return nil
 }

@@ -26,6 +26,7 @@ import { canResume, resumableSessions } from '../resumable-sessions'
 import { useExternalSessionsWhen } from '../external-sessions'
 import { usePreferences } from '../preferences'
 import { useProviderProbes } from '../provider-probes'
+import './overview-dashboard.css'
 
 const KIND_ICON = { task: BoardIcon, conversation: ChatIcon, squad: SquadIcon, routine: RefreshIcon, schedule: ClockIcon }
 const KIND_LABEL = localized(() => ({ task: t('GitInspector.task'), conversation: t('BrowserPanel.conversation'), squad: t('NewTaskDialog.developmentSquad'), routine: t('OverviewView.routines'), schedule: t('OverviewView.schedules') }))
@@ -190,7 +191,10 @@ function Row({ row, section }: { row: OverviewRow; section: 'mine' | 'running' |
             <h4>{row.title}</h4>
             {section === 'mine' && <span className="overview-badge" data-reason={failure ? 'crashed' : row.attention?.primaryReason}>{row.reason}</span>}
           </div>
-          <Meta row={row} />
+          <div className="overview-row-detail">
+            <Meta row={row} />
+            <time className="overview-time" dateTime={new Date(row.at).toISOString()} title={chatDayAndTime(row.at)}>{agoText(row.at)}</time>
+          </div>
           {section === 'running' && activity && <WorkingSummary activity={activity} />}
           {!!row.members?.length && <details className="overview-members">
             <summary>{tr('OverviewView.findMember', { value1: row.members.length })}</summary>
@@ -200,7 +204,6 @@ function Row({ row, section }: { row: OverviewRow; section: 'mine' | 'running' |
             </li>)}</ul>
           </details>}
         </div>
-        <time className="overview-time" dateTime={new Date(row.at).toISOString()} title={chatDayAndTime(row.at)}>{agoText(row.at)}</time>
         <div className="overview-actions">
           {section === 'mine' && (failure
             ? <button type="button" className="button" aria-label={t('OverviewView.viewFailed', { value1: KIND_LABEL[row.kind], value2: row.title })} onClick={() => row.kind === 'schedule' ? setSchedulesOpen(true) : setRoutinesOpen(true, 'routines')}>{row.kind === 'schedule' ? t('OverviewView.goToSchedules') : t('EnvironmentNotice.view')}</button>
@@ -239,9 +242,9 @@ function Timeline({ rows, time, next }: { rows: OverviewRow[]; time: (row: Overv
   return <ol className="overview-timeline">{rows.map((row) => <TimelineItem key={row.key} row={row} time={time(row)} next={row.key === next} />)}</ol>
 }
 
-function Panel({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+function Panel({ title, count, section, children }: { title: string; count: number; section?: string; children: ReactNode }) {
   return (
-    <section className="overview-panel" aria-label={title}>
+    <section className="overview-panel" aria-label={title} data-section={section}>
       <header><h3>{title}</h3><span className="overview-count">{count}</span></header>
       {children}
     </section>
@@ -404,8 +407,8 @@ export function OverviewView() {
     next: nextUp ? t('OverviewView.next', { value1: scheduleTime(nextUp.at, now) }) : data.next.byCondition.length > 0 ? t('OverviewView.waitingForConditions', { value1: data.next.byCondition.length }) : t('OverviewView.nothingScheduled'),
     unread: latestUnread ? t('OverviewView.latest', { value1: agoText(latestUnread.at, now) }) : t('OverviewView.allRead')
   }
-  const mine = shows('mine') && <Panel title={t('OverviewView.needsMe')} count={data.counts.mine}><Rows rows={data.mine} section="mine" /></Panel>
-  const todoPanel = todosShown && (!filter || filter === 'todos') && (todos.entries.length > 0 || todos.archived > 0) && <Panel title={t('chatTools.toDos')} count={counts.todos}>
+  const mine = shows('mine') && <Panel section="mine" title={t('OverviewView.needsMe')} count={data.counts.mine}><Rows rows={data.mine} section="mine" /></Panel>
+  const todoPanel = todosShown && (!filter || filter === 'todos') && (todos.entries.length > 0 || todos.archived > 0) && <Panel section="todos" title={t('chatTools.toDos')} count={counts.todos}>
     {todos.entries.length > 0 && <KeepChecked.Provider value={keep}>
       <ul className="overview-todos">{visibleTodos.map((entry) => <TodoEntryView key={entry.conversationId} entry={entry} now={now} />)}</ul>
       {foldedConversations > 0 && <button type="button" className="overview-day overview-disclosure" aria-expanded={moreConversations}
@@ -414,9 +417,9 @@ export function OverviewView() {
     {todos.archived > 0 && <button type="button" className="overview-day overview-disclosure" aria-expanded={withArchived}
       onClick={() => setWithArchived(!withArchived)}>{tr('OverviewView.itemsInArchivedConversations', { value1: withArchived ? t('OverviewView.hide') : t('OverviewView.include'), value2: todos.archived })}</button>}
   </Panel>
-  const unread = shows('unread') && <Panel title={t('OverviewView.unread')} count={data.counts.unread}><Rows rows={data.unread} section="unread" /></Panel>
-  const running = shows('running') && <Panel title={t('ChatTodos.inProgress')} count={data.counts.running}><Rows rows={data.running} section="running" /></Panel>
-  const next = shows('next') && <Panel title={t('OverviewView.upNext')} count={data.counts.next}>
+  const unread = shows('unread') && <Panel section="unread" title={t('OverviewView.unread')} count={data.counts.unread}><Rows rows={data.unread} section="unread" /></Panel>
+  const running = shows('running') && <Panel section="running" title={t('ChatTodos.inProgress')} count={data.counts.running}><Rows rows={data.running} section="running" /></Panel>
+  const next = shows('next') && <Panel section="next" title={t('OverviewView.upNext')} count={data.counts.next}>
     {data.next.byTime.length > 0 && <><h4 className="overview-day">{t('OverviewView.today')}</h4><Timeline rows={data.next.byTime} time={(row) => timeOfDay(row.at)} next={nextUp?.key} /></>}
     {data.next.later.length > 0 && <>
       <button type="button" className="overview-day overview-disclosure" aria-expanded={laterOpen} onClick={() => setLaterOpen(!laterOpen)}>{tr('OverviewView.itemsTomorrowOrLater', { value1: data.next.later.length })}</button>
@@ -430,7 +433,7 @@ export function OverviewView() {
   const today = new Date(now)
   return (
     <section ref={page} className="worktrees-page overview-page" aria-label={t('OverviewEntry.overview_1276')} onScroll={(event) => setOverviewScroll(event.currentTarget.scrollTop)}>
-      <header className="worktrees-header">
+      <header className="workspace-page-header worktrees-header">
         <div className="worktrees-heading">
           <h2>{t('OverviewEntry.overview_1276')}</h2>
           <p className="muted">{tr('OverviewView.todayDate', { value1: today.getMonth() + 1, value2: today.getDate(), value3: WEEKDAY[today.getDay()] })}</p>
@@ -465,7 +468,8 @@ export function OverviewView() {
       </div>
       {/* What the user acts on to the left, what they only follow to the right; one column when
           only one side has anything, or when the pane is narrow. */}
-      <div className="overview-grid" data-columns={(mine || todoPanel || unread) && (running || next) ? 2 : 1}>
+      <div className="overview-grid" data-columns={(mine || todoPanel || unread) && (running || next) ? 2 : 1}
+        data-compact-attention={Boolean(mine && data.counts.mine < 3 && !todoPanel && !unread) || undefined}>
         {(mine || todoPanel || unread) && <div className="overview-column">{mine}{todoPanel}{unread}</div>}
         {(running || next) && <div className="overview-column">{running}{next}</div>}
       </div>

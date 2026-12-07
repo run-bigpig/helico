@@ -369,7 +369,7 @@ func (s *Server) sendPiMessage(ctx context.Context, conn *daemon.Client, stage *
 	if mode == "plan" && text != savedTaskPlanNote {
 		text = "（helico 规划模式：只读代码、搜索文件，不要修改任何东西。在回复里给出完整的计划，用户确认后才会执行。）\n\n" + text
 	}
-	fields := map[string]any{"message": text}
+	fields := map[string]any{"message": stage.chat.withResumeHistory(text)}
 	if len(images) == 0 {
 		return s.sendChatFrame(ctx, conn, stage, logged, piCommand(id, "prompt", fields), ref, nil, references)
 	}

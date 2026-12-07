@@ -7,8 +7,8 @@ import { AgentProfile, AgentProfileFields, AgentCall, AgentCallResumeCheck, Agen
 import { gitParams, GitProject, GitTarget, GitBranch, GitStatus, GitHistory, GitDetail, GitComparison, GitAction, GitResult, GitOutgoing } from './git'
 import { AgentKind, MAX_DETAILS_LENGTH, MAX_TASK_REPOS, RepoStartOptions, Task, TaskStatus } from './task'
 import { ATTACHMENT_CHUNK_BYTES, AttachmentId, AttachmentInfo, Base64Chunk, ImageRef, MAX_ATTACHMENT_BYTES, MAX_CHAT_IMAGES, MAX_TASK_IMAGES } from './attachments'
-import { LoginNotice, LoginPrompt, SourceDescriptor, SourceId, SourceInbox, SourceIssuePreview, SourceProblem } from './source'
-import { PluginId, PluginInfo, PluginInstallSource, PluginPageFiles, PluginPageId, PluginPageMethod, PluginVersion, RecommendedPlugin } from './plugin'
+import { LoginNotice, LoginPrompt, SourceDescriptor, SourceId, SourceInbox, SourceIssuePreview, SourceProblem, SourceToolScope, SourceToolScopeIds } from './source'
+import { PluginAgentTool, PluginId, PluginInfo, PluginInstallSource, PluginPageFiles, PluginPageId, PluginPageMethod, PluginVersion, RecommendedPlugin } from './plugin'
 import { PetId, PetLibraryState, PetResourceData } from './pet'
 import { AgentUsage, ResetCreditOutcome } from './usage'
 import { UsageFilter, UsageHistory, UsageScanStatus, UsageForecast, UsageAutomationPolicy, UsageAutomationState } from './usage-analytics'
@@ -41,8 +41,9 @@ import { KnowledgeFolder, KnowledgeVault } from './knowledge'
 import { CommitSha, LocalSkillFolder, RecommendedSkillRepo, SkillActivation, SkillRepo, SkillRepoId, SkillSearchResult, SkillUpdateCheck } from './skills'
 import { TodoList, TodoOwner, TodoText, TodoTitle } from './todos'
 import { McpImportCandidate, McpImportItem, McpProbe, McpServer, McpServerInput, McpServerName } from './mcp'
+import { ImageSettings, ImageSettingsInput } from './image-settings'
 import { ModelProvider, ModelProviderId, ModelProviderInput, ModelProviderModels, ModelProviderModelsQuery, ModelProviderProbe } from './model-provider'
-import { AccountKey, AgentAccount, AgentAccountId, AgentAccounts } from './agent-account'
+import { AccountKey, AgentAccount, AgentAccountId, AgentAccounts, AgentModelBinding } from './agent-account'
 import { ExternalSession, ExternalSessionRef } from './session-import'
 import { ProjectStarIdentity, ProjectStarResult, ProjectStarStatus } from './project-star'
 import { AgentPullRequestRun, PullRequestDraft, PullRequestEligibility, PullRequestHandoffKind, PullRequestLink, PullRequestMergeMethod } from './pull-request'
@@ -135,7 +136,7 @@ const UsageParams = z.object({ windowKinds: z.array(z.string()).optional() })
 //   agent reads without asking (attachments.commitText).
 // pull-request-base-branches: lists the remote branches a task's PR can target.
 // plugin-pages: a plugin may ship pages the desktop frames (PluginInfo.pages, plugins.pageFiles, plugins.pageCall; docs/PLUGINS.md).
-export const CORE_FEATURES = ['squad-calls', 'mobile', 'source-auto-investigation', 'chat-references', 'conversation-references', 'agent-profiles', 'pets', 'plugins', 'plugin-recommendations', 'plugin-packages', 'chat-options', 'chat-images', 'task-start', 'worktrees', 'conversation-branches', 'conversation-commit-push', 'find-file', 'conversation-projects', 'browser', 'browser-collaboration', 'browser-file-transfers', 'keep-awake', 'terminal-commands', 'bookmarks', 'browser-history', 'usage-limit', 'agent-stats', 'conversation-stats', 'prompt-suggestions', 'environment', 'conversation-pin', 'schedules', 'chat-commands', 'file-mentions', 'plan-modes', 'agent-terminals', 'schedule-images', 'dashboard', 'task-conversation-summaries', 'routines', 'ports', 'conversation-fork', 'conversation-configuration', 'conversation-commit-steps', 'conversation-worktrees', 'conversation-start-branch', 'wire-log', 'file-preview', 'deferred-conversation-start', 'agent-cli-installation', 'agent-cli-maintenance', 'task-launch-options', 'git-management', 'git-commit-branches', 'task-handoff', 'handoff-model', 'handoff-mode', 'task-launch', 'discussions', 'discussion-members', 'discussion-projects', 'discussion-topics', 'discussion-requirements', 'discussion-model-providers', 'task-cancel', 'task-redo-in-place', 'conversation-archive', 'discussion-archive', 'translate', 'commit-message', 'squads', 'squad-leader-planning', 'conversation-todos', 'knowledge-base', 'knowledge-base-kind', 'skills-library', 'skills-search', 'skills-activation', 'mcp-servers', 'source-investigate', 'source-investigate-images', 'source-issue-preview', 'todo-overview', 'conversation-helper', 'small-model-stats', 'terminal-color-prompt', 'git-commit-actions', 'file-editor', 'project-config', 'project-config-edit', 'model-providers', 'git-update', 'git-push-target', 'git-cherry-pick', 'git-amend', 'git-force-push', 'task-auto-run', 'session-import', 'agent-accounts', 'usage-analytics', 'task-references', 'release-idle-chats', 'project-star', 'git-favorites', 'project-files', 'git-projects', 'git-branch-browser', 'git-rebase', 'direct-agent-calls', 'discussion-formats', 'discussion-format-suggest', 'agent-call-resume', 'delegation-worktree', 'pasted-text', 'task-conversation-rows', 'inline-visualizations', 'archived-worktrees', 'model-provider-models', 'skills-local', 'model-provider-headers', 'provider-model-images', 'source-comments-v1', 'pull-requests', 'pull-request-base-branches', 'browser-sites', 'chat-command-pins', 'agent-profile-delegation-mode', 'attachment-sweep', 'mobile-handoff', 'channels', 'chat-catalog-problem', 'channel-readiness', 'channel-tasks', 'plugin-pages', 'plugin-browser-sessions', 'account-keys', 'conversation-accounts', 'handoff-images'] as const
+export const CORE_FEATURES = ['squad-calls', 'mobile', 'source-auto-investigation', 'chat-references', 'conversation-references', 'agent-profiles', 'pets', 'plugins', 'plugin-recommendations', 'plugin-packages', 'chat-options', 'chat-images', 'task-start', 'worktrees', 'conversation-branches', 'conversation-commit-push', 'find-file', 'conversation-projects', 'browser', 'browser-collaboration', 'browser-file-transfers', 'keep-awake', 'terminal-commands', 'bookmarks', 'browser-history', 'usage-limit', 'agent-stats', 'conversation-stats', 'prompt-suggestions', 'environment', 'conversation-pin', 'schedules', 'chat-commands', 'file-mentions', 'plan-modes', 'agent-terminals', 'schedule-images', 'dashboard', 'task-conversation-summaries', 'routines', 'ports', 'conversation-fork', 'conversation-configuration', 'conversation-commit-steps', 'conversation-worktrees', 'conversation-start-branch', 'wire-log', 'file-preview', 'deferred-conversation-start', 'agent-cli-installation', 'agent-cli-maintenance', 'task-launch-options', 'git-management', 'git-commit-branches', 'task-handoff', 'handoff-model', 'handoff-mode', 'task-launch', 'discussions', 'discussion-members', 'discussion-projects', 'discussion-topics', 'discussion-requirements', 'discussion-model-providers', 'task-cancel', 'task-redo-in-place', 'conversation-archive', 'discussion-archive', 'translate', 'commit-message', 'squads', 'squad-leader-planning', 'conversation-todos', 'knowledge-base', 'knowledge-base-kind', 'skills-library', 'skills-search', 'skills-activation', 'mcp-servers', 'source-investigate', 'source-investigate-images', 'source-issue-preview', 'todo-overview', 'conversation-helper', 'small-model-stats', 'terminal-color-prompt', 'git-commit-actions', 'file-editor', 'project-config', 'project-config-edit', 'model-providers', 'git-update', 'git-push-target', 'git-cherry-pick', 'git-amend', 'git-force-push', 'task-auto-run', 'session-import', 'agent-accounts', 'usage-analytics', 'task-references', 'release-idle-chats', 'project-star', 'git-favorites', 'project-files', 'git-projects', 'git-branch-browser', 'git-rebase', 'direct-agent-calls', 'discussion-formats', 'discussion-format-suggest', 'agent-call-resume', 'delegation-worktree', 'pasted-text', 'task-conversation-rows', 'inline-visualizations', 'archived-worktrees', 'model-provider-models', 'skills-local', 'model-provider-headers', 'provider-model-images', 'source-comments-v1', 'pull-requests', 'pull-request-base-branches', 'browser-sites', 'chat-command-pins', 'agent-profile-delegation-mode', 'attachment-sweep', 'mobile-handoff', 'channels', 'chat-catalog-problem', 'channel-readiness', 'channel-tasks', 'plugin-pages', 'plugin-browser-sessions', 'account-keys', 'agent-model-bindings', 'handoff-images', 'image-cli'] as const
 // session-import: core lists the sessions agents ran outside helico and imports them as conversations (sessionImports.*).
 // agent-accounts: Claude and Codex sign in to several accounts, one active each, and a usage limit
 // moves the agent to the next with quota (accounts.*); usage readings name their account.
@@ -324,6 +325,8 @@ export const rpcMethods = {
   // Native and desktop histories outside helico; importing again merges new and completed records.
   'sessionImports.list': { params: z.object({}), result: z.object({ sessions: z.array(ExternalSession), warnings: z.array(z.object({ agent: AgentKind, message: z.string() })).optional() }) },
   'sessionImports.import': { params: z.object({ sessions: z.array(ExternalSessionRef).min(1).max(100) }), result: z.object({ conversations: z.array(Conversation) }) },
+  'imageSettings.get': { params: z.object({}), result: ImageSettings },
+  'imageSettings.save': { params: ImageSettingsInput, result: ImageSettings },
   'modelProviders.list': { params: z.object({}), result: z.array(ModelProvider) },
   // Adds a provider (id null) or replaces one, from the next start of each agent on it.
   'modelProviders.save': { params: ModelProviderInput, result: ModelProvider },
@@ -346,6 +349,7 @@ export const rpcMethods = {
   // Signs it out and drops its folder; the default account stays.
   'accounts.remove': { params: AccountRef, result: Ok },
   // The account the agent's next processes start on; those running keep theirs.
+  'agents.setDefaultModel': { params: z.object({ agent: AgentKind, binding: AgentModelBinding.nullable() }), result: AgentAccounts },
   'accounts.activate': { params: AccountRef, result: AgentAccounts },
   'accounts.setAutoSwitch': { params: z.object({ autoSwitch: z.boolean() }), result: AgentAccounts },
   // What of git and the agent CLIs core finds on its path; the last answer, unless asked to look again.
@@ -446,7 +450,7 @@ export const rpcMethods = {
       // The model provider it runs on (Conversation.modelProvider), which must serve the agent; a
       // helper runs on its parent's. Needs model-providers.
       modelProvider: ModelProviderId.optional(),
-      // The account it runs on, kept for it (conversations.setAccount). Needs conversation-accounts.
+      // A pinned account from a saved or imported configuration.
       account: AgentAccountId.optional()
     }),
     result: Conversation
@@ -541,10 +545,7 @@ export const rpcMethods = {
   // Switches one of the stage's options to a value its state item offers. The
   // conversation remembers it for its next start.
   'conversations.setOption': { params: ConversationRef.extend({ option: ChatOption, value: z.string().trim().min(1).max(200) }), result: Ok },
-  // The account its agent runs on from its next start, kept for the conversation; null follows the
-  // agent's active account. An idle agent is stopped so the next message resumes it there.
-  // Needs conversation-accounts.
-  'conversations.setAccount': { params: ConversationRef.extend({ account: AgentAccountId.nullable() }), result: Conversation },
+  'conversations.setModel': { params: ConversationRef.extend({ binding: AgentModelBinding.nullable() }), result: Conversation },
   // Ends the running turn. Cursor's process goes with it; the next message starts another.
   'conversations.interrupt': { params: ConversationRef, result: Ok },
   // Stops one piece of background work, apart from the turn: a tool item marked stoppable.
@@ -905,6 +906,17 @@ export const rpcMethods = {
   'discussions.setArchived': { params: DiscussionRef.extend({ archived: z.boolean() }), result: Discussion },
   // Stops its members and deletes it with their conversations; their folders stay.
   'discussions.delete': { params: DiscussionRef, result: Ok },
+  'pluginTools.list': { params: z.object({}), result: z.array(PluginAgentTool.extend({ version: PluginVersion })) },
+  'pluginTools.call': {
+    params: z.object({ name: z.string().min(1).max(64), version: PluginVersion, arguments: z.record(z.string(), z.unknown()) }),
+    result: z.object({
+      outcome: z.enum(['awaiting', 'sending', 'denied', 'succeeded', 'failed', 'unknown']),
+      result: z.object({ message: z.string(), data: z.record(z.string(), z.unknown()).optional() }).optional(),
+      problem: SourceProblem.optional()
+    })
+  },
+  'sources.toolScopes': { params: InstanceRef, result: z.array(SourceToolScope).max(1000) },
+  'sources.setToolScopes': { params: InstanceRef.extend({ scopes: SourceToolScopeIds }), result: SourceDescriptor },
   'sources.list': { params: z.object({}), result: z.array(SourceDescriptor) },
   'sources.saveAutoInvestigation': { params: InstanceRef.extend({ config: AutoInvestigationConfig }), result: SourceDescriptor },
   'sources.autoInvestigations': { params: InstanceRef.extend({ cursor: z.string().optional(), limit: z.number().int().min(1).max(100).default(30) }), result: AutoInvestigationPage },
@@ -920,8 +932,11 @@ export const rpcMethods = {
   },
   // Starts a sign-in flow owned by this connection; prompts arrive as sources.loginPrompt. The
   // client picks the flow id, so it knows it before the first prompt can arrive.
-  'sources.login': { params: InstanceRef.extend({ flowId: z.string().uuid() }), result: FlowRef },
-  'sources.answer': { params: FlowRef.extend({ promptId: z.string().min(1).max(64), value: z.string().max(4000) }), result: Ok },
+  'sources.login': { params: InstanceRef.extend({ flowId: z.string().uuid(), supportsMultiSelect: z.boolean().optional() }), result: FlowRef },
+  'sources.answer': {
+    params: FlowRef.extend({ promptId: z.string().min(1).max(64), value: z.union([z.string().max(4000), z.array(z.string().min(1).max(4000)).min(1)]) }),
+    result: Ok
+  },
   'sources.cancelLogin': { params: FlowRef, result: Ok },
   // Forgets the stored credential; settings stay.
   'sources.disconnect': { params: InstanceRef, result: Ok },

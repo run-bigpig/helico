@@ -73,6 +73,13 @@ tasks:
     cmds:
       - go build -trimpath -o bin/helico-mcp{{.EXE}} ./cmd/helico-mcp
 
+  build:image:
+    env:
+      GOOS: '{{.GOOS}}'
+      CGO_ENABLED: '0'
+    cmds:
+      - go build -trimpath -o bin/helico-image{{.EXE}} ./cmd/helico-image
+
   build:mcp-runtime:
     cmds:
       - go run ./build/mcp-runtime -goos {{.GOOS}} -goarch {{.GOARCH}} -out bin
@@ -82,16 +89,10 @@ tasks:
       - for: [github, jira, linear, zentao, meegle, pingcode]
         cmd: 'go run ./build/plugin-package -goos {{.GOOS}} -goarch {{.GOARCH}} {{.ITEM}}'
 
-  build:bundled-plugins:
-    cmds:
-      - 'go run ./build/plugin-package -bundled -goos {{.GOOS}} -goarch {{.GOARCH}} -out bin'
-
   build:remote:
     cmds:
       - for: [amd64, arm64]
-        cmd: GOOS=linux GOARCH={{.ITEM}} CGO_ENABLED=0 go build -ldflags '{{.RELEASE_LDFLAGS}}' -trimpath -o bin/helico-remote/linux-{{.ITEM}}/ ./cmd/helico-core ./cmd/helico-daemon ./cmd/helico-helper ./cmd/helico-channel-gateway ./cmd/helico-mcp
-      - for: [amd64, arm64]
-        cmd: go run ./build/plugin-package -bundled -goos linux -goarch {{.ITEM}} -out bin/helico-remote/linux-{{.ITEM}}
+        cmd: GOOS=linux GOARCH={{.ITEM}} CGO_ENABLED=0 go build -ldflags '{{.RELEASE_LDFLAGS}}' -trimpath -o bin/helico-remote/linux-{{.ITEM}}/ ./cmd/helico-core ./cmd/helico-daemon ./cmd/helico-helper ./cmd/helico-channel-gateway ./cmd/helico-mcp ./cmd/helico-image
 
   build:remote-archives:
     deps: [build:remote]
@@ -100,7 +101,7 @@ tasks:
         cmd: go run ./build/remote-archive bin/helico-remote/linux-{{.ITEM}} bin/helico-remote-archives/linux-{{.ITEM}}.tar.gz
 
   build:
-    deps: [build:frontend, build:core, build:daemon, build:helper, build:channel-gateway, build:mcp, build:bundled-plugins]
+    deps: [build:frontend, build:core, build:daemon, build:helper, build:channel-gateway, build:mcp, build:image]
     env:
       GOOS: '{{.GOOS}}'
     cmds:
@@ -111,11 +112,11 @@ tasks:
     vars:
       PAYLOAD: bin/release/helico-windows-amd64/packed
     cmds:
+      - rm -rf "{{.PAYLOAD}}/recommended-plugins"
       - mkdir -p "{{.PAYLOAD}}/remote"
-      - GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags '{{.RELEASE_LDFLAGS}}' -trimpath -o "{{.PAYLOAD}}/" ./cmd/helico-core ./cmd/helico-daemon ./cmd/helico-helper ./cmd/helico-channel-gateway ./cmd/helico-mcp
+      - GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags '{{.RELEASE_LDFLAGS}}' -trimpath -o "{{.PAYLOAD}}/" ./cmd/helico-core ./cmd/helico-daemon ./cmd/helico-helper ./cmd/helico-channel-gateway ./cmd/helico-mcp ./cmd/helico-image
       - GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags production -ldflags '-H windowsgui {{.RELEASE_LDFLAGS}}' -trimpath -o "{{.PAYLOAD}}/helico.exe" .
       - go run ./build/mcp-runtime -goos windows -goarch amd64 -out "{{.PAYLOAD}}"
-      - go run ./build/plugin-package -bundled -goos windows -goarch amd64 -out "{{.PAYLOAD}}"
       - cp bin/helico-remote-archives/linux-amd64.tar.gz bin/helico-remote-archives/linux-arm64.tar.gz "{{.PAYLOAD}}/remote/"
       - cp LICENSE "{{.PAYLOAD}}/LICENSE"
 
@@ -129,11 +130,11 @@ tasks:
     vars:
       PAYLOAD: bin/release/helico-linux-amd64/payload
     cmds:
+      - rm -rf "{{.PAYLOAD}}/recommended-plugins"
       - mkdir -p "{{.PAYLOAD}}/remote"
       - GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -tags "production purego" -ldflags '{{.RELEASE_LDFLAGS}}' -trimpath -o "{{.PAYLOAD}}/helico" .
-      - rsync -rl --exclude=/mcp-runtime bin/helico-remote/linux-amd64/ "{{.PAYLOAD}}/"
+      - rsync -rl --exclude=/mcp-runtime --exclude=/recommended-plugins bin/helico-remote/linux-amd64/ "{{.PAYLOAD}}/"
       - go run ./build/mcp-runtime -goos linux -goarch amd64 -out "{{.PAYLOAD}}"
-      - rsync -rl --delete bin/helico-remote/linux-amd64/recommended-plugins/ "{{.PAYLOAD}}/recommended-plugins/"
       - go run ./build/remote-archive bin/helico-remote/linux-arm64 "{{.PAYLOAD}}/remote/linux-arm64.tar.gz"
       - rm -rf "{{.PAYLOAD}}/remote/linux-amd64" "{{.PAYLOAD}}/remote/linux-arm64" "{{.PAYLOAD}}/remote/linux-amd64.tar.gz"
       - cp LICENSE "{{.PAYLOAD}}/LICENSE"
@@ -153,11 +154,11 @@ tasks:
     vars:
       PAYLOAD: bin/release/helico-macos-{{.GOARCH}}/payload
     cmds:
+      - rm -rf "{{.PAYLOAD}}/recommended-plugins"
       - mkdir -p "{{.PAYLOAD}}/remote"
-      - GOOS=darwin GOARCH={{.GOARCH}} CGO_ENABLED=0 go build -ldflags '{{.RELEASE_LDFLAGS}}' -trimpath -o "{{.PAYLOAD}}/" ./cmd/helico-core ./cmd/helico-daemon ./cmd/helico-helper ./cmd/helico-channel-gateway ./cmd/helico-mcp
+      - GOOS=darwin GOARCH={{.GOARCH}} CGO_ENABLED=0 go build -ldflags '{{.RELEASE_LDFLAGS}}' -trimpath -o "{{.PAYLOAD}}/" ./cmd/helico-core ./cmd/helico-daemon ./cmd/helico-helper ./cmd/helico-channel-gateway ./cmd/helico-mcp ./cmd/helico-image
       - GOOS=darwin GOARCH={{.GOARCH}} CGO_ENABLED=0 go build -tags "production purego" -ldflags '{{.RELEASE_LDFLAGS}}' -trimpath -o "{{.PAYLOAD}}/helico" .
       - go run ./build/mcp-runtime -goos darwin -goarch {{.GOARCH}} -out "{{.PAYLOAD}}"
-      - go run ./build/plugin-package -bundled -goos darwin -goarch {{.GOARCH}} -out "{{.PAYLOAD}}"
       - cp bin/helico-remote-archives/linux-amd64.tar.gz bin/helico-remote-archives/linux-arm64.tar.gz "{{.PAYLOAD}}/remote/"
       - cp LICENSE "{{.PAYLOAD}}/LICENSE"
 

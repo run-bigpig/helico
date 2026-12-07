@@ -60,6 +60,9 @@ func run(ctx context.Context, home string, port int) error {
 	if err := backend.CheckDataOwner(ctx, home); err != nil {
 		return err
 	}
+	if err := loadWSLPath(ctx); err != nil {
+		log.Printf("Load WSL shell PATH: %v", err)
+	}
 	database := filepath.Join(home, backend.DatabaseFile)
 	_, statErr := os.Stat(database)
 	db, err := store.Open(ctx, database)
@@ -83,6 +86,9 @@ func run(ctx context.Context, home string, port int) error {
 	}
 	rpc := core.NewServer(ctx, db, endpoint.Token, userHome, home)
 	defer rpc.Close()
+	if err := rpc.StartImageCLI(endpoint.Port); err != nil {
+		log.Printf("Start image CLI: %v", err)
+	}
 	channelBinary, err := backend.CompanionPath("helico-channel-gateway")
 	if err != nil {
 		return err

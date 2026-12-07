@@ -10,6 +10,7 @@ import { AgentModelPicker } from './AgentModelPicker'
 import { modeOptions, modeTone, startModes } from './ChatOptionsBar'
 import { ChatPicker } from './ChatPicker'
 import { ProjectPicker } from './ProjectPicker'
+import { BoundModelPicker } from './BoundModelPicker'
 import { ProviderPicker } from './ProviderPicker'
 import { Toggle } from './SettingsControls'
 import { CloseIcon } from './icons'
@@ -112,6 +113,10 @@ export function AutoInvestigationSettings({ provider, instance, info, connected 
   const [busy, setBusy] = useState(false)
   const [history, setHistory] = useState(false)
   const [catalog, setCatalog] = useState<ChatCatalog | null>()
+  const modelBindings = rpc?.features.includes('agent-model-bindings') ?? false
+  const defaults = useCore((s) => s.accounts?.defaultModels)
+  const inherited = draft.agent && !draft.model && !draft.modelProvider ? defaults?.[draft.agent] : undefined
+  const modelSource = draft.modelProvider ?? inherited?.modelProvider
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
   const savedKey = JSON.stringify(saved)
   const lastSaved = useRef(savedKey)
@@ -122,14 +127,14 @@ export function AutoInvestigationSettings({ provider, instance, info, connected 
     if (!rpc || !draft.agent) { setCatalog(null); return }
     let live = true
     setCatalog(undefined)
-    rpc.call('conversations.chatCatalog', { agent: draft.agent, ...(draft.modelProvider ? { modelProvider: draft.modelProvider } : {}) })
+    rpc.call('conversations.chatCatalog', { agent: draft.agent, ...(modelSource ? { modelProvider: modelSource } : {}) })
       .then((value) => { if (live) setCatalog(value) }, () => { if (live) setCatalog(null) })
     return () => { live = false }
-  }, [rpc, draft.agent, draft.modelProvider])
+  }, [rpc, draft.agent, modelSource])
   if (!rpc?.features.includes('source-auto-investigation')) return null
   // Unpicked, it only reads, as it did before the mode could be picked.
   const mode = draft.agent ? draft.permissionMode ?? agentDescriptor(draft.agent).discussionMode : null
-  const modes = draft.agent ? startModes(draft.agent, resolveModel(catalog, { model: draft.model }).model) : []
+  const modes = draft.agent ? startModes(draft.agent, resolveModel(catalog, { model: draft.model ?? inherited?.model }).model) : []
   const save = async () => {
     setBusy(true)
     const result = await perform((client) => client.call('sources.saveAutoInvestigation', { provider, instance, config: draft }))
@@ -149,8 +154,14 @@ export function AutoInvestigationSettings({ provider, instance, info, connected 
           const next = AgentKind.safeParse(value)
           if (next.success) setDraft((known) => ({ ...known, agent: next.data, model: undefined, effort: undefined, modelProvider: undefined, permissionMode: undefined }))
         }} />
+        {modelBindings && draft.agent ? <BoundModelPicker agent={draft.agent} size="field" disabled={busy}
+          legacyProvider={draft.modelProvider}
+          binding={draft.model ? { model: draft.model, modelProvider: draft.modelProvider ?? null, effort: draft.effort ?? null } : null}
+          onChange={(binding) => setDraft((known) => ({ ...known, modelProvider: binding?.modelProvider ?? undefined, model: binding?.model, effort: binding?.effort ?? undefined }))} />
+          : <>
         {draft.agent && <ProviderPicker size="field" agent={draft.agent} value={draft.modelProvider ?? null} disabled={busy} onChange={(value) => setDraft((known) => ({ ...known, modelProvider: value ?? undefined, model: undefined, effort: undefined }))} />}
         <AgentModelPicker size="field" catalog={catalog} choice={{ model: draft.model, effort: draft.effort }} disabled={busy} onChange={(choice) => setDraft((known) => ({ ...known, model: choice.model, effort: choice.effort }))} />
+          </>}
         {draft.agent && mode && <ChatPicker size="field" label={t('ChatHandoff.permissionMode')} placeholder={t('ChatHandoff.permissionMode')} value={mode} options={modeOptions(draft.agent, modes.includes(mode) ? modes : [mode, ...modes], modes)} tone={modeTone(mode)} disabled={busy} onChange={(value) => {
           const next = ChatPermissionMode.safeParse(value)
           if (next.success) setDraft((known) => ({ ...known, permissionMode: next.data }))

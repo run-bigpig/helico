@@ -168,9 +168,15 @@ func (s *Server) runDueSchedules(ctx context.Context) error {
 				continue
 			}
 		}
+		routeRun := run
+		routeRun.Agent = agent
+		viaProvider, err := s.scheduleUsesModelProvider(ctx, routeRun, target)
+		if err != nil {
+			return err
+		}
 		account := s.effectiveAccount(agent, s.accountForScheduledRun(ctx, agent, target))
 		quotaKey := accountUsageKey(agent, account)
-		if !quotaRefreshed[quotaKey] && s.agentUsagePolling() && (run.NotBefore == nil || *run.NotBefore <= float64(now)) {
+		if !viaProvider && !quotaRefreshed[quotaKey] && s.agentUsagePolling() && (run.NotBefore == nil || *run.NotBefore <= float64(now)) {
 			switch {
 			case account != "default":
 				s.refreshScheduledAccount(ctx, agent, account)
@@ -186,26 +192,26 @@ func (s *Server) runDueSchedules(ctx context.Context) error {
 			quotaRefreshed[quotaKey] = true
 			now = time.Now().UnixMilli()
 		}
-		quota := s.scheduledQuotaObservation(agent, account, now)
+		quota := schedule.Quota{}
+		if viaProvider {
+			// A previously recorded subscription-quota hold no longer applies.
+			quota = schedule.Quota{UsedPercent: new(0.0), ReadAt: now}
+		} else {
+			quota = s.scheduledQuotaObservation(agent, account, now)
+		}
 		timing := schedule.Timing{
 			NotBefore: run.NotBefore, CheckAt: run.CheckAt, ResetsAt: run.ResetsAt,
 			CreatedAt: run.CreatedAt, UpdatedAt: run.UpdatedAt, Resume: target.Kind == "resume", HasError: run.Error != nil,
 		}
 		if agent == "codex" && held[agent] == "" && !quotaChecked[quotaKey] && quota.Exhausted() &&
 			(timing.IsQuotaDelay() || run.NotBefore == nil || *run.NotBefore <= float64(now)) {
-			provider, err := s.scheduleUsesModelProvider(ctx, run, target)
-			if err != nil {
-				return err
+			quotaChecked[quotaKey] = true
+			if err := s.ensureWeeklyQuota(ctx, accounts.Ref{Agent: agent, ID: account}); err != nil && ctx.Err() == nil {
+				log.Printf("Scheduled Codex quota check: %v", err)
 			}
-			if !provider {
-				quotaChecked[quotaKey] = true
-				if err := s.ensureWeeklyQuota(ctx, accounts.Ref{Agent: agent, ID: account}); err != nil && ctx.Err() == nil {
-					log.Printf("Scheduled Codex quota check: %v", err)
-				}
-				account = s.effectiveAccount(agent, s.accountForScheduledRun(ctx, agent, target))
-				now = time.Now().UnixMilli()
-				quota = s.scheduledQuotaObservation(agent, account, now)
-			}
+			account = s.effectiveAccount(agent, s.accountForScheduledRun(ctx, agent, target))
+			now = time.Now().UnixMilli()
+			quota = s.scheduledQuotaObservation(agent, account, now)
 		}
 		decision := timing.Decide(now, quota)
 		if decision.ReleaseQuotaDelay {
@@ -236,21 +242,15 @@ func (s *Server) runDueSchedules(ctx context.Context) error {
 			continue
 		}
 		if quota.Exhausted() {
-			provider, err := s.scheduleUsesModelProvider(ctx, run, target)
+			changed, err := s.db.DeferScheduleForQuota(ctx, run.ID, agent, quota.ResetsAt, quota.RecheckAt(now))
 			if err != nil {
 				return err
 			}
-			if !provider {
-				changed, err := s.db.DeferScheduleForQuota(ctx, run.ID, agent, quota.ResetsAt, quota.RecheckAt(now))
-				if err != nil {
-					return err
-				}
-				if changed {
-					s.schedulesChanged()
-					s.broadcastScheduledLimit(ctx, run)
-				}
-				continue
+			if changed {
+				s.schedulesChanged()
+				s.broadcastScheduledLimit(ctx, run)
 			}
+			continue
 		}
 		if holder, ok := held[agent]; ok && !quota.AllowsParallel(started[agent]) {
 			if run.HeldBy == nil || *run.HeldBy != holder {

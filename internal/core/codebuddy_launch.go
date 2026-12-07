@@ -40,7 +40,7 @@ func codeBuddyCommand(path string, paths []string) (string, []string) {
 	return cli.ExternalNode(path, paths, entry)
 }
 
-func probeCodeBuddyEnvironment(ctx context.Context, paths []string, check environmentCheck, agent detectedAgent) (environmentCheck, detectedAgent) {
+func probeCodeBuddyEnvironment(ctx context.Context, paths []string, home string, check environmentCheck, agent detectedAgent) (environmentCheck, detectedAgent) {
 	path := cli.Find("codebuddy", paths)
 	if path != "" {
 		program, args := codeBuddyCommand(path, paths)
@@ -53,6 +53,8 @@ func probeCodeBuddyEnvironment(ctx context.Context, paths []string, check enviro
 		check.Path, check.Version, check.Status = &path, versionCheck.Version, "ok"
 		if versionCheck.Version == nil {
 			check.Status, check.Problem = "unknown", "probe-failed"
+		} else {
+			check.setAuth(codeBuddyAuth(home))
 		}
 		agent.CLICheck = &versionCheck
 		agent.Locations = append(agent.Locations, agentLocation{Source: "cli", Path: path})

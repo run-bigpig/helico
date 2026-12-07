@@ -227,6 +227,7 @@ func (s *Server) spawnTerminal(ctx context.Context, conn *daemon.Client, launch 
 	}
 	maps.Copy(env, launch.Env)
 	launch.Env = env
+	useWSLLaunchPath(&launch)
 	var result struct{ SessionID string }
 	err := conn.Call(ctx, "spawn", launch, &result)
 	if err != nil {
@@ -248,6 +249,22 @@ func (s *Server) spawnTerminal(ctx context.Context, conn *daemon.Client, launch 
 		terminal.Exited, terminal.ExitCode = true, snapshot.ExitCode
 	}
 	return terminal, nil
+}
+
+func useWSLLaunchPath(launch *daemon.Launch) {
+	if runtime.GOOS != "linux" || os.Getenv("WSL_DISTRO_NAME") == "" {
+		return
+	}
+	if _, set := launch.Env["PATH"]; set {
+		return
+	}
+	if path := os.Getenv("PATH"); path != "" {
+		// The daemon can outlive the core that originally supplied its PATH.
+		if launch.Env == nil {
+			launch.Env = make(map[string]string)
+		}
+		launch.Env["PATH"] = path
+	}
 }
 
 func (s *Server) listTerminals(ctx context.Context) ([]protocol.Terminal, error) {

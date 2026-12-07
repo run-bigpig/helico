@@ -1,5 +1,5 @@
+import { useModalDialog } from '../use-modal-dialog'
 import { t } from '../i18n'
-import { useEffect, useRef } from 'react'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { useProjectTrust } from '../project-trust'
 import { CloseIcon } from './icons'
@@ -13,29 +13,30 @@ export function ProjectTrustDialog() {
 
 function TrustForm() {
   useOccludesBrowser()
-  const dialog = useRef<HTMLDialogElement>(null)
+  const dialog = useModalDialog()
   const asking = useProjectTrust((state) => state.asking)
-  useEffect(() => { dialog.current?.showModal(); return () => dialog.current?.close() }, [])
   if (!asking) return null
   const { info, answer } = asking
   const commands = [['setup', t('ProjectTrustDialog.runAfterCreatingAWorktree'), info.config.setup], ['check', t('ProjectTrustDialog.runBeforeSubmittingForReview'), info.config.check]] as const
   return <dialog ref={dialog} className="modal project-trust-dialog" aria-labelledby="project-trust-title" onCancel={(event) => { event.preventDefault(); answer(false) }}>
-    <form className="modal-body" onSubmit={(event) => { event.preventDefault(); answer(true) }}>
+    <form className="modal-body modal-layout" onSubmit={(event) => { event.preventDefault(); answer(true) }}>
       <header className="modal-header"><h2 id="project-trust-title">{t('ProjectTrustDialog.runCommandsFromProjectConfiguration')}</h2><button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} onClick={() => answer(false)}><CloseIcon /></button></header>
-      <p className="project-trust-path">{info.path}/.helico/project.json</p>
-      {commands.map(([name, when, command]) => command && (
-        <div key={name} className="project-trust-command">
-          <span className="modal-label">{name} · {when}</span>
-          <pre>{command}</pre>
-        </div>
-      ))}
-      {info.config.copy?.length ? (
-        <div className="project-trust-command">
-          <span className="modal-label">{t('ProjectTrustDialog.filesCopiedToTheNewWorktree')}</span>
-          <pre>{info.config.copy.join('\n')}</pre>
-        </div>
-      ) : null}
-      <p className="project-trust-note">{t('ProjectTrustDialog.commandsRunInYourLoginShellInsideThe')}</p>
+      <div className="modal-scroll">
+        <p className="project-trust-path">{info.path}/.helico/project.json</p>
+        {commands.map(([name, when, command]) => command && (
+          <div key={name} className="project-trust-command">
+            <span className="modal-label">{name} · {when}</span>
+            <pre>{command}</pre>
+          </div>
+        ))}
+        {info.config.copy?.length ? (
+          <div className="project-trust-command">
+            <span className="modal-label">{t('ProjectTrustDialog.filesCopiedToTheNewWorktree')}</span>
+            <pre>{info.config.copy.join('\n')}</pre>
+          </div>
+        ) : null}
+        <p className="project-trust-note">{t('ProjectTrustDialog.commandsRunInYourLoginShellInsideThe')}</p>
+      </div>
       <footer className="modal-footer"><button type="button" className="button ghost" onClick={() => answer(false)}>{t('ChatCommandSettings.cancel')}</button><button type="submit" className="button primary">{t('ProjectTrustDialog.allowAndContinue')}</button></footer>
     </form>
   </dialog>

@@ -6,16 +6,15 @@ import (
 )
 
 const (
-	DesktopID               = "dev.helico.desktop"
-	DesktopName             = "袖蝶 Helico"
-	DefaultRepository       = "run-bigpig/helico"
-	PluginReleaseRepository = "run-bigpig/helico-plugins"
+	DesktopID         = "dev.helico.desktop"
+	DesktopName       = "袖蝶·Helico"
+	DefaultRepository = "run-bigpig/helico"
 )
 
 // These may be supplied with Go linker flags for published builds.
 var (
 	ProjectRepository = DefaultRepository
-	PluginRepository  = PluginReleaseRepository
+	PluginRepository  = "run-bigpig/helico-plugins"
 )
 
 var githubRepository = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$`)

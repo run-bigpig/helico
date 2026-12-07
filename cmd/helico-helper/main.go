@@ -17,6 +17,7 @@ import (
 	"helico/internal/agents/antigravity"
 	"helico/internal/agents/codearts"
 	"helico/internal/backend"
+	"helico/internal/protocol"
 	"helico/internal/usage"
 )
 
@@ -71,15 +72,16 @@ func run(ctx context.Context, args []string) error {
 		return remoteCommand(ctx, args)
 	}
 	if len(args) == 0 || args[0] != "endpoint" {
-		return fmt.Errorf("usage: helico-helper tunnel | endpoint [--home directory] [--start] | file read/put/is-directory")
+		return fmt.Errorf("usage: helico-helper tunnel | endpoint [--home directory] [--start | --activate-wsl] | file read/put/is-directory")
 	}
 	flags := flag.NewFlagSet("endpoint", flag.ContinueOnError)
 	home := flags.String("home", "", "helico data directory")
 	start := flags.Bool("start", false, "start the Go core if it is down")
+	activateWSL := flags.Bool("activate-wsl", false, "activate the Go core from this WSL bundle")
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
 	}
-	if flags.NArg() != 0 {
+	if flags.NArg() != 0 || *start && *activateWSL {
 		return fmt.Errorf("unexpected endpoint arguments")
 	}
 	if *home == "" {
@@ -89,21 +91,24 @@ func run(ctx context.Context, args []string) error {
 		}
 		*home = path
 	}
-	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	timeout := 12 * time.Second
+	if *activateWSL {
+		timeout = 20 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	var endpoint any
-	if *start {
-		value, err := backend.NewLauncher(*home).Endpoint(ctx)
-		if err != nil {
-			return err
-		}
-		endpoint = value
-	} else {
-		value, err := backend.ReadEndpoint(*home)
-		if err != nil {
-			return err
-		}
-		endpoint = value
+	var endpoint protocol.CoreEndpoint
+	var err error
+	switch {
+	case *activateWSL:
+		endpoint, err = backend.ActivateWSLCore(ctx, *home)
+	case *start:
+		endpoint, err = backend.NewLauncher(*home).Endpoint(ctx)
+	default:
+		endpoint, err = backend.ReadEndpoint(*home)
+	}
+	if err != nil {
+		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(endpoint)
 }

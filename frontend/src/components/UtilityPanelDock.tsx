@@ -1,13 +1,16 @@
 import { t } from '../i18n'
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { UTILITY_PANEL_NAME, visibleUtilityPanelOrder, type UtilityPanelKind, type UtilityPanelsOpen } from '../utility-panel-order'
 import { BrowserSidePanel } from './BrowserSidePanel'
 import { PanelSeparator } from './PanelSeparator'
 import {
   DEFAULT_UTILITY_PANEL_RATIO,
   DEFAULT_STACKED_PANEL_RATIO,
+  MAX_SIDE_PANEL_RATIO,
   MAX_STACKED_PANEL_RATIO,
+  MIN_SIDE_PANEL_RATIO,
   MIN_STACKED_PANEL_RATIO,
+  clampSidePanelRatio,
   clampStackedPanelRatio,
   stackedPanelRatioAtPointer
 } from './side-panel-size'
@@ -87,8 +90,11 @@ export function UtilityPanelDock({ open, maximized, order }: {
   maximized?: UtilityPanelKind
   order: readonly UtilityPanelKind[]
 }) {
+  const dock = useRef<HTMLElement>(null)
   const [widthRatio, setWidthRatio] = useState(DEFAULT_UTILITY_PANEL_RATIO)
+  const [maxWidthRatio, setMaxWidthRatio] = useState(MAX_SIDE_PANEL_RATIO)
   const [upperRatio, setUpperRatio] = useState(DEFAULT_STACKED_PANEL_RATIO)
+  const shownWidthRatio = Math.min(widthRatio, maxWidthRatio)
   const visibleOrder = visibleUtilityPanelOrder(order, open).filter((panel) => !maximized || panel === maximized)
   const [upperPanel = 'browser', lowerPanel = 'terminal'] = visibleOrder
   const stacked = visibleOrder.length > 1
@@ -96,22 +102,57 @@ export function UtilityPanelDock({ open, maximized, order }: {
     ? `${upperRatio}fr var(--stacked-panel-separator-size) ${1 - upperRatio}fr`
     : 'minmax(0, 1fr)'
 
+  useLayoutEffect(() => {
+    const panel = dock.current
+    const workspace = panel?.parentElement
+    const separator = panel?.previousElementSibling
+    if (maximized || !panel || !workspace || !(separator instanceof HTMLElement)) return
+
+    let leftPane: HTMLElement | null = null
+    const measure = () => {
+      const nextLeftPane = workspace.querySelector<HTMLElement>(':scope > .sidebar, :scope > .settings > .settings-nav')
+      if (nextLeftPane !== leftPane) {
+        if (leftPane) resize.unobserve(leftPane)
+        leftPane = nextLeftPane
+        if (leftPane) resize.observe(leftPane)
+      }
+
+      const workspaceStyle = getComputedStyle(workspace)
+      const panelStyle = getComputedStyle(panel)
+      const available = workspace.clientWidth - parseFloat(workspaceStyle.paddingLeft) - parseFloat(workspaceStyle.paddingRight) - separator.offsetWidth
+      if (available <= 0) return
+      // Leave space for the primary page beside the navigation, even when the tools are widened.
+      const pageWidth = Math.min(240, available * MIN_SIDE_PANEL_RATIO)
+      const reserved = (leftPane?.offsetWidth ?? 0) + pageWidth + parseFloat(panelStyle.marginLeft) + parseFloat(panelStyle.marginRight)
+      setMaxWidthRatio(clampSidePanelRatio((available - reserved) / available))
+    }
+    const resize = new ResizeObserver(measure)
+    resize.observe(workspace)
+    resize.observe(separator)
+    const changes = new MutationObserver(measure)
+    changes.observe(workspace, { childList: true })
+    measure()
+    return () => { resize.disconnect(); changes.disconnect() }
+  }, [maximized])
+
   return (
     <>
       {!maximized && (
         <PanelSeparator
           panelName={stacked ? t('UtilityPanelDock.andToolbar', { value1: UTILITY_PANEL_NAME[upperPanel], value2: UTILITY_PANEL_NAME[lowerPanel] }) : t('UtilityPanelDock.panel', { value1: UTILITY_PANEL_NAME[upperPanel] })}
-          ratio={widthRatio}
+          ratio={shownWidthRatio}
+          maxRatio={maxWidthRatio}
           onRatioChange={setWidthRatio}
         />
       )}
       <section
+        ref={dock}
         className="utility-panel-dock"
         aria-label={t('UtilityPanelDock.toolbar')}
         data-maximized={maximized || undefined}
         data-stacked={stacked || undefined}
         style={{
-          flexBasis: maximized ? undefined : `calc((100% - var(--side-panel-separator-size)) * ${widthRatio})`,
+          flexBasis: maximized ? undefined : `calc((100% - var(--side-panel-separator-size)) * ${shownWidthRatio})`,
           gridTemplateRows: rows
         }}
       >

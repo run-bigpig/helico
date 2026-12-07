@@ -1,3 +1,4 @@
+import { ModelProviderId } from './model-provider-id'
 import { z } from 'zod'
 import { AttachmentId, MAX_CHAT_IMAGES } from './attachments'
 import { ScheduledRun } from './schedule'
@@ -35,6 +36,7 @@ export const RoutineTarget = z.object({
   projectPaths: z.array(z.string().trim().min(1)).max(MAX_TASK_REPOS),
   text: z.string().trim().max(100000),
   images: z.array(AttachmentId).max(MAX_CHAT_IMAGES).optional(),
+  modelProvider: ModelProviderId.optional(),
   model: z.string().trim().min(1).max(200).optional(),
   effort: z.string().trim().min(1).max(200).optional()
 })

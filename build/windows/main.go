@@ -85,9 +85,17 @@ func build(payload, output, version, testKey string) (string, error) {
 			return "", errors.New("installer paths cannot contain quotation marks, dollar signs, or newlines")
 		}
 	}
+	closeDesktops := filepath.Join(stage, "helico-close.exe")
+	compile := exec.Command("go", "build", "-trimpath", "-ldflags", "-s -w", "-o", closeDesktops, "./build/windows/close-desktops")
+	compile.Env = append(os.Environ(), "GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0")
+	compile.Stdout, compile.Stderr = os.Stderr, os.Stderr
+	if err := compile.Run(); err != nil {
+		return "", fmt.Errorf("build Windows desktop shutdown helper: %w", err)
+	}
 	metadata := fmt.Sprintf("%d.%d.%d.0", release.Major(), release.Minor(), release.Patch())
 	args = append(args, "-DAPP_VERSION="+version, "-DNUMERIC_VERSION="+metadata, "-DAPP_KEY="+installKey,
 		"-DPAYLOAD_DIR="+filepath.ToSlash(payload), "-DPAYLOAD_ID="+version+"-"+id, "-DPAYLOAD_FINGERPRINT="+id,
+		"-DCLOSE_DESKTOPS="+filepath.ToSlash(closeDesktops),
 		"-DOUT_FILE="+filepath.ToSlash(work),
 		filepath.Join("build", "windows", "installer.nsi"))
 	command := exec.Command("makensis", args...)
@@ -101,7 +109,7 @@ func build(payload, output, version, testKey string) (string, error) {
 func validateWindowsPayload(payload string) error {
 	node := "mcp-runtime/node-v" + protocol.MCPNodeVersion
 	required := []string{"helico.exe", "helico-core.exe", "helico-daemon.exe", "helico-helper.exe",
-		"helico-channel-gateway.exe", "helico-mcp.exe", "LICENSE", node + "/node.exe", node + "/LICENSE",
+		"helico-channel-gateway.exe", "helico-mcp.exe", "helico-image.exe", "LICENSE", node + "/node.exe", node + "/LICENSE",
 		node + "/.distribution-sha256", node + "/node_modules/npm/bin/npm-cli.js", node + "/node_modules/npm/bin/npx-cli.js"}
 	for _, name := range required {
 		info, err := os.Stat(filepath.Join(payload, filepath.FromSlash(name)))

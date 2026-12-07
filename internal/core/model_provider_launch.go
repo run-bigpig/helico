@@ -55,8 +55,14 @@ func (s *Server) modelProviderForStage(ctx context.Context, id *string, conversa
 	provider, key, err := s.resolveModelProvider(*id)
 	view.Name = optionalText(provider.Name)
 	if previous != nil && string(previous.ProviderRoute) == "null" && !required {
-		view.Reason = "agent-unsupported"
-		return nil, view, nil
+		conversation, err := s.db.Conversation(ctx, conversationID)
+		if err != nil {
+			return nil, view, err
+		}
+		if conversation.AuthenticationAgent != agent || !sameText(conversation.ModelProvider, id) {
+			view.Reason = "agent-unsupported"
+			return nil, view, nil
+		}
 	}
 	if err != nil || key == "" {
 		if previous != nil && view.Name == nil {

@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"helico/internal/agents/accounts"
+	"helico/internal/agents/codex"
 	"helico/internal/daemon"
 	"helico/internal/protocol"
 	"helico/internal/store"
@@ -22,6 +23,7 @@ type chatLaunchPlan struct {
 	options       taskChatOptions
 	acp           acpLaunch
 	pi            piProcess
+	codexMCP      []codex.MCPServer
 	zcodeProvider bool
 }
 
@@ -50,6 +52,7 @@ func (s *Server) launchAgentChat(ctx context.Context, conn *daemon.Client, launc
 	if err != nil {
 		return nil, err
 	}
+	useWSLLaunchPath(&plan.command)
 	locked := launch.ChannelInstructions != ""
 	if s.wire.enabled.Load() {
 		s.recordWire(launch.ConversationID, launch.StageID, wireInput{"spawn", string(encodeJSON(map[string]any{
@@ -64,6 +67,19 @@ func (s *Server) launchAgentChat(ctx context.Context, conn *daemon.Client, launc
 	modes := chatPermissionModes(launch.Agent, launch.PlanOnly, locked || launch.WorkspaceReadOnly, allowBypass)
 	stage, err := s.chatStage(launch.Agent, launch.ConversationID, spawned.SessionID, launch.StageID, launch.CWD,
 		launch.References, modes, true, locked, launch.ProviderRoute)
+	if err == nil && options.resumeHistory != "" {
+		// Record this before attaching the stage so both daemon replay and an idle restart
+		// can restore the context until the first actual user message consumes it.
+		record := chatRecord{Dir: "resume-history", At: time.Now().UnixMilli(), Value: options.resumeHistory}
+		err = appendChatRecords(stage.logPath, []chatRecord{record})
+		stage.chat.apply(record)
+	}
+	if err == nil && options.inheritedModel {
+		binding := accounts.ModelBinding{Model: *options.Model, ModelProvider: options.ModelProvider, Effort: options.Effort}
+		record := chatRecord{Dir: "agent-default-model", At: time.Now().UnixMilli(), Frame: encodeJSON(binding)}
+		err = appendChatRecords(stage.logPath, []chatRecord{record})
+		stage.chat.apply(record)
+	}
 	if err == nil {
 		stage.account = derefText(launch.Account)
 		stage.helperOf = launch.HelperOf
@@ -125,7 +141,7 @@ func (s *Server) launchAgentChat(ctx context.Context, conn *daemon.Client, launc
 	case launch.Agent == "pi":
 		err = s.initializePi(initCtx, conn, stage, plan.options, resume, plan.pi)
 	default:
-		err = s.initializeTaskCodex(initCtx, conn, stage, launch.CWD, plan.options, resume, launch.Profile, launch.ChannelInstructions)
+		err = s.initializeTaskCodex(initCtx, conn, stage, launch.CWD, plan.options, resume, launch.Profile, launch.ChannelInstructions, plan.codexMCP)
 	}
 	cancel()
 	if err != nil {
@@ -223,7 +239,8 @@ func (s *Server) prepareChatLaunch(ctx context.Context, launch *store.ChatLaunch
 		spawn = "spawnPipeClean"
 		args, env, err = s.lockedCodexLaunch(ctx, *launch)
 	default:
-		args, err = s.codexMCPArgs(ctx, *launch, options)
+		args = []string{"app-server"}
+		plan.codexMCP, err = s.codexMCPServers(ctx, *launch, options)
 	}
 	if err != nil {
 		return plan, err
@@ -252,6 +269,7 @@ func (s *Server) prepareChatLaunch(ctx context.Context, launch *store.ChatLaunch
 		}
 	}
 	env["HELICO_OWNER"] = "conversation:" + launch.ConversationID
+	s.prepareImageCLI(*launch, env)
 
 	plan.method = spawn
 	plan.command = daemon.Launch{Command: program, Args: args, Cwd: launch.CWD, Agent: launch.Agent, Env: env}

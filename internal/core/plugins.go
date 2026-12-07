@@ -4,28 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
 
 	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 	"helico/internal/browser"
 	"helico/internal/plugins"
 	"helico/internal/protocol"
 )
-
-func (s *Server) startDefaultPluginInstallation() {
-	// Queue the default installation ahead of user changes while the core starts serving requests.
-	s.pluginWrites.Lock()
-	s.sourceWorkers.Go(func() {
-		defer s.pluginWrites.Unlock()
-		installed, err := s.plugins.InstallDefault(s.ctx)
-		if err != nil && s.ctx.Err() == nil {
-			log.Printf("Install bundled GitHub plugin: %v", err)
-		}
-		if installed {
-			s.pluginChanged(plugins.DefaultPluginID)
-		}
-	})
-}
 
 func (s *Server) pluginChanged(id string) {
 	s.sources.PluginChanged(id)

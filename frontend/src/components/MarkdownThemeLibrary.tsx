@@ -41,6 +41,9 @@ export function MarkdownThemeLibrary({ onPreview }: { onPreview: (pack: Markdown
   const [message, setMessage] = useState('')
   const [tab, setTab] = useState<'mine' | 'community'>('mine')
   const file = useRef<HTMLInputElement>(null)
+  const editorName = useRef<HTMLInputElement>(null)
+  const draftId = draft?.id
+  useEffect(() => { if (draftId) editorName.current?.focus() }, [draftId])
   const valid = useMemo(() => draft ? MarkdownThemePack.safeParse(draft) : null, [draft])
   const cssError = useMemo(() => draft ? markdownThemeCss(draft.css, 'preview').error : null, [draft?.css])
   useEffect(() => { onPreview(valid?.success ? valid.data : null) }, [valid, onPreview])
@@ -83,7 +86,7 @@ export function MarkdownThemeLibrary({ onPreview }: { onPreview: (pack: Markdown
       <button type="button" className="button ghost" aria-pressed={tab === 'mine'} onClick={() => setTab('mine')}>{t('MarkdownTheme.library')}</button>
       <button type="button" className="button ghost" aria-pressed={tab === 'community'} onClick={() => setTab('community')}>{t('MarkdownTheme.community')}</button>
     </div>
-    <div className="markdown-library-actions">
+    {tab === 'mine' && <div className="markdown-library-actions">
       <button type="button" className="button" disabled={Boolean(draft)} onClick={() => create()}>{t('MarkdownTheme.create')}</button>
       <button type="button" className="button" disabled={Boolean(draft)} onClick={() => file.current?.click()}>{t('MarkdownTheme.import')}</button>
       <input ref={file} type="file" accept=".css,.json" hidden onChange={(event) => {
@@ -96,7 +99,7 @@ export function MarkdownThemeLibrary({ onPreview }: { onPreview: (pack: Markdown
           catch { setMessage(t('MarkdownTheme.importError')) }
         }).catch(() => setMessage(t('MarkdownTheme.importError')))
       }} />
-    </div>
+    </div>}
     {message && <p role="status" className="settings-note">{message}</p>}
     {tab === 'community' ? <>
       <p className="settings-note">{t(MARKDOWN_COMMUNITY_THEMES.length > 0 ? 'MarkdownTheme.communityAvailable' : 'MarkdownTheme.communityHint')} {communityURL && <a href={communityURL} target="_blank" rel="noreferrer">{t('MarkdownTheme.contribute')}</a>}</p>
@@ -116,7 +119,7 @@ export function MarkdownThemeLibrary({ onPreview }: { onPreview: (pack: Markdown
           </div>
         </div>
       })}
-    </> : packs.map((each) => <div className="markdown-library-row" key={each.id}>
+    </> : packs.length === 0 ? <p className="settings-note">{t('MarkdownTheme.emptyLibrary')}</p> : packs.map((each) => <div className="markdown-library-row" key={each.id}>
       <div><strong>{each.name}</strong><span>{each.author || MARKDOWN_THEME_LABEL[each.base].name}{each.license && ` · ${each.license}`}</span>{each.source && <a href={each.source} target="_blank" rel="noreferrer">{t('MarkdownTheme.source')}</a>}</div>
       <button type="button" className="button ghost" disabled={Boolean(draft)} onClick={() => { setDraft(each); setMessage('') }}>{t('chatTools.edit')}</button>
       <button type="button" className="button ghost" onClick={() => download(each)}>{t('MarkdownTheme.export')}</button>
@@ -124,7 +127,7 @@ export function MarkdownThemeLibrary({ onPreview }: { onPreview: (pack: Markdown
     </div>)}
     {draft && <div className="markdown-theme-editor">
       <p className="settings-note">{t('MarkdownTheme.draftHint')}</p>
-      <label>{t('MarkdownTheme.name')}<input className="input" value={draft.name} maxLength={80} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
+      <label>{t('MarkdownTheme.name')}<input ref={editorName} className="input" value={draft.name} maxLength={80} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
       <label>{t('MarkdownTheme.author')}<input className="input" value={draft.author} maxLength={80} onChange={(event) => setDraft({ ...draft, author: event.target.value })} /></label>
       <label>{t('MarkdownTheme.summary')}<input className="input" value={draft.description} maxLength={240} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label>
       <label>{t('MarkdownTheme.base')}<select className="input" value={draft.base} onChange={(event) => {

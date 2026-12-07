@@ -1,5 +1,6 @@
+import { revealModalError, useModalDialog } from '../use-modal-dialog'
 import { useTeamCalls } from '../team-calls'
-import { Fragment, useEffect, useId, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useRef, useState, type RefObject } from 'react'
 import type { ChatItem, Conversation, DelegationTarget } from '@helico/protocol'
 import { showAgentCalls, useAgentCalls } from '../agent-calls'
 import { useOccludesBrowser } from '../browser-occlusion'
@@ -21,10 +22,11 @@ import './agent-calls.css'
 
 // initial: what a call delegated before asked, to start the dialog from (`agent:<kind>` for an agent
 // called as it is), as when a call that stopped short is sent again rather than taken up.
-export function DelegationDialog({ conversation, onClose, onHistory, initial }: { conversation: Conversation; onClose(): void; onHistory(): void; initial?: { target: string; goal: string } }) {
+export function DelegationDialog({ conversation, onClose, onHistory, initial, opener }: { opener?: RefObject<HTMLButtonElement | null>; conversation: Conversation; onClose(): void; onHistory(): void; initial?: { target: string; goal: string } }) {
   useOccludesBrowser()
-  const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
+  const goalInput = useRef<HTMLTextAreaElement>(null)
+  const dialog = useModalDialog(goalInput, undefined, opener)
   const rpc = useCore((state) => state.rpc)
   const profiles = useCore((state) => state.agentProfiles)
   const [targets, setTargets] = useState<DelegationTarget[]>([])
@@ -40,11 +42,6 @@ export function DelegationDialog({ conversation, onClose, onHistory, initial }: 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const requestRef = useRef(crypto.randomUUID())
-  useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    return () => element?.close()
-  }, [])
   useEffect(() => {
     if (!rpc) return
     let current = true
@@ -86,18 +83,20 @@ export function DelegationDialog({ conversation, onClose, onHistory, initial }: 
     }
   }
   return <dialog ref={dialog} className="modal delegation-dialog" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!busy) onClose() }}>
-    <form className="modal-body" onSubmit={(event) => { event.preventDefault(); void dispatch() }}>
+    <form className="modal-body modal-layout" onSubmit={(event) => { event.preventDefault(); void dispatch() }}>
       <header className="modal-header"><h2 id={titleId}>{t('AgentProfiles.delegate')}</h2><button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} disabled={busy} onClick={onClose}><CloseIcon /></button></header>
-      <p className="delegation-hint muted">{t('AgentProfiles.dispatchHint')}</p>
-      <div className="delegation-field"><span>{t('AgentProfiles.role')}</span><ChatPicker label={t('AgentProfiles.role')} value={profileId} placeholder={t('AgentProfiles.chooseRole')} size="field" placement="below" disabled={busy || loading} options={offered.map((item) => ({ value: valueOf(item), label: item.name, disabled: item.quota.state === 'exhausted', icon: <AgentIcon agent={item.agent} />,
-        description: [item.profileId ? item.description || agentLabel(item.agent) : t('AgentProfiles.engine'), delegationQuotaText(item.quota, display, now)].filter(Boolean).join(' · ') }))}
-        onChange={(value) => { setProfileId(value); requestRef.current = crypto.randomUUID() }} /></div>
-      {!loading && !offered.length && <p className="muted">{t('AgentProfiles.noAvailable')}</p>}
-      {direct && <label className="delegation-check"><input type="checkbox" checked={edits} disabled={busy || !direct.readOnly} onChange={(event) => { setDevelop(event.target.checked); requestRef.current = crypto.randomUUID() }} />{t('AgentProfiles.allowEdits')}</label>}
-      {worktreeOffered && <div className="delegation-check-group"><label className="delegation-check"><input type="checkbox" checked={inWorktree} disabled={busy} onChange={(event) => { setInWorktree(event.target.checked); requestRef.current = crypto.randomUUID() }} />{t('AgentProfiles.inWorktree')}</label><p className="delegation-check-hint muted">{t('AgentProfiles.inWorktreeHint')}</p></div>}
-      <label className="delegation-field">{t('AgentProfiles.goal')}<textarea className="input" autoFocus required rows={3} maxLength={10000} placeholder={t('AgentProfiles.goalPlaceholder')} value={goal} disabled={busy} onChange={(event) => { setGoal(event.target.value); requestRef.current = crypto.randomUUID() }} /></label>
-      <label className="delegation-field">{t('AgentProfiles.context')}<textarea className="input" rows={2} maxLength={9998} placeholder={t('AgentProfiles.contextPlaceholder')} value={context} disabled={busy} onChange={(event) => { setContext(event.target.value); requestRef.current = crypto.randomUUID() }} /></label>
-      {error && <p className="modal-error" role="alert">{error}</p>}
+      <div className="modal-scroll">
+        <p className="delegation-hint muted">{t('AgentProfiles.dispatchHint')}</p>
+        <div className="delegation-field"><span>{t('AgentProfiles.role')}</span><ChatPicker label={t('AgentProfiles.role')} value={profileId} placeholder={t('AgentProfiles.chooseRole')} size="field" placement="below" disabled={busy || loading} options={offered.map((item) => ({ value: valueOf(item), label: item.name, disabled: item.quota.state === 'exhausted', icon: <AgentIcon agent={item.agent} />,
+          description: [item.profileId ? item.description || agentLabel(item.agent) : t('AgentProfiles.engine'), delegationQuotaText(item.quota, display, now)].filter(Boolean).join(' · ') }))}
+          onChange={(value) => { setProfileId(value); requestRef.current = crypto.randomUUID() }} /></div>
+        {!loading && !offered.length && <p className="muted">{t('AgentProfiles.noAvailable')}</p>}
+        {direct && <label className="delegation-check"><input type="checkbox" checked={edits} disabled={busy || !direct.readOnly} onChange={(event) => { setDevelop(event.target.checked); requestRef.current = crypto.randomUUID() }} />{t('AgentProfiles.allowEdits')}</label>}
+        {worktreeOffered && <div className="delegation-check-group"><label className="delegation-check"><input type="checkbox" checked={inWorktree} disabled={busy} onChange={(event) => { setInWorktree(event.target.checked); requestRef.current = crypto.randomUUID() }} />{t('AgentProfiles.inWorktree')}</label><p className="delegation-check-hint muted">{t('AgentProfiles.inWorktreeHint')}</p></div>}
+        <label className="delegation-field">{t('AgentProfiles.goal')}<textarea className="input" ref={goalInput} required rows={3} maxLength={10000} placeholder={t('AgentProfiles.goalPlaceholder')} value={goal} disabled={busy} onChange={(event) => { setGoal(event.target.value); requestRef.current = crypto.randomUUID() }} /></label>
+        <label className="delegation-field">{t('AgentProfiles.context')}<textarea className="input" rows={2} maxLength={9998} placeholder={t('AgentProfiles.contextPlaceholder')} value={context} disabled={busy} onChange={(event) => { setContext(event.target.value); requestRef.current = crypto.randomUUID() }} /></label>
+        {error && <p ref={revealModalError} className="modal-error" role="alert">{error}</p>}
+      </div>
       <footer className="modal-footer"><button type="button" className="link-button delegation-history" disabled={busy} onClick={() => { onHistory(); onClose() }}>{t('AgentProfiles.history')}</button><button type="button" className="button ghost" disabled={busy} onClick={onClose}>{t('ChatCommandSettings.cancel')}</button><button type="submit" className="button primary" disabled={busy || !selected || !goal.trim() || conversation.archivedAt != null}>{busy ? t('AgentProfiles.starting') : t('AgentProfiles.dispatch')}</button></footer>
     </form>
   </dialog>

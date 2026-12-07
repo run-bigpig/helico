@@ -118,10 +118,7 @@ function IssueRow({ issue, name, busy, investigating = false, selected = false, 
         </div>
         {onView ? <button type="button" className="inbox-row-title inbox-row-view-title" aria-expanded={selected} aria-controls={panelId} onClick={(event) => onView(event.currentTarget)}>{issue.title}</button> : <div className="inbox-row-title">{issue.title}</div>}
       </div>
-      <div className="inbox-row-actions">
-        {onView && <button type="button" className="button inbox-view" aria-expanded={selected} aria-controls={panelId} onClick={(event) => onView(event.currentTarget)}>{t('InboxIssueDetail.view')}</button>}
-        {children}
-      </div>
+      {children && <div className="inbox-row-actions">{children}</div>}
     </li>
   )
 }
@@ -236,7 +233,7 @@ function InboxSection({
               </>
             )}
             <div className="toolbar">
-              <span className="muted inbox-synced">
+              <span className="muted inbox-synced" role="status">
                 {inbox.refreshing ? t('SourceInboxView.syncing') : inbox.refreshedAt !== null ? t('SourceInboxView.sync', { value1: clock(inbox.refreshedAt) }) : ''}
               </span>
               <button type="button" className="tool-button" aria-label={t('SourceInboxView.syncNow')} data-tooltip={t('SourceInboxView.syncNow')} aria-busy={inbox.refreshing || undefined} onClick={refresh}>
@@ -309,7 +306,7 @@ function InboxSection({
             ? <button type="button" className="button" disabled={busyKey !== null} onClick={() => void restore(selectedIssue.key)}>{t('SourceInboxView.restore')}</button>
             : <>
               <span className="inbox-issue-footer-hint">{t('InboxIssueDetail.footerHint')}</span>
-              <button type="button" className="button" disabled={busyKey !== null} onClick={() => void importIssue(selectedIssue.key)}>{t('SourceInboxView.importTask')}</button>
+              <button type="button" className={selectedConversationId || investigateSupported ? 'button' : 'button primary'} disabled={busyKey !== null} onClick={() => void importIssue(selectedIssue.key)}>{t('SourceInboxView.importTask')}</button>
               {selectedConversationId
                 ? <button type="button" className="button primary" onClick={() => selectConversation(selectedConversationId)}>{t('SourceInboxView.viewConversation')}</button>
                 : investigateSupported && <button type="button" className="button primary" disabled={busyKey !== null} onClick={() => investigate(selectedIssue)}>{t('SourceInboxView.investigateInChat')}</button>}
@@ -325,11 +322,8 @@ function InboxSection({
 // A page of its own, opened from the sidebar, so it closes as the overview does.
 function InboxHeader() {
   return (
-    <header className="worktrees-header">
-      <div className="worktrees-heading">
-        <h2>{t('InboxEntry.inbox_1125')}</h2>
-        <p className="muted">{t('SourceInboxView.issuesSyncedFromTaskSourcesImportAsTasks')}</p>
-      </div>
+    <header className="worktrees-header workspace-page-header">
+      <div className="worktrees-heading"><h2>{t('InboxEntry.inbox_1125')}</h2></div>
       <button type="button" className="tool-button" aria-label={t('BackdropPicker.close')} data-tooltip={t('BackdropPicker.close')} onClick={() => setInboxOpen(false)}>
         <CloseIcon />
       </button>

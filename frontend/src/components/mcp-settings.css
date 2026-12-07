@@ -1,0 +1,57 @@
+.mcp-editor { display: grid; gap: 16px; min-width: 0; }
+.mcp-editor-body { display: grid; gap: 16px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.mcp-editor .mcp-editor-heading { align-items: end; flex-wrap: wrap; margin: 0; }
+.mcp-editor .mcp-editor-heading h3 { margin-top: 12px; font-size: 20px; }
+.mcp-editor-heading .link-button { display: inline-flex; align-items: center; gap: 8px; }
+.mcp-editor-heading svg, .mcp-detail-toggle > svg { width: 14px; height: 14px; flex-shrink: 0; }
+.mcp-fields, .mcp-json-panel { display: grid; min-width: 0; gap: 14px; padding-block: 16px; }
+.mcp-json-panel { padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); }
+.settings .mcp-editor-body > .settings-subsection { margin: 0; }
+.mcp-identity-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); align-items: start; gap: 16px; }
+.mcp-identity-fields .segmented { align-self: start; flex-wrap: wrap; }
+.mcp-fields .mcp-agents { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 142px), 1fr)); gap: 10px 16px; }
+.mcp-secret-settings { container: mcp-secrets / inline-size; }
+.mcp-footer { align-items: center; border-top: 1px solid var(--border); background: var(--surface); }
+.mcp-footer p { flex: 1 1 150px; margin: 0; font-size: 12px; color: var(--text-muted); }
+.mcp-footer p[role='alert'], .mcp-editor .warning { color: var(--warning); }
+.mcp-detail-toggle > svg { color: var(--text-muted); }
+.mcp-detail-toggle[aria-expanded='true'] > svg { transform: rotate(90deg); }
+.mcp-server-list thead th:first-child { width: 24%; }
+.mcp-server-list thead th:nth-child(4) { width: 72px; }
+.mcp-server-list thead th:last-child { width: 176px; }
+.mcp-server-list .mcp-detail-row > td { padding: 0; }
+.mcp-details { display: grid; min-width: 0; gap: 10px; padding: 12px 16px; background: var(--bg); overflow-wrap: anywhere; }
+.mcp-details dl { display: grid; grid-template-columns: fit-content(35%) minmax(0,1fr); gap: 6px 16px; margin: 0; }
+.mcp-details dt { color: var(--text-muted); }
+.mcp-details dd { margin: 0; }
+.mcp-details .mcp-delete { justify-self: end; }
+.mcp-details .mcp-probe-output { margin-top: 8px; }
+.mcp-details .mcp-tools { max-height: 220px; overflow: auto; }
+.mcp-import-list thead th:first-child { width: 36%; }
+.mcp-import-list thead th:nth-child(2) { width: 21%; }
+.mcp-import-choice { display: flex; align-items: baseline; gap: 8px; }
+.mcp-import-choice input { accent-color: var(--accent); }
+.mcp-rename { display: grid; gap: 4px; margin-top: 8px; font-size: 12px; color: var(--text-muted); }
+.mcp-import-list .mcp-candidate-name { width: 100%; }
+@container collab-list (max-width: 610px) {
+  .mcp-server-list .mcp-server-entry { grid-template-columns: minmax(0, 1fr) minmax(80px, 40%); }
+  .mcp-server-entry > th { grid-row: 1; grid-column: 1; }
+  .mcp-status-cell { grid-row: 1; grid-column: 2; justify-self: end; }
+  .mcp-sharing-cell { grid-column: 1 / -1; }
+  .mcp-enabled-cell { grid-column: 1; grid-row: 3; display: flex; align-items: center; }
+  .mcp-server-list .mcp-server-entry > .collab-actions-cell { grid-row: 3; grid-column: 1 / -1; justify-self: end; max-width: calc(100% - 90px); }
+  .mcp-detail-row:not([hidden]), .mcp-detail-row > td { display: block; }
+  .mcp-import-list .mcp-candidate > * { grid-column: 1 / -1; }
+}
+@container mcp-secrets (max-width: 460px) {
+  .mcp-editor .mcp-secret { grid-template-columns: minmax(0, 1fr); padding-block: 8px; }
+  .mcp-secret > button { justify-self: end; }
+}
+
+/* Keep the footer outside the scrollable fields so a visible control is always clickable. */
+@media (min-height: 500px) {
+  .settings .settings-inner[data-section='mcp']:has(.mcp-editor) { height: 100%; padding-bottom: 0; }
+  .settings-inner[data-section='mcp'] > section:has(.mcp-editor) { height: 100%; display: flex; flex-direction: column; }
+  .settings-inner[data-section='mcp'] .mcp-editor { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr) auto; gap: 0; }
+  .mcp-editor-body { align-content: start; overflow-y: auto; padding: 4px 4px 16px; }
+}

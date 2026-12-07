@@ -16,10 +16,11 @@ import (
 const defaultInstance = "default"
 
 type instanceConfig struct {
-	Provider string            `json:"provider"`
-	Instance string            `json:"instance"`
-	Enabled  bool              `json:"enabled"`
-	Settings map[string]string `json:"settings"`
+	Provider  string            `json:"provider"`
+	Instance  string            `json:"instance"`
+	ToolGrant *toolGrant        `json:"toolGrant,omitempty"`
+	Enabled   bool              `json:"enabled"`
+	Settings  map[string]string `json:"settings"`
 }
 
 type configFile struct {

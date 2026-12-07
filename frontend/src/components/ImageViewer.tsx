@@ -1,10 +1,17 @@
 import { getLocale, t } from '../i18n'
-import { useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { imageLabel, MAX_IMAGE_NAME_LENGTH, type TaskImage } from '@helico/protocol'
-import { useImageUrl } from '../attachment-images'
+import { useImageResource } from '../attachment-images'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { clampPan, FITTED, fitScale, MAX_SCALE, MIN_SCALE, overhangs, scaleOf, turn, ZOOM_STEP, zoomBy, type ImageView, type Point, type Size } from '../image-view'
-import { RotateLeftIcon, RotateRightIcon, ZoomInIcon, ZoomOutIcon } from './icons'
+import { CloseIcon, DownloadIcon, QuoteIcon, RotateLeftIcon, RotateRightIcon, ZoomInIcon, ZoomOutIcon } from './icons'
+import { ChatImageGallery } from './ChatImageGallery'
+import { ContextMenu, menuPoint, type MenuPoint } from './ContextMenu'
+import { ImageMenuItems } from './ImageMenuItems'
+import { usePreviewAddress } from '../preview-address'
+import { useChatImagesSupported } from '../core-store'
+import { referenceImage, saveImageAs } from '../image-actions'
+import { focusChatInput } from '../helper-conversations'
 
 // A wheel notch is about 100 pixels of delta; a trackpad pinch arrives as small ones with ctrlKey.
 const WHEEL_ZOOM = 0.0015
@@ -12,17 +19,18 @@ const PINCH_ZOOM = 0.01
 
 // An image kept in core, or with `src`, one read from elsewhere (a file a reply names), whose size
 // is learned as it loads.
-export type ViewerImage = TaskImage & { src?: string }
+export type ViewerImage = TaskImage & { src?: string; path?: string }
 
 // One image, fitted to the window, then zoomed, turned and dragged about; the neighbours a keypress away. `onRename` makes the name
-// editable; without it (an issue's images) the viewer is read-only.
+// editable; without it the image name remains read-only.
 export function ImageViewer({
-  images,
-  index,
+  images: ownImages,
+  index: ownIndex,
   note,
   onIndex,
   onClose,
-  onRename
+  onRename,
+  conversationGallery = true
 }: {
   images: readonly ViewerImage[]
   index: number
@@ -30,13 +38,31 @@ export function ImageViewer({
   onIndex: (index: number) => void
   onClose: () => void
   onRename?: (id: string, name: string) => void
+  conversationGallery?: boolean
 }) {
   useOccludesBrowser()
   const dialog = useRef<HTMLDialogElement>(null)
   const ids = useId()
+  const gallery = useContext(ChatImageGallery)
+  const imagesSupported = useChatImagesSupported()
+  const shared = conversationGallery && !onRename && gallery ? gallery : null
+  const opened = ownImages[ownIndex]
+  const [selected, setSelected] = useState(opened?.path ?? opened?.id)
+  const images = shared
+    ? [...shared.images, ...ownImages.filter((own) => !shared.images.some((image) => image.id === own.id || (own.path && image.path === own.path)))]
+    : ownImages
+  const selectedIndex = images.findIndex((image) => image.id === selected || image.path === selected)
+  const index = shared ? Math.max(0, selectedIndex) : ownIndex
   const image = images[index]
-  const stored = useImageUrl(image && !image.src ? image.id : '')
-  const url = image?.src ?? stored
+  const local = image && image.path === image.id
+  const address = usePreviewAddress(local && !image.src ? image.path : null)
+  const stored = useImageResource(image && !local && !image.src ? image.id : '')
+  const url = image?.src ?? (local ? address : stored.url)
+  const [menu, setMenu] = useState<MenuPoint | null>(null)
+  const closeMenu = useCallback(() => setMenu(null), [])
+  const [busy, setBusy] = useState<'save' | 'reference' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const canReference = imagesSupported && shared !== null
   const [name, setName] = useState(image?.name ?? '')
   const [loaded, setLoaded] = useState<{ width: number; height: number } | null>(null)
   const [failed, setFailed] = useState(false)
@@ -53,6 +79,7 @@ export function ImageViewer({
     const element = dialog.current
     if (element && !element.open) {
       element.showModal()
+      element.focus({ preventScroll: true })
     }
     return () => element?.close()
   }, [])
@@ -61,16 +88,22 @@ export function ImageViewer({
     setName(image?.name ?? '')
   }, [image?.id, image?.name])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    closeMenu()
+    setDrag(null)
+    setError(null)
     setLoaded(null)
     setFailed(false)
     setView(FITTED)
-  }, [url])
+  }, [image?.id, url, closeMenu])
 
   useEffect(() => {
     const element = stageRef.current
     if (!element) return
-    const observer = new ResizeObserver(() => setStage({ width: element.clientWidth, height: element.clientHeight }))
+    const observer = new ResizeObserver(() => {
+      const style = getComputedStyle(element)
+      setStage({ width: element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), height: element.clientHeight })
+    })
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
@@ -96,7 +129,40 @@ export function ImageViewer({
   if (!image) {
     return null
   }
-  const go = (step: number) => onIndex((index + step + images.length) % images.length)
+  const go = (step: number) => {
+    const next = Math.max(0, Math.min(images.length - 1, index + step))
+    const nextImage = images[next]
+    if (shared && nextImage) setSelected(nextImage.id)
+    else onIndex(next)
+  }
+  const save = async () => {
+    if (!url || busy) return
+    setBusy('save')
+    setError(null)
+    try {
+      await saveImageAs(image, url)
+    } catch {
+      setError(t('ImageViewer.saveFailed'))
+    } finally {
+      setBusy(null)
+    }
+  }
+  const referenced = () => {
+    onClose()
+    if (shared) requestAnimationFrame(() => focusChatInput(shared.conversationId))
+  }
+  const reference = async () => {
+    if (!url || !shared || busy) return
+    setBusy('reference')
+    setError(null)
+    try {
+      if (await referenceImage(shared.conversationId, image, url)) referenced()
+    } catch (error) {
+      setError(error instanceof Error && error.message ? error.message : t('ImageViewer.referenceFailed'))
+    } finally {
+      setBusy(null)
+    }
+  }
   const scale = natural ? scaleOf(view, natural, stage) : 1
   const zoom = (factor: number) => natural && setView((view) => zoomBy(view, factor, natural, stage))
   const rotate = (by: 1 | -1) => setView((view) => turn(view, by))
@@ -133,19 +199,25 @@ export function ImageViewer({
     <dialog
       ref={dialog}
       className="image-viewer"
+      tabIndex={-1}
       aria-labelledby={`${ids}-title`}
       onCancel={(event) => {
         event.preventDefault()
         onClose()
       }}
       onClick={(event) => event.target === dialog.current && onClose()}
+      onContextMenu={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
+        event.stopPropagation()
+        if (event.target instanceof Element && event.target.closest('[role="menu"]')) return
         if (event.target instanceof HTMLInputElement) {
           return
         }
         if (event.key === 'ArrowLeft') {
+          event.preventDefault()
           go(-1)
         } else if (event.key === 'ArrowRight') {
+          event.preventDefault()
           go(1)
         } else if (event.key === '+' || event.key === '=') {
           zoom(ZOOM_STEP)
@@ -179,13 +251,16 @@ export function ImageViewer({
             }}
           />
         ) : (
-          <span className="image-viewer-name-static">{image.name}</span>
+          <span className="image-viewer-name-static" title={image.name || image.path}>{image.name || image.path?.split(/[\\/]/).at(-1)}</span>
         )}
         {note && <span className="muted image-viewer-note">{note}</span>}
-        <button type="button" className="icon-button" aria-label={t('BackdropPicker.close')} onClick={onClose}>
-          ×
-        </button>
+        <span className="image-viewer-actions">
+          {canReference && <button type="button" className="icon-button" aria-label={t('ImageViewer.referenceImage')} data-tooltip={t('ImageViewer.referenceImage')} disabled={!url || failed || stored.failed || busy !== null} onClick={() => void reference()}><QuoteIcon /></button>}
+          <button type="button" className="icon-button" aria-label={t('ImageViewer.saveAs')} data-tooltip={t('ImageViewer.saveAs')} disabled={!url || failed || stored.failed || busy !== null} onClick={() => void save()}><DownloadIcon /></button>
+          <button type="button" className="icon-button" aria-label={t('BackdropPicker.close')} onClick={onClose}><CloseIcon /></button>
+        </span>
       </header>
+      {(error || busy) && <div className="image-viewer-status" role={error ? 'alert' : 'status'}>{error || t(busy === 'save' ? 'ImageViewer.saving' : 'ImageViewer.referencing')}</div>}
       <div
         ref={stageRef}
         className="image-viewer-stage"
@@ -197,14 +272,15 @@ export function ImageViewer({
         onPointerCancel={() => setDrag(null)}
       >
         {images.length > 1 && (
-          <button type="button" className="image-viewer-step" aria-label={t('ImageViewer.previousImage')} onClick={() => go(-1)}>
+          <button type="button" className="image-viewer-step" data-direction="previous" disabled={index === 0} aria-label={t('ImageViewer.previousImage')} onClick={() => go(-1)}>
             ‹
           </button>
         )}
-        {failed ? (
+        {failed || stored.failed ? (
           <span className="muted">{t('ImageViewer.cannotOpenImageFileDoesNotExistOr')}</span>
         ) : url ? (
           <img
+            key={image.id}
             src={url}
             alt={image.name || imageLabel(image, index, getLocale())}
             draggable={false}
@@ -216,16 +292,24 @@ export function ImageViewer({
             onLoad={(event) => setLoaded({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
             onError={() => setFailed(true)}
             onDoubleClick={toggleActualSize}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              setMenu(menuPoint(event))
+            }}
           />
         ) : (
           <span className="muted">{t('ImageViewer.loading')}</span>
         )}
         {images.length > 1 && (
-          <button type="button" className="image-viewer-step" aria-label={t('ImageViewer.nextImage')} onClick={() => go(1)}>
+          <button type="button" className="image-viewer-step" data-direction="next" disabled={index === images.length - 1} aria-label={t('ImageViewer.nextImage')} onClick={() => go(1)}>
             ›
           </button>
         )}
       </div>
+      {menu && <ContextMenu at={menu} trigger={dialog.current} label={t('ImageViewer.imageActions')} onClose={closeMenu}>
+        <ImageMenuItems image={image} url={url ?? null} conversationId={canReference ? shared.conversationId : undefined} onClose={closeMenu} onReferenced={referenced} onError={setError} />
+      </ContextMenu>}
       <footer className="image-viewer-footer">
         <div className="image-viewer-tools" role="toolbar" aria-label={t('ImageViewer.zoomAndRotate')}>
           <button type="button" className="icon-button" aria-label={t('ImageViewer.zoomOut')} data-tooltip={t('ImageViewer.zoomOut_1114')} disabled={!natural || scale <= MIN_SCALE} onClick={() => zoom(1 / ZOOM_STEP)}>

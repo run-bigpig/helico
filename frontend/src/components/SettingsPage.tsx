@@ -1,4 +1,3 @@
-import { UsageSettings } from './UsageSettings'
 import { getLocale, localized, messageSearchText, t, tr, useLocale } from '../i18n'
 import type { BrowserSite, BrowserStatus, WireUsage } from '@helico/protocol'
 import { useEffect, useId, useMemo, useRef, useState, type ReactElement } from 'react'
@@ -11,6 +10,7 @@ import { ProjectColorPicker } from './ProjectColorPicker'
 import { ProjectIcon } from './ProjectIcon'
 import { TitleEditor } from './TitleEditor'
 import { UNATTENDED_LABEL } from '../schedules'
+import { usePullRequestsSupported } from '../pull-requests'
 import { askConfirm } from '../confirm-dialog'
 import { modeLabel } from './ChatOptionsBar'
 import { detectedAgents, useInstalledAgents } from '../installed-agents'
@@ -34,11 +34,10 @@ import {
   ChatIcon,
   ContrastIcon,
   FolderIcon,
-  GaugeIcon,
   GlobeIcon,
   ArrowUpIcon,
   PlugIcon,
-  CloudIcon,
+  ChevronDownIcon,
   PersonIcon,
   DownloadIcon,
   PuzzleIcon,
@@ -46,6 +45,7 @@ import {
   SearchIcon,
   SparkIcon,
   LockIcon,
+  MoreIcon,
   BoltIcon,
   RobotIcon,
   PulseIcon,
@@ -57,6 +57,7 @@ import { McpSettingsSection } from './McpSettingsSection'
 import { SessionImportSettings } from './SessionImportSettings'
 import { ArchivedConversationSettings } from './ArchivedConversationSettings'
 import { ModelProviderSettings } from './ModelProviderSettings'
+import { ImageGenerationSettings } from './ImageGenerationSettings'
 import { AgentAccountSettings } from './AgentAccountSettings'
 import { CopyButton } from './CopyButton'
 import { checkStatusText, GIT_INSTALL_HINT } from '../environment-text'
@@ -72,35 +73,36 @@ import { ProjectConfigDialog, projectConfigSummary } from './ProjectConfigDialog
 import { useOccludesBrowser } from '../browser-occlusion'
 import { UpdateSettings } from './UpdateNotice'
 import { PetSettings } from './PetSettings'
-import { AppearanceSettings } from './AppearanceSettings'
+import { APPEARANCE_TABS, AppearanceSettings } from './AppearanceSettings'
 import { KeyboardShortcutSettings } from './KeyboardShortcutSettings'
 import './settings-page.css'
 
 function NotificationSettings() {
   const notifications = usePreferences((s) => s.notifications)
   const island = usePreferences((s) => s.island)
+  const showIsland = canShowIsland()
   // Kept up always only where there is an island to keep: macOS.
   const islandOptions: { value: Preferences['island']; label: string }[] = [
     { value: 'off', label: t('SettingsPage.islandOff') },
     { value: 'requests', label: t('SettingsPage.islandWhenNeeded') },
-    ...(canShowIsland() ? [{ value: 'always' as const, label: t('SettingsPage.always') }] : [])
+    ...(showIsland ? [{ value: 'always' as const, label: t('SettingsPage.always') }] : [])
   ]
   return (
     <>
-      {canNotify() && (
+      {canNotify() && <SettingsGroup>
         <SettingsRow
           label={t('SettingsPage.systemNotifications')}
           description={t('SettingsPage.whenTheWindowIsInTheBackgroundNotify')}
           control={(labelId) => <Toggle labelId={labelId} checked={notifications} onChange={(next) => setPreference('notifications', next)} />}
         />
-      )}
-      {canShowRequestPopup() && (
+      </SettingsGroup>}
+      {canShowRequestPopup() && <SettingsGroup>
         <SettingsRow
-          label={t('SettingsPage.islandLabel')}
-          description={t('SettingsPage.islandDescription')}
+          label={t(showIsland ? 'SettingsPage.islandLabel' : 'SettingsPage.requestPopupLabel')}
+          description={showIsland ? `${t('SettingsPage.requestPopupDescription')} ${t('SettingsPage.islandAlwaysDescription')}` : t('SettingsPage.requestPopupDescription')}
           control={(labelId) => <Segmented labelId={labelId} value={island} options={islandOptions} onChange={(next) => setPreference('island', next)} />}
         />
-      )}
+      </SettingsGroup>}
     </>
   )
 }
@@ -126,12 +128,15 @@ function QuickModelPicker({ agent }: { agent: AgentKind }) {
       <AgentIcon agent={agent} />
       <span className="quick-model-agent">{agentLabel(agent)}</span>
       <ChatPicker
+        appearance="model"
+        showDescriptions={false}
         label={t('SettingsPage.modelForQuickTasks', { value1: agentLabel(agent) })}
         value={picked}
         placeholder={t('SettingsPage.automatic_1569')}
         placement="below"
         align="end"
         options={options}
+        search={options.length > 7 ? { label: t('ChatPicker.searchModels'), empty: t('ChatPicker.noMatchingModels') } : undefined}
         onChange={(value) => {
           const { [agent]: _gone, ...rest } = usePreferences.getState().quickModels
           setPreference('quickModels', value ? { ...rest, [agent]: value } : rest)
@@ -154,8 +159,13 @@ function TranslationRows() {
       <SettingsRow
         label={t('SettingsPage.translateTo')}
         description={t('SettingsPage.aTranslateButtonAppearsWhenAReplyIs')}
-        control={(labelId) => (
-          <Segmented labelId={labelId} value={to} options={TRANSLATE_LANGUAGES.map((value) => ({ value, label: LANGUAGE_NAMES[value] }))} onChange={(next) => setPreference('translateTo', next)} />
+        control={() => (
+          <ChatPicker label={t('SettingsPage.translateTo')} value={to} placeholder={LANGUAGE_NAMES[to]} placement="below" align="end" size="large"
+            options={TRANSLATE_LANGUAGES.map((value) => ({ value, label: LANGUAGE_NAMES[value] }))}
+            onChange={(next) => {
+              const language = TRANSLATE_LANGUAGES.find((value) => value === next)
+              if (language) setPreference('translateTo', language)
+            }} />
         )}
       />
       <SettingsRow
@@ -187,18 +197,20 @@ function BrowserRows() {
   const openOnTab = usePreferences((s) => s.openBrowserOnTab)
   return (
     <>
-      <SettingsRow
-        label={t('BrowserSidePanel.browser')}
-        description={t('SettingsPage.agentOpensScreenshotsAndInteractsWithPagesIn')}
-        control={() => <span className="muted">{browserStatusText(status)}</span>}
-      />
-      <SettingsRow
-        label={t('SettingsPage.showBrowserAutomaticallyWhenAgentOpensAPage')}
-        description={t('SettingsPage.whenOffClickOpenOnThePageCard')}
-        control={(labelId) => (
-          <Toggle labelId={labelId} checked={openOnTab} onChange={(next) => setPreference('openBrowserOnTab', next)} />
-        )}
-      />
+      <SettingsGroup title={t('SettingsPage.browserStatusAndDisplay')}>
+        <SettingsRow
+          label={t('BrowserSidePanel.browser')}
+          description={t('SettingsPage.agentOpensScreenshotsAndInteractsWithPagesIn')}
+          control={() => <span className="muted">{browserStatusText(status)}</span>}
+        />
+        <SettingsRow
+          label={t('SettingsPage.showBrowserAutomaticallyWhenAgentOpensAPage')}
+          description={t('SettingsPage.whenOffClickOpenOnThePageCard')}
+          control={(labelId) => (
+            <Toggle labelId={labelId} checked={openOnTab} onChange={(next) => setPreference('openBrowserOnTab', next)} />
+          )}
+        />
+      </SettingsGroup>
       <AlwaysAllowedSites />
     </>
   )
@@ -208,38 +220,36 @@ function BrowserRows() {
 function AlwaysAllowedSites() {
   const rpc = useCore((s) => s.rpc)
   const supported = rpc?.features.includes('browser-sites') ?? false
-  const [sites, setSites] = useState<BrowserSite[] | null>(null)
+  const [sites, setSites] = useState<BrowserSite[] | 'failed' | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const [removing, setRemoving] = useState<string | null>(null)
   useEffect(() => {
-    if (!supported) return
-    void perform((rpc) => rpc.call('browser.sites', {})).then((list) => list && setSites(list))
-  }, [rpc, supported])
+    if (!rpc || !supported) return
+    let live = true
+    setSites(null)
+    void rpc.call('browser.sites', {}).then((list) => { if (live) setSites(list) }, () => { if (live) setSites('failed') })
+    return () => { live = false }
+  }, [rpc, supported, attempt])
   if (!supported) return null
   const forget = async (host: string) => {
-    if (await perform((rpc) => rpc.call('browser.forgetSite', { host }))) setSites((current) => current?.filter((site) => site.host !== host) ?? null)
+    if (removing) return
+    setRemoving(host)
+    try {
+      if (await perform((connection) => connection.call('browser.forgetSite', { host }))) {
+        setSites((current) => Array.isArray(current) ? current.filter((site) => site.host !== host) : current)
+      }
+    } finally { setRemoving(null) }
   }
   return (
-    <>
-      <SettingsRow
-        label={t('SettingsPage.alwaysAllowedSites')}
-        description={t('SettingsPage.alwaysAllowedSitesDescription')}
-        control={() => sites?.length === 0 ? <span className="muted">{t('SettingsPage.noAlwaysAllowedSites')}</span> : null}
-      />
-      {sites?.map((site) => (
-        <SettingsRow
-          key={site.host}
-          label={site.host}
+    <SettingsGroup title={t('SettingsPage.alwaysAllowedSites')} icon={<GlobeIcon />}>
+      <p className="settings-note">{t('SettingsPage.alwaysAllowedSitesDescription')}</p>
+      {sites === 'failed' ? <div className="settings-card-actions">
+        <span role="status">{t('SettingsPage.browserSitesFailed')}</span>
+        <button type="button" className="button" onClick={() => setAttempt(attempt + 1)}>{t('AutoInvestigation.retry')}</button>
+      </div> : sites === null || sites.length === 0 ? <p className="settings-empty" role="status">{t(sites === null ? 'DashboardPanel.loading' : 'SettingsPage.noAlwaysAllowedSites')}</p>
+        : sites.map((site) => <SettingsRow key={site.host} label={<span className="settings-full-value">{site.host}</span>}
           description={t('SettingsPage.siteAllowedAgo', { ago: agoText(site.allowedAt) })}
-          control={() => <button type="button" className="button small" onClick={() => void forget(site.host)}>{t('SettingsPage.removeSite')}</button>}
-        />
-      ))}
-    </>
-  )
-}
-
-function AgentSettings() {
-  return (
-    <SettingsGroup>
-      <InstalledAgentsSettings />
+          control={() => <button type="button" className="button small" disabled={removing !== null} onClick={() => void forget(site.host)}>{t('SettingsPage.removeSite')}</button>} />)}
     </SettingsGroup>
   )
 }
@@ -288,7 +298,7 @@ function RunSettings() {
           )}
         />
       )}
-      {concurrency && perAgentOpen && found.map((agent) => (
+      {concurrency && perAgentOpen && <div className="settings-entry-panel per-agent-limits">{found.map((agent) => (
         <SettingsRow
           key={agent}
           label={t('SettingsPage.concurrency', { value1: agentLabel(agent) })}
@@ -296,7 +306,7 @@ function RunSettings() {
             <Stepper labelId={labelId} value={concurrency[agent] ?? 6} min={1} max={50} unit={t('SettingsPage.items')} onChange={(count) => void setChatSettings({ agentConcurrency: { [agent]: count } })} />
           )}
         />
-      ))}
+      ))}</div>}
       {awakeSupported && awake && (
         <SettingsRow
           label={t('SettingsPage.keepComputerAwake')}
@@ -380,9 +390,8 @@ function RunPermissionSettings() {
   )
 }
 
-function ConversationSettings() {
+function ConversationSettings({ tab, onTabChange }: SettingsBodyProps) {
   const archive = useConversationArchiveSupported()
-  const [tab, setTab] = useState<'general' | 'archived'>('general')
   const tabLabel = useId()
   const shown = archive && tab === 'archived' ? 'archived' : 'general'
   return (
@@ -390,13 +399,13 @@ function ConversationSettings() {
       {archive && (
         <div className="settings-section-tabs">
           <span id={tabLabel} hidden>{t('sidebar.conversations')}</span>
-          <Segmented labelId={tabLabel} value={shown} onChange={setTab} options={[
+          <Segmented labelId={tabLabel} value={shown} onChange={onTabChange} options={[
             { value: 'general', label: t('ConversationSettings.general') },
             { value: 'archived', label: t('ConversationSettings.archived') }
           ]} />
         </div>
       )}
-      {shown === 'archived' ? <ArchivedConversationSettings /> : <ConversationGeneralSettings />}
+      {shown === 'archived' ? <SettingsGroup><ArchivedConversationSettings /></SettingsGroup> : <ConversationGeneralSettings />}
     </>
   )
 }
@@ -405,57 +414,72 @@ function ConversationGeneralSettings() {
   const chatSettings = useCore((s) => s.chatSettings)
   const promptSuggestions = useCore((s) => s.rpc?.features.includes('prompt-suggestions') ?? false)
   const installed = useInstalledAgents()
+  const showReplySettings = chatSettings && (promptSuggestions || chatSettings.userTodos !== undefined)
+  const pullRequests = usePullRequestsSupported()
+  const showOrganization = pullRequests || chatSettings?.titleNaming !== undefined
+    || chatSettings?.autoArchiveDays !== undefined || chatSettings?.worktreeCleanDays !== undefined
   return (
     <>
-      {promptSuggestions && chatSettings && (
-        <SettingsRow
-          label={t('SettingsPage.suggestNextStepsAfterEachTurn')}
-          description={t('SettingsPage.predictYourNextMessageInGrayAfterEach')}
-          control={(labelId) => (
-            <Toggle labelId={labelId} checked={chatSettings.promptSuggestions} onChange={(next) => void setChatSettings({ promptSuggestions: next })} />
-          )}
-        />
+      {showReplySettings && (
+        <SettingsGroup title={t('SettingsPage.replyAndTodos')}>
+          {promptSuggestions && <SettingsRow
+            label={t('SettingsPage.suggestNextStepsAfterEachTurn')}
+            description={t('SettingsPage.predictYourNextMessageInGrayAfterEach')}
+            control={(labelId) => (
+              <Toggle labelId={labelId} checked={chatSettings.promptSuggestions} onChange={(next) => void setChatSettings({ promptSuggestions: next })} />
+            )}
+          />}
+          {chatSettings.userTodos !== undefined && <SettingsRow
+            label={t('SettingsPage.trackToDos')}
+            description={t('SettingsPage.agentRecordsThingsYouNeedToDoLater')}
+            control={(labelId) => (
+              <Toggle labelId={labelId} checked={chatSettings.userTodos ?? true} onChange={(next) => void setChatSettings({ userTodos: next })} />
+            )}
+          />}
+        </SettingsGroup>
       )}
-      {chatSettings?.userTodos !== undefined && (
-        <SettingsRow
-          label={t('SettingsPage.trackToDos')}
-          description={t('SettingsPage.agentRecordsThingsYouNeedToDoLater')}
-          control={(labelId) => (
-            <Toggle labelId={labelId} checked={chatSettings.userTodos ?? true} onChange={(next) => void setChatSettings({ userTodos: next })} />
-          )}
-        />
+      {showOrganization && (
+        <SettingsGroup title={t('SettingsPage.conversationOrganization')}>
+          <TitleNamingSettings />
+          <AutoArchiveSettings />
+          <WorktreeCleanSettings />
+          <PullRequestSettings />
+        </SettingsGroup>
       )}
-      <TitleNamingSettings />
-      <AutoArchiveSettings />
-      <WorktreeCleanSettings />
-      <PullRequestSettings />
-      <TranslationRows />
-      <SettingsRow
-        label={t('SettingsPage.modelForQuickTasks_1609')}
-        description={t('SettingsPage.useThisAgentSModelForTranslationCommit')}
-        control={() => (
-          <span className="quick-models">
-            {installed.map((agent) => <QuickModelPicker key={agent} agent={agent} />)}
-          </span>
+      <SettingsGroup title={t('SettingsPage.translation')}>
+        <TranslationRows />
+        {installed.length > 0 && (
+          <details className="settings-disclosure conversation-quick-models">
+            <summary>{t('SettingsPage.modelForQuickTasks_1609')}</summary>
+            <p>{t('SettingsPage.useThisAgentSModelForTranslationCommit')}</p>
+            <div className="quick-models">{installed.map((agent) => <QuickModelPicker key={agent} agent={agent} />)}</div>
+          </details>
         )}
-      />
+      </SettingsGroup>
     </>
   )
 }
 
 function ProjectSettings() {
   const connected = useCore((s) => s.connection === 'connected')
-  const [projects, setProjects] = useState<string[] | null>(null)
+  const rpc = useCore((s) => s.rpc)
+  const [projects, setProjects] = useState<string[] | 'failed' | null>(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    if (connected) {
-      void perform((rpc) => rpc.call('projects.recent', {})).then((recent) => setProjects(recent ?? []))
-    }
-  }, [connected])
+    if (!connected || !rpc) return
+    let current = true
+    setProjects(null)
+    void rpc.call('projects.recent', {}).then(
+      (recent) => { if (current) setProjects(recent) },
+      () => { if (current) setProjects('failed') }
+    )
+    return () => { current = false }
+  }, [connected, rpc, attempt])
 
   const forget = async (projectPath: string) => {
     if (await perform((rpc) => rpc.call('projects.forget', { path: projectPath }))) {
-      setProjects((current) => current?.filter((entry) => entry !== projectPath) ?? null)
+      setProjects((current) => Array.isArray(current) ? current.filter((entry) => entry !== projectPath) : current)
     }
   }
 
@@ -465,13 +489,19 @@ function ProjectSettings() {
   if (projects === null) {
     return <p className="settings-empty">{t('DashboardPanel.loading')}</p>
   }
+  if (projects === 'failed') {
+    return <div className="settings-loading" role="status">
+      <p>{t('SettingsPage.projectsLoadFailed')}</p>
+      <button type="button" className="button" onClick={() => setAttempt((count) => count + 1)}>{t('AutoInvestigation.retry')}</button>
+    </div>
+  }
   if (projects.length === 0) {
     return <p className="settings-empty">{t('SettingsPage.noRecentProjectsProjectsAddedToTasksOr')}</p>
   }
   return (
     <>
-      <p className="settings-note">{t('SettingsPage.projectConfigurationIsStoredInHelicoProjectJson')}</p>
-      <ul className="settings-project-list">
+      <p className="settings-note">{t('SettingsPage.recentProjectsNote')}</p>
+      <ul className="settings-project-list settings-recent-projects">
         {projects.map((projectPath) => <ProjectRow key={projectPath} projectPath={projectPath} onForget={() => void forget(projectPath)} />)}
       </ul>
     </>
@@ -486,6 +516,11 @@ function ProjectRow({ projectPath, onForget }: { projectPath: string; onForget: 
   const [editing, setEditing] = useState(false)
   const [reads, setReads] = useState(0)
   const [renaming, setRenaming] = useState(false)
+  const [showMore, setShowMore] = useState(false)
+  const detailsId = useId()
+  const more = useRef<HTMLButtonElement>(null)
+  const edit = useRef<HTMLButtonElement>(null)
+  const name = projectName(projectPath)
   useEffect(() => {
     if (!rpc || !editable) return
     let current = true
@@ -496,20 +531,31 @@ function ProjectRow({ projectPath, onForget }: { projectPath: string; onForget: 
     return () => { current = false }
   }, [rpc, editable, projectPath, reads])
   return (
-    <li className="settings-project">
-      <ProjectIcon path={projectPath} />
-      {renaming
-        ? <TitleEditor title={projectName(projectPath)} label={t('ConversationList.projectName')} maxLength={MAX_PROJECT_NAME} onSave={(name) => renameProject(projectPath, name)} onDone={() => setRenaming(false)} />
-        : <span className="settings-project-name">{projectName(projectPath)}</span>}
-      <span className="settings-project-path mono" title={projectPath}>
-        {projectPath}
-      </span>
-      {summary && <span className="settings-project-config muted">{summary}</span>}
-      <ProjectColorPicker path={projectPath} />
-      <button type="button" className="button" onClick={() => setRenaming(true)}>{t('ConversationActions.rename')}</button>
-      {editable && <button type="button" className="button" onClick={() => setEditing(true)}>{t('ProjectConfigDialog.projectConfiguration')}</button>}
-      <button type="button" className="button" onClick={onForget}>{t('ChatQuoteCards.remove')}</button>
-      {editing && <ProjectConfigDialog projectPath={projectPath} onClose={() => setEditing(false)} onSaved={() => setReads((count) => count + 1)} />}
+    <li className="settings-project settings-recent-project">
+      <div className="settings-recent-project-identity">
+        <ProjectIcon path={projectPath} />
+        <div className="settings-recent-project-name" onKeyDown={(event) => {
+          if (renaming && (event.key === 'Escape' || (event.key === 'Enter' && !event.nativeEvent.isComposing))) more.current?.focus()
+        }}>
+          {renaming
+            ? <TitleEditor title={name} label={t('ConversationList.projectName')} maxLength={MAX_PROJECT_NAME} onSave={(name) => renameProject(projectPath, name)}
+              onDone={() => setRenaming(false)} />
+            : <span className="settings-project-name" title={name}>{name}</span>}
+          <span className="settings-project-path mono" title={projectPath}>{projectPath}</span>
+          {summary && <span className="settings-project-config muted">{summary}</span>}
+        </div>
+      </div>
+      {editable && <button ref={edit} type="button" className="button" onClick={() => setEditing(true)}>{t('ProjectConfigDialog.projectConfiguration')}</button>}
+      <button ref={more} type="button" className="icon-button settings-project-more" aria-label={t('SettingsPage.manageProject', { name })}
+        aria-expanded={showMore} aria-controls={detailsId} onClick={() => setShowMore(!showMore)}><MoreIcon /></button>
+      <div id={detailsId} className="settings-project-more-actions" hidden={!showMore}>
+        <div className="settings-inline-actions">
+          <ProjectColorPicker path={projectPath} />
+          <button type="button" className="button" onClick={() => { setShowMore(false); setRenaming(true) }}>{t('ConversationActions.rename')}</button>
+          <button type="button" className="button ghost" onClick={onForget}>{t('SettingsPage.removeRecentProject')}</button>
+        </div>
+      </div>
+      {editing && <ProjectConfigDialog projectPath={projectPath} onClose={() => { setEditing(false); edit.current?.focus() }} onSaved={() => setReads((count) => count + 1)} />}
     </li>
   )
 }
@@ -518,35 +564,43 @@ function ProjectRow({ projectPath, onForget }: { projectPath: string; onForget: 
 function DebugSettings() {
   const rpc = useCore((s) => s.rpc)
   const wireLog = useCore((s) => s.chatSettings?.wireLog ?? false)
-  const [usage, setUsage] = useState<WireUsage | null>(null)
+  const [usage, setUsage] = useState<WireUsage | 'failed' | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [clearing, setClearing] = useState(false)
+  const [feedback, setFeedback] = useState<'success' | 'failed' | null>(null)
   useEffect(() => {
     if (!rpc) return
     let current = true
-    void rpc.call('debug.wireUsage', {}).then((found) => { if (current) setUsage(found) }, () => {})
+    void rpc.call('debug.wireUsage', {}).then((found) => { if (current) setUsage(found) }, () => { if (current) setUsage('failed') })
     return () => { current = false }
-  }, [rpc, wireLog])
+  }, [rpc, wireLog, attempt])
   const clear = async () => {
     if (!rpc || clearing) return
     setClearing(true)
-    const left = await perform((connection) => connection.call('debug.clearWire', {}))
-    if (left) setUsage(left)
-    setClearing(false)
+    try {
+      if (!await askConfirm({ message: t('SettingsPage.confirmClearWire'), confirm: t('SettingsPage.deleteAll'), danger: true })) return
+      setFeedback(null)
+      const left = await perform((connection) => connection.call('debug.clearWire', {}))
+      if (left) setUsage(left)
+      setFeedback(left ? 'success' : 'failed')
+    } finally { setClearing(false) }
   }
+  const count = usage && usage !== 'failed' ? t('SettingsPage.segmentsTotal', { value1: usage.files, value2: formatBytes(usage.bytes) }) : null
   return (
     <>
-      <SettingsRow
-        label={t('SettingsPage.recordRawAgentTraffic')}
-        description={t('SettingsPage.recordEveryIncomingAndOutgoingLineIncludingStderr')}
-        control={(labelId) => <Toggle labelId={labelId} checked={wireLog} onChange={(next) => void setChatSettings({ wireLog: next })} />}
-      />
-      <SettingsRow
-        label={t('SettingsPage.alreadyRecorded')}
-        description={t('SettingsPage.storedInHelicoSessionsSessionWireUpTo', { value1: usage ? t('SettingsPage.segmentsTotal', { value1: usage.files, value2: formatBytes(usage.bytes) }) : '' })}
-        control={() => (
-          <button type="button" className="button" disabled={clearing || !usage || usage.files === 0} onClick={() => void clear()}>{t('SettingsPage.deleteAll')}</button>
-        )}
-      />
+      <SettingsGroup>
+        <SettingsRow label={t('SettingsPage.recordRawAgentTraffic')} description={t('SettingsPage.recordEveryIncomingAndOutgoingLineIncludingStderr')}
+          control={(labelId) => <Toggle labelId={labelId} checked={wireLog} onChange={(next) => void setChatSettings({ wireLog: next })} />} />
+      </SettingsGroup>
+      <SettingsGroup title={t('SettingsPage.alreadyRecorded')}>
+        <p className="settings-note">{t('SettingsPage.storedInHelicoSessionsSessionWireUpTo', { value1: '' })}</p>
+        <div className="settings-card-actions">
+          <span role="status">{count ?? t(usage === 'failed' ? 'SettingsPage.debugUsageFailed' : 'DashboardPanel.loading')}</span>
+          {usage === 'failed' ? <button type="button" className="button" onClick={() => setAttempt(attempt + 1)}>{t('AutoInvestigation.retry')}</button>
+            : <button type="button" className="button" disabled={clearing || !usage?.files} onClick={() => void clear()}>{t('SettingsPage.deleteAll')}</button>}
+        </div>
+        {feedback && <p className={`settings-note${feedback === 'failed' ? ' warning' : ''}`} role="status">{t(feedback === 'success' ? 'SettingsPage.wireCleared' : 'SettingsPage.wireClearFailed')}</p>}
+      </SettingsGroup>
     </>
   )
 }
@@ -584,36 +638,37 @@ function AboutSettings() {
   useEffect(() => {
     void appVersion().then((running) => { if (running) setVersion(running) })
   }, [])
+  const searchPath = useCore((s) => s.environment?.searchPath)
   return (
     <>
-      <SettingsRow label={t('SettingsPage.desktopVersion')} control={() => <span className="mono">{version}</span>} />
-      <UpdateSettings />
-      <SettingsRow label={t('SettingsPage.protocolVersion')} control={() => <span className="mono">{PROTOCOL_VERSION}</span>} />
-      <SettingsRow
-        label="helico core"
-        control={() => (
-          <span className="connection" data-state={connection}>
-            <span className="connection-dot" aria-hidden="true" />
-            {CONNECTION_TEXT[connection]}
-          </span>
-        )}
-      />
-      <GitRow />
+      <UpdateSettings version={version} />
+      <details className="settings-disclosure update-diagnostics">
+        <summary>{t('SettingsPage.systemDiagnostics')}</summary>
+        <SettingsGroup>
+          <SettingsRow label={t('SettingsPage.protocolVersion')} control={() => <span className="mono">{PROTOCOL_VERSION}</span>} />
+          <SettingsRow label="Helico Core" control={() => <span className="connection" data-state={connection}>
+            <span className="connection-dot" aria-hidden="true" />{CONNECTION_TEXT[connection]}
+          </span>} />
+          <GitRow />
+          {Boolean(searchPath?.length) && <SettingsRow label="PATH" description={<span className="mono settings-full-value">{searchPath?.join(' · ')}</span>}
+            control={() => <CopyButton text={searchPath?.join('\n') ?? ''} label={t('CopyButton.copy')} />} />}
+        </SettingsGroup>
+      </details>
     </>
   )
 }
 
-type Section = {
-  id: string
+type SettingsBodyProps = { tab?: string; onTabChange: (tab: string) => void }
+type SettingsDestination = { id: string; title: string; keywords: readonly string[] }
+
+type Section = SettingsDestination & {
   group: string
-  title: string
   description: string
-  keywords: readonly string[]
   Icon: () => ReactElement
-  Body: () => ReactElement
   // Its body is titled cards of its own (SettingsGroup), not rows for the page to put in one.
   grouped?: true
-}
+  tabs?: readonly SettingsDestination[]
+} & ({ Body: (props: SettingsBodyProps) => ReactElement } | { source: SourceDescriptor })
 
 const SECTIONS: readonly Section[] = localized(() => ([
   {
@@ -621,40 +676,11 @@ const SECTIONS: readonly Section[] = localized(() => ([
     group: t('SettingsPage.interface'),
     title: t('SettingsPage.appearance'),
     description: t('SettingsPage.colorsChatAndTerminalDisplay'),
-    keywords: [t('MarkdownTheme.reading'), 'Markdown', 'md', t('MarkdownTheme.title'), 'language', 'locale', 'English', '简体中文', '语言', t('language.interfaceLanguage'), t('SettingsPage.theme'), t('SettingsPage.light'), t('SettingsPage.dark'), t('SettingsPage.system'), t('SettingsPage.colors'), t('SettingsPage.palette'), t('SettingsPage.terminal'), t('SettingsPage.code'), t('SettingsPage.fontSize'), t('SettingsPage.font'), t('SettingsPage.lineHeight'), t('SettingsPage.prompt'), 'zsh', t('SettingsPage.chat'), t('SettingsPage.width'), t('SettingsPage.fullWidth'), t('FileSource.fold'), t('ModelBreakdown.turns'), t('SettingsPage.worked'), t('SettingsPage.chineseFont'), t('SettingsControls.resetToDefault_1523'), t('CjkFontPicker.default')],
+    keywords: [t('SettingsPage.system'), t('SettingsPage.code'), t('SettingsControls.resetToDefault_1523'), t('CjkFontPicker.default')],
+    tabs: APPEARANCE_TABS,
     Icon: ContrastIcon,
     Body: AppearanceSettings,
     grouped: true
-  },
-  {
-    id: 'pet',
-    group: t('SettingsPage.interface'),
-    title: t('Pet.title'),
-    description: t('Pet.description'),
-    keywords: ['pet', 'pets', 'mascot', 'butterfly', '袖蝶', '宠物', '吉祥物', '翅膀', 'custom', 'sprite', '自定义', '素材', '规范', t('Pet.size'), t('Pet.activity'), t('Pet.createYourOwn')],
-    Icon: SparkIcon,
-    Body: PetSettings,
-    grouped: true
-  },
-  {
-    id: 'usage',
-    group: t('SettingsPage.interface'),
-    title: t('SettingsPage.usageQuota'),
-    description: t('SettingsPage.agentSubscriptionQuotaInTheStatusBar'),
-    keywords: [t('SettingsPage.statusBar'), t('SettingsPage.quota'), t('SettingsPage.percentage'), t('SettingsPage.used'), t('SettingsPage.remaining'), t('SettingsPage.reset'), t('SettingsPage.serviceWideReset'), t('SettingsPage.announcement'), 'limitreset', ...AGENT_KINDS],
-    Icon: GaugeIcon,
-    Body: UsageSettings,
-    grouped: true
-  },
-  {
-    // In Electron only: a plain browser has no dock icon and nothing to click back to.
-    id: 'notifications',
-    group: t('SettingsPage.interface'),
-    title: t('SettingsPage.notifications'),
-    description: t('SettingsPage.howToNotifyYouWhenAgentsNeedYou'),
-    keywords: [t('SettingsPage.notifications'), t('SettingsPage.alert'), t('SettingsPage.badge'), 'dock', t('SettingsPage.foreground'), t('chatTools.wait'), t('SettingsPage.confirm'), t('SettingsPage.finished'), t('SettingsPage.unexpectedExit'), t('SettingsPage.popup'), t('SettingsPage.card'), t('SettingsPage.top'), t('SettingsPage.approval'), t('approvalChoiceText.allow')],
-    Icon: BellIcon,
-    Body: NotificationSettings
   },
   {
     id: 'keyboard-shortcuts',
@@ -667,13 +693,45 @@ const SECTIONS: readonly Section[] = localized(() => ([
     grouped: true
   },
   {
+    // A plain browser cannot offer the desktop's native notifications or request popup.
+    id: 'notifications',
+    group: t('SettingsPage.interface'),
+    title: t('SettingsPage.notifications'),
+    description: t('SettingsPage.howToNotifyYouWhenAgentsNeedYou'),
+    keywords: [t('SettingsPage.notifications'), t('SettingsPage.alert'), t('SettingsPage.badge'), 'dock', t('SettingsPage.foreground'), t('chatTools.wait'), t('SettingsPage.confirm'), t('SettingsPage.finished'), t('SettingsPage.unexpectedExit'), t('SettingsPage.popup'), t('SettingsPage.card'), t('SettingsPage.top'), t('SettingsPage.approval'), t('approvalChoiceText.allow')],
+    Icon: BellIcon,
+    Body: NotificationSettings,
+    grouped: true
+  },
+  {
+    id: 'pet',
+    group: t('SettingsPage.interface'),
+    title: t('Pet.title'),
+    description: t('Pet.description'),
+    keywords: ['pet', 'pets', 'mascot', 'butterfly', '袖蝶', '宠物', '吉祥物', '翅膀', 'custom', 'sprite', '自定义', '素材', t('Pet.size'), t('Pet.activity')],
+    Icon: SparkIcon,
+    Body: PetSettings,
+    grouped: true
+  },
+  {
     id: 'agents',
     group: t('AgentProfiles.title'),
     title: t('SettingsPage.localAgents'),
     description: t('SettingsPage.installationSignInAndDefaultsForAgentExecution'),
-    keywords: ['agent', '本机 Agent', 'Local Agents', '编程智能体', 'coding agents', t('ConversationList.agent'), t('SettingsPage.local'), t('InstalledAgentsSettings.installed'), t('AgentPicker.notInstalled'), t('SettingsPage.install'), t('SettingsPage.signIn'), t('SettingsPage.version'), t('SettingsPage.scan'), t('SettingsPage.environment'), t('SettingsPage.check'), 'path', t('SettingsPage.notFound'), t('RoutinesSection.enable'), t('SettingsPage.disable'), ...AGENT_KINDS],
+    keywords: [
+      'agent', '本机 Agent', 'Local Agents', '编程智能体', 'coding agents', 'path', 'limitreset',
+      t('ConversationList.agent'), t('SettingsPage.local'),
+      t('InstalledAgentsSettings.installed'), t('AgentPicker.notInstalled'),
+      t('SettingsPage.install'), t('SettingsPage.signIn'), t('SettingsPage.version'),
+      t('SettingsPage.scan'), t('SettingsPage.environment'), t('SettingsPage.check'),
+      t('SettingsPage.notFound'), t('RoutinesSection.enable'), t('SettingsPage.disable'),
+      t('SettingsPage.usageQuota'), t('SettingsPage.quota'), t('SettingsPage.percentage'),
+      t('SettingsPage.used'), t('SettingsPage.remaining'), t('SettingsPage.reset'),
+      t('SettingsPage.serviceWideReset'), t('SettingsPage.announcement'),
+      t('UsageAnalytics.automation'), ...AGENT_KINDS
+    ],
     Icon: RobotIcon,
-    Body: AgentSettings,
+    Body: InstalledAgentsSettings,
     grouped: true
   },
   {
@@ -692,7 +750,8 @@ const SECTIONS: readonly Section[] = localized(() => ([
     description: t('SupportSettings.description'),
     keywords: [t('ProjectStar.title'), t('SupportSettings.share'), t('SupportSettings.copyShare'), t('SettingsPage.projectWebsite'), t('SupportSettings.feedback'), 'star', 'GitHub', 'share', 'feedback', 'support', 'issues'],
     Icon: ChatIcon,
-    Body: SupportSettings
+    Body: SupportSettings,
+    grouped: true
   },
   {
     id: 'about',
@@ -701,7 +760,8 @@ const SECTIONS: readonly Section[] = localized(() => ([
     description: t('SettingsPage.versionsUpdatesConnectionAndGit'),
     keywords: ['about', '关于', t('SettingsPage.version'), t('AppUpdate.checkNow'), t('AppUpdate.automatic'), t('AppUpdate.prerelease'), t('SettingsPage.protocol'), t('SettingsPage.connection'), 'core', 'git', t('SettingsPage.environment')],
     Icon: ArrowUpIcon,
-    Body: AboutSettings
+    Body: AboutSettings,
+    grouped: true
   }
 ]))
 
@@ -737,11 +797,12 @@ const CONVERSATION_SECTION: Section = localized(() => ({
     t('SettingsPage.chinese'), t('SettingsPage.english'), 'english', t('SettingsPage.japanese'),
     t('SettingsPage.korean'), t('SettingsPage.autoTranslate'), t('SettingsPage.original'),
     t('SettingsPage.translation'), t('AgentModelPicker.model'), t('SettingsPage.quick'),
-    t('ConversationBranches.commitMessage'), t('DiscussionView.summary'), 'haiku',
-    t('ConversationSettings.archived'), t('ArchivedConversationSettings.title'), t('ChatCommandSettings.delete')
+    t('ConversationBranches.commitMessage'), t('DiscussionView.summary'), 'haiku'
   ],
+  tabs: [{ id: 'archived', title: t('ConversationSettings.archived'), keywords: [t('ArchivedConversationSettings.title'), t('ChatCommandSettings.delete'), 'archive', '归档'] }],
   Icon: ChatIcon,
-  Body: ConversationSettings
+  Body: ConversationSettings,
+  grouped: true
 }))
 
 // On a core that keeps them: the user's own slash commands; it follows 会话.
@@ -780,16 +841,10 @@ const MCP_SECTION: Section = localized(() => ({
   grouped: true
 }))
 
-// On a core that keeps them: the agents' accounts and switching between them; it follows 外部智能体.
-const ACCOUNTS_SECTION: Section = localized(() => ({
+const ACCOUNTS_TAB: SettingsDestination = localized(() => ({
   id: 'accounts',
-  group: t('AgentProfiles.title'),
   title: t('AgentAccounts.title'),
-  description: t('AgentAccounts.description'),
-  keywords: [t('AgentAccounts.title'), 'account', 'login', t('AgentAccounts.signIn'), t('AgentAccounts.autoSwitch'), 'quota', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'claude', 'codex'],
-  Icon: PersonIcon,
-  Body: AgentAccountSettings,
-  grouped: true
+  keywords: ['account', 'login', t('AgentAccounts.signIn'), t('AgentAccounts.autoSwitch'), 'quota', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'claude', 'codex']
 }))
 
 // On a core that reads them: sessions the agents ran in a terminal, taken in as conversations; it follows 聊天命令.
@@ -803,19 +858,52 @@ const SESSION_IMPORT_SECTION: Section = localized(() => ({
   Body: SessionImportSettings
 }))
 
-// On a core that keeps them: third-party coding plans agents can run on; it follows 账号.
-const MODEL_PROVIDERS_SECTION: Section = localized(() => ({
+const MODEL_PROVIDERS_TAB: SettingsDestination = localized(() => ({
   id: 'model-providers',
-  group: t('AgentProfiles.title'),
   title: t('SettingsPage.modelProviders'),
-  description: t('SettingsPage.modelProvidersDescription'),
-  keywords: [t('SettingsPage.modelProviders'), 'provider', 'api key', 'key', t('ModelProviderSettings.plan'), 'coding plan', '火山', 'volcengine', 'ark', 'glm', '智谱', 'z.ai', 'kimi', 'minimax', 'anthropic', 'openai', ...AGENT_KINDS],
-  Icon: CloudIcon,
-  Body: ModelProviderSettings,
+  keywords: [t('SettingsPage.modelProviders'), '服务商', 'provider', 'api', 'key', t('ModelProviderSettings.plan'), 'coding plan', '火山', 'volcengine', 'ark', 'glm', '智谱', 'z.ai', 'kimi', 'minimax', 'anthropic', 'openai', ...AGENT_KINDS]
+}))
+
+function AuthenticationSettings({ tab, onTabChange }: SettingsBodyProps) {
+  const accounts = useAccountsSupported()
+  const providers = useModelProvidersSupported()
+  const label = useId()
+  const shown = providers && (!accounts || tab === 'model-providers') ? 'model-providers' : 'accounts'
+  return <>
+    {accounts && providers && <div className="settings-section-tabs">
+      <span id={label} hidden>{t('AuthenticationPicker.label')}</span>
+      <Segmented labelId={label} value={shown} onChange={onTabChange} options={[
+        { value: ACCOUNTS_TAB.id, label: ACCOUNTS_TAB.title },
+        { value: MODEL_PROVIDERS_TAB.id, label: MODEL_PROVIDERS_TAB.title }
+      ]} />
+    </div>}
+    {shown === 'model-providers' ? <ModelProviderSettings /> : <AgentAccountSettings />}
+  </>
+}
+
+const AUTHENTICATION_SECTION: Section = localized(() => ({
+  id: 'authentication',
+  group: t('AgentProfiles.title'),
+  title: t('AuthenticationPicker.manage'),
+  description: t('SettingsPage.authenticationDescription'),
+  keywords: ['账号', '账户', 'API', '服务商', 'account', 'provider', 'authentication'],
+  Icon: PersonIcon,
+  Body: AuthenticationSettings,
   grouped: true
 }))
 
 // On a core that keeps a wire log: whether it does, and what it holds.
+const IMAGE_GENERATION_SECTION: Section = localized(() => ({
+  id: 'image-generation',
+  group: t('AgentProfiles.title'),
+  title: t('ImageGeneration.title'),
+  description: t('ImageGeneration.description'),
+  keywords: ['helico-image', 'image', '生图', '修图', 'gpt-image', 'New API'],
+  Icon: SparkIcon,
+  grouped: true,
+  Body: ImageGenerationSettings
+}))
+
 const DEBUG_SECTION: Section = localized(() => ({
   id: 'debug',
   group: t('ChatFontPicker.other'),
@@ -823,7 +911,8 @@ const DEBUG_SECTION: Section = localized(() => ({
   description: t('SettingsPage.rawDataExchangedBetweenHelicoAndAgents'),
   keywords: [t('SettingsPage.debug'), 'debug', t('Inspector.rawData'), t('SettingsPage.logs'), 'log', 'stdout', 'stderr', 'stdin', 'json', t('SettingsPage.protocol'), t('SettingsPage.traffic'), 'wire'],
   Icon: BugIcon,
-  Body: DebugSettings
+  Body: DebugSettings,
+  grouped: true
 }))
 
 // The user's local notes, on a core that hands them to agents; it sits before the browser.
@@ -834,7 +923,8 @@ const KNOWLEDGE_SECTION: Section = localized(() => ({
   description: t('SettingsPage.connectAMarkdownFolderOrObsidianVaultSo'),
   keywords: [t('SettingsPage.knowledgeBase'), 'obsidian', 'vault', t('SettingsPage.notes'), t('DiscussionView.summary'), t('SettingsPage.records'), 'markdown', t('SettingsPage.wikilinks'), t('SettingsPage.integrations')],
   Icon: BookIcon,
-  Body: KnowledgeBaseSettings
+  Body: KnowledgeBaseSettings,
+  grouped: true
 }))
 
 // The browser helico hosts for chat agents, where core offers one; it follows the task sources.
@@ -845,7 +935,8 @@ const BROWSER_SECTION: Section = localized(() => ({
   description: t('SettingsPage.builtInBrowserUsedByAgents'),
   keywords: [t('BrowserSidePanel.browser'), 'chromium', t('SettingsPage.webPages'), t('chatTools.screenshot'), t('SettingsPage.install'), t('SettingsPage.panel'), t('SettingsPage.integrations')],
   Icon: GlobeIcon,
-  Body: BrowserRows
+  Body: BrowserRows,
+  grouped: true
 }))
 
 // How much stored images take, and sweeping those nothing refers to; on a core that sweeps them.
@@ -856,10 +947,11 @@ const STORAGE_SECTION: Section = localized(() => ({
   description: t('StorageSettings.description'),
   keywords: ['storage', 'disk', 'attachments', 'images', 'clean', '存储', '空间', '附件', '图片', '清理', '磁盘'],
   Icon: ArchiveIcon,
-  Body: StorageSettings
+  Body: StorageSettings,
+  grouped: true
 }))
 
-// On a Windows build that can run its backend in WSL: this machine or a distro; it follows 存储.
+// On a Windows build that can run its backend in WSL: this machine or a distro.
 const BACKEND_LOCATION_SECTION: Section = localized(() => ({
   id: 'backend-location',
   group: t('ChatFontPicker.other'),
@@ -882,16 +974,6 @@ const PLUGINS_SECTION: Section = localized(() => ({
 }))
 
 // One section per task source, from what its provider declares; they sit before 关于.
-const SOURCE_BODIES = new WeakMap<SourceDescriptor, () => ReactElement>()
-
-function sourceBody(source: SourceDescriptor): () => ReactElement {
-  const known = SOURCE_BODIES.get(source)
-  if (known) return known
-  const Body = () => <SourceSettingsSection source={source} />
-  SOURCE_BODIES.set(source, Body)
-  return Body
-}
-
 function sourceSections(sources: readonly SourceDescriptor[]): Section[] {
   return sources.map((source) => ({
     id: settingsSectionOf(source.provider),
@@ -900,12 +982,30 @@ function sourceSections(sources: readonly SourceDescriptor[]): Section[] {
     description: t('SettingsPage.syncIssuesAssignedToYouInToThe', { value1: source.name }),
     keywords: [source.name, source.provider, 'token', t('SettingsPage.signIn'), t('InboxEntry.inbox_1125'), 'issue', 'bug', t('SettingsPage.integrations'), ...source.settings.map((field) => field.label)],
     Icon: () => <SourceIcon provider={source.provider} />,
-    Body: sourceBody(source)
+    source,
+    grouped: true
   }))
 }
 
-function matches(section: Section, needle: string): boolean {
-  return [section.title, section.description, ...section.keywords].some((text) => messageSearchText(text).toLowerCase().includes(needle))
+type SettingsResult = { section: Section; tab?: SettingsDestination }
+
+function matches(terms: readonly string[], needle: string): boolean {
+  return terms.some((term) => messageSearchText(term).toLowerCase().includes(needle))
+}
+
+function settingsResults(sections: readonly Section[], needle: string): SettingsResult[] {
+  return sections.flatMap<SettingsResult>((section) => {
+    if (!needle || section.title.toLowerCase() === needle) return [{ section }]
+    const tabs = section.tabs?.filter((tab) => matches([tab.title, ...tab.keywords], needle)) ?? []
+    if (tabs.length) return tabs.map((tab) => ({ section, tab }))
+    return matches([section.title, section.description, ...section.keywords], needle) ? [{ section }] : []
+  }).sort((left, right) => {
+    const rank = ({ section, tab }: SettingsResult) => {
+      if ((tab?.title ?? section.title).toLowerCase() === needle) return 0
+      return tab ? 1 : 2
+    }
+    return rank(left) - rank(right)
+  })
 }
 
 export function SettingsPage() {
@@ -913,6 +1013,11 @@ export function SettingsPage() {
   const locale = useLocale((state) => state.locale)
   const sidebarWidth = usePreferences((p) => p.sidebarWidth)
   const content = useRef<HTMLElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const currentNav = useRef<HTMLButtonElement>(null)
+  const categoryToggle = useRef<HTMLButtonElement>(null)
+  const search = useRef<HTMLInputElement>(null)
+  const navigationId = useId()
   const sources = useCore((s) => s.sources)
   const plugins = useCore((s) => s.rpc?.features.includes('plugins') ?? false)
   const browser = useBrowserSupported()
@@ -921,7 +1026,9 @@ export function SettingsPage() {
   const skills = useSkillsSupported()
   const mcp = useMcpServersSupported()
   const sessionImport = useSessionImportSupported()
+  const archive = useConversationArchiveSupported()
   const modelProviders = useModelProvidersSupported()
+  const imageGeneration = useCore((s) => s.rpc?.features.includes('image-cli') ?? false)
   const accounts = useAccountsSupported()
   const chatCommands = useChatCommandsSupported()
   const wireLog = useWireLogSupported()
@@ -929,67 +1036,160 @@ export function SettingsPage() {
   const permissions = usePermissionSettingsShown()
   const backendLocation = useBackendLocationShown()
   const sections = useMemo(() => {
-    // 更新 leads the final utility pages; 调试 sits last, after every section a user visits by choice.
-    const update = SECTIONS.filter((section) => section.id === 'about')
-    const support = SECTIONS.filter((section) => section.id === 'support')
-    const own = SECTIONS.filter((section) => section.id !== 'about' && section.id !== 'support' && (section.id !== 'notifications' || canNotify() || canShowRequestPopup()))
-      .flatMap((section) => (section.id === 'agents' ? [
-        section, ...(accounts ? [ACCOUNTS_SECTION] : []), ...(modelProviders ? [MODEL_PROVIDERS_SECTION] : []), ...(run || permissions ? [RUN_PERMISSIONS_SECTION] : []),
-        CONVERSATION_SECTION, ...(chatCommands ? [CHAT_COMMANDS_SECTION] : []), ...(sessionImport ? [SESSION_IMPORT_SECTION] : []),
-        ...(skills ? [SKILLS_SECTION] : []), ...(mcp ? [MCP_SECTION] : [])
-      ] : [section]))
-    return [...own, ...(plugins ? [PLUGINS_SECTION] : []), ...sourceSections(sources ?? []), ...(knowledge ? [KNOWLEDGE_SECTION] : []), ...(browser ? [BROWSER_SECTION] : []), ...update, ...(storage ? [STORAGE_SECTION] : []), ...(backendLocation ? [BACKEND_LOCATION_SECTION] : []), ...support, ...(wireLog ? [DEBUG_SECTION] : [])]
-  }, [sources, browser, storage, knowledge, skills, mcp, sessionImport, accounts, modelProviders, chatCommands, wireLog, plugins, run, permissions, backendLocation, locale])
+    // Daily work comes first, then agent setup, extensions, integrations and appearance.
+    // Backend maintenance and support remain at the end, with debugging last.
+    return [
+      { ...CONVERSATION_SECTION, tabs: archive ? CONVERSATION_SECTION.tabs : undefined },
+      ...SECTIONS.filter((section) => section.id === 'projects'),
+      ...(chatCommands ? [CHAT_COMMANDS_SECTION] : []),
+      ...(sessionImport ? [SESSION_IMPORT_SECTION] : []),
+      ...SECTIONS.filter((section) => section.id === 'agents'),
+      ...(accounts || modelProviders ? [{ ...AUTHENTICATION_SECTION, tabs: [
+        ...(accounts ? [ACCOUNTS_TAB] : []), ...(modelProviders ? [MODEL_PROVIDERS_TAB] : [])
+      ] }] : []),
+      ...(imageGeneration ? [IMAGE_GENERATION_SECTION] : []),
+      ...(run || permissions ? [RUN_PERMISSIONS_SECTION] : []),
+      ...(skills ? [SKILLS_SECTION] : []),
+      ...(mcp ? [MCP_SECTION] : []),
+      ...(plugins ? [PLUGINS_SECTION] : []),
+      ...sourceSections(sources ?? []),
+      ...(knowledge ? [KNOWLEDGE_SECTION] : []),
+      ...(browser ? [BROWSER_SECTION] : []),
+      ...SECTIONS.filter((section) => section.group === t('SettingsPage.interface')
+        && (section.id !== 'notifications' || canNotify() || canShowRequestPopup())),
+      ...(backendLocation ? [BACKEND_LOCATION_SECTION] : []),
+      ...(storage ? [STORAGE_SECTION] : []),
+      ...SECTIONS.filter((section) => section.id === 'about'),
+      ...SECTIONS.filter((section) => section.id === 'support'),
+      ...(wireLog ? [DEBUG_SECTION] : [])
+    ]
+  }, [sources, browser, storage, knowledge, skills, mcp, sessionImport, archive, accounts, modelProviders, imageGeneration, chatCommands, wireLog, plugins, run, permissions, backendLocation, locale])
   const requestedId = useCore((state) => state.settingsSection)
-  const activeId = requestedId === 'run' ? 'permissions' : requestedId ?? SECTIONS[0]?.id ?? ''
+  const authenticationTab = requestedId === 'accounts' || requestedId === 'model-providers' ? requestedId : undefined
+  let activeId = requestedId ?? sections[0]?.id ?? ''
+  if (authenticationTab) activeId = 'authentication'
+  if (activeId === 'run') activeId = 'permissions'
+  if (activeId === 'usage') activeId = 'agents'
   const [query, setQuery] = useState('')
-  useEffect(() => { setQuery('') }, [activeId])
+  const [narrowOpen, setNarrowOpen] = useState(false)
+  const [tab, setTab] = useState<{ sectionId: string; id: string } | null>(null)
+  const focusHeading = useRef(false)
+  useEffect(() => {
+    setQuery('')
+    setNarrowOpen(false)
+    setTab((current) => current?.sectionId === activeId ? current : null)
+  }, [activeId])
   const needle = query.trim().toLowerCase()
-  const visible = needle ? sections.filter((section) => matches(section, needle)) : sections
-  // While searching, stay on the chosen section if it still matches, else show the first match.
-  const active = visible.find((section) => section.id === activeId) ?? visible[0]
-  const groups = [...new Set(visible.map((section) => section.group))]
-  useEffect(() => { content.current?.scrollTo({ top: 0 }) }, [active?.id])
+  const active = sections.find((section) => section.id === activeId) ?? sections[0]
+  const activeTab = active?.id === 'authentication' && authenticationTab ? authenticationTab : tab?.sectionId === active?.id ? tab?.id : undefined
+  const results = settingsResults(sections, needle)
+  const groups = [...new Set(results.map(({ section }) => section.group))]
+  const body = active && ('source' in active
+    ? <SourceSettingsSection key={active.source.provider} source={active.source} />
+    : <active.Body tab={activeTab} onTabChange={(id) => {
+      if (active.id === 'authentication') setSettingsOpen(true, id)
+      else setTab({ sectionId: active.id, id })
+    }} />)
+
+  useEffect(() => {
+    content.current?.scrollTo({ top: 0 })
+  }, [active?.id, activeTab])
+
+  useEffect(() => { if (narrowOpen) search.current?.focus() }, [narrowOpen])
+
+  useEffect(() => {
+    if (!needle) currentNav.current?.scrollIntoView({ block: 'nearest' })
+    if (focusHeading.current) {
+      focusHeading.current = false
+      heading.current?.focus({ preventScroll: true })
+    }
+  }, [narrowOpen, needle, active?.id])
+
+  const closeNavigation = () => {
+    setNarrowOpen(false)
+    setQuery('')
+    categoryToggle.current?.focus({ preventScroll: true })
+  }
+
+  const select = ({ section, tab }: SettingsResult) => {
+    setSettingsOpen(true, section.id)
+    setTab(tab ? { sectionId: section.id, id: tab.id } : null)
+    if (narrowOpen && categoryToggle.current?.offsetWidth) closeNavigation()
+    else {
+      setNarrowOpen(false)
+      setQuery('')
+      if (active?.id === section.id) heading.current?.focus({ preventScroll: true })
+      else focusHeading.current = true
+    }
+  }
 
   return (
     <div className="settings">
-      <aside className="settings-nav" aria-label={t('SettingsPage.settingsCategories')} style={{ '--sidebar-width': `${sidebarWidth}px` }}>
+      <aside className="settings-nav" aria-label={t('SettingsPage.settingsCategories')} data-picker-open={narrowOpen || undefined} style={{ '--sidebar-width': `${sidebarWidth}px` }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || event.nativeEvent.isComposing || (!narrowOpen && !query)) return
+          event.preventDefault()
+          event.stopPropagation()
+          if (narrowOpen && categoryToggle.current?.offsetWidth) closeNavigation()
+          else {
+            setNarrowOpen(false)
+            setQuery('')
+            search.current?.focus()
+          }
+        }}>
         <div className="settings-nav-top">
           <h1>{t('StatusBar.settings')}</h1>
           <button type="button" className="settings-back" onClick={() => setSettingsOpen(false)}>{tr('SettingsPage.back', { value1: <ArrowLeftIcon /> })}</button>
         </div>
-        <div className="settings-search">
-          <SearchIcon />
-          <input
-            className="input"
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('SettingsPage.searchSettings')}
-            aria-label={t('SettingsPage.searchSettings')}
-          />
+        <button ref={categoryToggle} type="button" className="settings-category-toggle" aria-expanded={narrowOpen} aria-controls={navigationId}
+          onClick={() => narrowOpen ? closeNavigation() : setNarrowOpen(true)}>
+          {active && <active.Icon />}
+          <span>{active?.title ?? t('SettingsPage.settingsCategories')}</span>
+          <ChevronDownIcon />
+        </button>
+        <div id={navigationId} className="settings-nav-picker">
+          <div className="settings-search">
+            <SearchIcon />
+            <input
+              className="input"
+              ref={search}
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t('SettingsPage.searchSettings')}
+              aria-label={t('SettingsPage.searchSettings')}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing && needle && results[0]) {
+                  event.preventDefault()
+                  select(results[0])
+                }
+              }}
+            />
+          </div>
+          <nav className="settings-groups">
+            {groups.map((group) => (
+              <div key={group} className="settings-group">
+                <p className="settings-group-title">{group}</p>
+                {results
+                  .filter(({ section }) => section.group === group)
+                  .map(({ section, tab }) => (
+                    <button
+                      key={tab ? `${section.id}/${tab.id}` : section.id}
+                      ref={!needle && section.id === active?.id ? currentNav : undefined}
+                      type="button"
+                      className="settings-nav-item"
+                      aria-current={section.id === active?.id && (!tab || tab.id === activeTab) ? 'page' : undefined}
+                      onClick={() => select({ section, tab })}
+                    >
+                      <section.Icon />
+                      <span>{section.title}{tab && <> <span className="settings-nav-separator" aria-hidden="true">›</span> {tab.title}</>}</span>
+                    </button>
+                  ))}
+              </div>
+            ))}
+            {results.length === 0 && <p className="settings-search-empty" role="status">{t('SettingsPage.noSettingsFoundFor', { value1: query.trim() })}</p>}
+          </nav>
         </div>
-        <nav className="settings-groups">
-          {groups.map((group) => (
-            <div key={group} className="settings-group">
-              <p className="settings-group-title">{group}</p>
-              {visible
-                .filter((section) => section.group === group)
-                .map((section) => (
-                  <button
-                    key={section.id}
-                    type="button"
-                    className="settings-nav-item"
-                    aria-current={section.id === active?.id ? 'page' : undefined}
-                    onClick={() => { useCore.setState({ settingsSection: section.id }); setQuery('') }}
-                  >
-                    <section.Icon />
-                    {section.title}
-                  </button>
-                ))}
-            </div>
-          ))}
-        </nav>
         <footer className="settings-nav-footer"><span>Helico</span><span>v{packageJson.version}</span></footer>
       </aside>
 
@@ -999,18 +1199,12 @@ export function SettingsPage() {
           {active ? (
             <section aria-labelledby={`settings-${active.id}`}>
               <header className="settings-section-header">
-                <h2 id={`settings-${active.id}`}>{active.title}</h2>
+                <h2 id={`settings-${active.id}`} ref={heading} tabIndex={-1}>{active.title}</h2>
                 <p>{active.description}</p>
               </header>
-              {active.grouped ? <active.Body /> : (
-                <div className="settings-card">
-                  <active.Body />
-                </div>
-              )}
+              {active.grouped ? body : <div className="settings-card">{body}</div>}
             </section>
-          ) : (
-            <div className="settings-none" role="status"><SearchIcon /><p>{tr('SettingsPage.noSettingsFoundFor', { value1: query.trim() })}</p><button type="button" className="button" onClick={() => setQuery('')}>{t('SettingsPage.clearSearch')}</button></div>
-          )}
+          ) : null}
         </div>
       </main>
     </div>

@@ -42,17 +42,19 @@ type sourceInstance struct {
 	Instance          string                 `json:"instance"`
 	Enabled           bool                   `json:"enabled"`
 	Settings          map[string]string      `json:"settings"`
+	ToolScopes        []string               `json:"toolScopes,omitempty"`
 	Credential        credentialStatus       `json:"credential"`
 	AutoInvestigation *AutoInvestigationInfo `json:"autoInvestigation,omitempty"`
 	ready             bool
 }
 
 type Descriptor struct {
-	Provider     string                       `json:"provider"`
-	Name         string                       `json:"name"`
-	Settings     []json.RawMessage            `json:"settings"`
-	Instances    []sourceInstance             `json:"instances"`
-	InboxFilters *protocol.SourceInboxFilters `json:"inboxFilters,omitempty"`
+	Provider      string                       `json:"provider"`
+	Name          string                       `json:"name"`
+	HasWriteTools bool                         `json:"hasWriteTools,omitempty"`
+	Settings      []json.RawMessage            `json:"settings"`
+	Instances     []sourceInstance             `json:"instances"`
+	InboxFilters  *protocol.SourceInboxFilters `json:"inboxFilters,omitempty"`
 }
 
 type settingField struct {
@@ -193,7 +195,7 @@ func (s *Service) CredentialsFor(ctx context.Context, id string) []InstanceCrede
 }
 
 func (s *Service) describe(ctx context.Context, provider plugins.Source, config configFile) Descriptor {
-	result := Descriptor{Provider: provider.ID, Name: provider.Name, InboxFilters: provider.InboxFilters, Settings: provider.Settings, Instances: []sourceInstance{}}
+	result := Descriptor{Provider: provider.ID, Name: provider.Name, InboxFilters: provider.InboxFilters, HasWriteTools: slices.ContainsFunc(provider.Tools, func(tool plugin.Tool) bool { return tool.Access == "write" }), Settings: provider.Settings, Instances: []sourceInstance{}}
 	instances := []instanceConfig{}
 	if _, found := config.find(provider.ID, defaultInstance); !found {
 		instances = append(instances, instanceConfig{
@@ -209,9 +211,9 @@ func (s *Service) describe(ctx context.Context, provider plugins.Source, config 
 	for _, instance := range instances {
 		values := defaults(provider)
 		maps.Copy(values, instance.Settings)
-		_, status, _ := s.credential(ctx, provider, instance.Instance)
+		credential, status, _ := s.credential(ctx, provider, instance.Instance)
 		_, valid := configured(config, provider, Ref{provider.ID, instance.Instance})
-		info := sourceInstance{Instance: instance.Instance, Enabled: instance.Enabled, Settings: values, Credential: status,
+		info := sourceInstance{Instance: instance.Instance, Enabled: instance.Enabled, Settings: values, Credential: status, ToolScopes: instance.ToolGrant.allowed(provider, values, credential),
 			ready: valid && instance.Enabled && status.Configured}
 		if s.automatic != nil {
 			auto := s.automatic.Info(ctx, Ref{provider.ID, instance.Instance})
@@ -260,12 +262,12 @@ func (s *Service) SaveSettings(ctx context.Context, update SettingsUpdate) (Desc
 			return Descriptor{}, &plugin.Problem{Code: "invalid-settings", Message: "missing source setting: " + field.Key}
 		}
 	}
-	for key, value := range normalized {
-		if !allowed[key] || len([]rune(value)) > 4000 {
+	for _, value := range normalized {
+		if len([]rune(value)) > 4000 {
 			return Descriptor{}, errors.New("unexpected normalized source setting")
 		}
 	}
-	if err := s.saveConfig(ctx, provider, update, normalized); err != nil {
+	if err := s.saveConfig(ctx, provider, update, normalized, allowed); err != nil {
 		return Descriptor{}, err
 	}
 	config, err := readConfig(s.home)
@@ -278,7 +280,7 @@ func (s *Service) SaveSettings(ctx context.Context, update SettingsUpdate) (Desc
 	return s.describe(ctx, provider, config), nil
 }
 
-func (s *Service) saveConfig(ctx context.Context, provider plugins.Source, update SettingsUpdate, values map[string]string) error {
+func (s *Service) saveConfig(ctx context.Context, provider plugins.Source, update SettingsUpdate, values map[string]string, allowed map[string]bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -308,6 +310,18 @@ func (s *Service) saveConfig(ctx context.Context, provider plugins.Source, updat
 			break
 		}
 	}
+	// A plugin can retire a field while still reading earlier settings.
+	for key, value := range values {
+		if !allowed[key] {
+			old, exists := previous.Settings[key]
+			if !exists || value != old {
+				return errors.New("unexpected normalized source setting")
+			}
+			if rebound {
+				delete(values, key)
+			}
+		}
+	}
 	var record *store.CredentialRecord
 	if rebound {
 		record, err = s.credentials.Get(update.Provider, update.Instance)
@@ -321,6 +335,9 @@ func (s *Service) saveConfig(ctx context.Context, provider plugins.Source, updat
 		}
 	}
 	next := instanceConfig{Provider: update.Provider, Instance: update.Instance, Enabled: enabled, Settings: values}
+	if !rebound {
+		next.ToolGrant = previous.ToolGrant
+	}
 	if err := config.save(s.home, next); err != nil {
 		if record != nil {
 			return errors.Join(err, s.credentials.Set(update.Provider, update.Instance, record))
@@ -335,15 +352,35 @@ func (s *Service) Disconnect(ref Ref) error {
 	if _, err := s.provider(ref.Provider); err != nil {
 		return err
 	}
-	s.mu.Lock()
-	err := s.credentials.Set(ref.Provider, ref.Instance, nil)
-	if err == nil {
-		s.reset(ref)
-	}
-	s.mu.Unlock()
+	err := s.disconnect(ref)
 	if err == nil {
 		s.changed()
 		s.NotifyInbox(ref)
 	}
 	return err
+}
+
+func (s *Service) disconnect(ref Ref) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	config, err := readConfig(s.home)
+	if err != nil {
+		return err
+	}
+	instance, found := config.find(ref.Provider, ref.Instance)
+	record, err := s.credentials.Get(ref.Provider, ref.Instance)
+	if err != nil {
+		return err
+	}
+	if err := s.credentials.Set(ref.Provider, ref.Instance, nil); err != nil {
+		return err
+	}
+	if found && instance.ToolGrant != nil {
+		instance.ToolGrant = nil
+		if err := config.save(s.home, instance); err != nil {
+			return errors.Join(err, s.credentials.Set(ref.Provider, ref.Instance, record))
+		}
+	}
+	s.reset(ref)
+	return nil
 }

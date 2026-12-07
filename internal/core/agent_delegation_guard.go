@@ -108,7 +108,7 @@ func (s *Server) agentCallWriterBusy(ctx context.Context, parent store.Conversat
 func (s *Server) guardAgentCallConversation(ctx context.Context, conversation store.Conversation, method string) error {
 	if conversation.ParentConversationID != nil {
 		switch method {
-		case "conversations.send", "conversations.retryTurn", "conversations.setOption", "conversations.setAccount", "conversations.sendQueued",
+		case "conversations.send", "conversations.retryTurn", "conversations.setOption", "conversations.setModel", "conversations.sendQueued",
 			"conversations.cancelQueued", "conversations.interrupt", "conversations.stop", "conversations.stopBackground",
 			"conversations.handoff", "conversations.setAdditionalProjects":
 			return protocol.Reject("agent-call-managed", "请在主会话管理委派")
@@ -124,7 +124,7 @@ func (s *Server) guardAgentCallConversation(ctx context.Context, conversation st
 		return nil
 	}
 	switch method {
-	case "conversations.continue", "conversations.send", "conversations.retryTurn", "conversations.sendQueued", "conversations.setAdditionalProjects", "conversations.setAccount":
+	case "conversations.continue", "conversations.send", "conversations.retryTurn", "conversations.sendQueued", "conversations.setAdditionalProjects", "conversations.setModel":
 		writing, err := s.delegationWriterInRoots(ctx, conversation, "")
 		if err != nil {
 			return err

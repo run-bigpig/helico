@@ -20,7 +20,7 @@ import (
 )
 
 var backendPrograms = []string{
-	"helico-core", "helico-daemon", "helico-helper", "helico-channel-gateway", "helico-mcp",
+	"helico-core", "helico-daemon", "helico-helper", "helico-channel-gateway", "helico-mcp", "helico-image",
 }
 
 func main() {

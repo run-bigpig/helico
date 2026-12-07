@@ -5,6 +5,9 @@ import (
 	"net"
 	"net/url"
 	"strconv"
+	"strings"
+
+	"github.com/Masterminds/semver/v3"
 )
 
 const (
@@ -14,7 +17,17 @@ const (
 )
 
 // AppVersion may be set by a release build using -ldflags -X.
-var AppVersion = "1.0.0-beta"
+var AppVersion = "1.0.0-stable"
+
+// ParseAppVersion compares the stable release suffix as a final SemVer release.
+func ParseAppVersion(value string) (*semver.Version, error) {
+	version, err := semver.StrictNewVersion(strings.TrimPrefix(value, "v"))
+	if err != nil || version.Prerelease() != "stable" {
+		return version, err
+	}
+	stable, err := version.SetPrerelease("")
+	return &stable, err
+}
 
 type CoreEndpoint struct {
 	Port            int    `json:"port"`

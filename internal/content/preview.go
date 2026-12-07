@@ -145,7 +145,16 @@ func (pages *PluginPages) servePreview(response http.ResponseWriter, request *ht
 	own := "http://" + pages.authority + "/preview/" + id + "/"
 	header := response.Header()
 	header.Set("Content-Type", contentType)
-	header.Set("Access-Control-Allow-Origin", "null")
+	// Sandboxed previews have an opaque origin. The desktop renderer also
+	// needs to read the bytes of displayed images for chat attachments.
+	origin := "null"
+	if strings.HasPrefix(contentType, "image/") {
+		header.Add("Vary", "Origin")
+		if requested := request.Header.Get("Origin"); desktopOrigin(requested) {
+			origin = requested
+		}
+	}
+	header.Set("Access-Control-Allow-Origin", origin)
 	header.Set("Content-Security-Policy", "default-src 'none'; sandbox allow-scripts; style-src "+own+
 		" 'unsafe-inline'; img-src "+own+" data: blob:; font-src "+own+" data:; script-src "+own+
 		" 'unsafe-inline'; media-src "+own+" data: blob:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'")

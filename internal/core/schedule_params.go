@@ -157,6 +157,9 @@ func parseRoutinePatch(fields map[string]json.RawMessage, create bool, issues *t
 			if model := raw["model"]; len(model) > 0 {
 				target.Model = issues.text(model, []any{"target", "model"}, 1, 200, true)
 			}
+			if provider := raw["modelProvider"]; len(provider) > 0 {
+				target.ModelProvider = new(issues.format(provider, []any{"target", "modelProvider"}, catalogProviderID, "regex"))
+			}
 			if effort := raw["effort"]; len(effort) > 0 {
 				target.Effort = issues.text(effort, []any{"target", "effort"}, 1, 200, true)
 			}

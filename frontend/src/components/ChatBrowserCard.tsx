@@ -40,7 +40,7 @@ function BrowserShot({ image, onOpen }: { image: NonNullable<ToolItem['images']>
   const url = useImageUrl(useNearView(frame) ? image.id : '')
   const cropped = useCropped(frame, image.height / image.width)
   return (
-    <button ref={frame} type="button" className="chat-browser-shot" data-cropped={cropped || undefined} style={{ aspectRatio: `${image.width} / ${image.height}` }} aria-label={cropped ? t('ChatBrowserCard.viewFullPageScreenshot') : t('ChatBrowserCard.viewScreenshot')} onClick={onOpen}>
+    <button ref={frame} type="button" className="chat-browser-shot" data-image-id={image.id} data-cropped={cropped || undefined} style={{ aspectRatio: `${image.width} / ${image.height}` }} aria-label={cropped ? t('ChatBrowserCard.viewFullPageScreenshot') : t('ChatBrowserCard.viewScreenshot')} onClick={onOpen}>
       {url && <img src={url} alt="" draggable={false} />}
       {cropped && <span className="chat-browser-shot-more">{t('ChatBrowserCard.fullPageScreenshotClickToView')}</span>}
     </button>
@@ -56,7 +56,7 @@ function FileShot({ path }: { path: string }) {
   if (missing) return <p className="chat-tool-io chat-file-shot-missing muted">{tr('ChatBrowserCard.imageIsNoLongerAvailable', { path: path })}</p>
   return (
     <>
-      <button type="button" className="chat-browser-shot chat-file-shot" aria-label={t('ChatBrowserCard.viewImage', { path: path })} onClick={() => setViewing(true)}>
+      <button type="button" className="chat-browser-shot chat-file-shot" data-file-path={path} aria-label={t('ChatBrowserCard.viewImage', { path: path })} onClick={() => setViewing(true)}>
         <img src={src} alt="" draggable={false} onError={() => setMissing(true)} />
       </button>
       {viewing && src && <LocalImageViewer images={[{ path, src }]} index={0} onIndex={() => {}} onClose={() => setViewing(false)} />}

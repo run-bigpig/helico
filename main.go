@@ -39,12 +39,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if slices.Contains(os.Args[1:], "--activate-installed-update") {
-		if err := backend.ActivateInstalledCore(context.Background(), home); err != nil {
-			log.Printf("Activate installed Go core: %v", err)
-		}
-	}
-	core := backend.NewDesktopBackend(home)
+	core := backend.NewDesktopBackend(home, slices.Contains(os.Args[1:], "--activate-installed-update"))
 	downloads := system.DownloadsDirectory()
 	if acceptanceBuild {
 		downloads = filepath.Join(home, "downloads")
@@ -76,6 +71,7 @@ func main() {
 	theme := &windows.Theme{}
 	notices, revealMain := system.NewNotices()
 	requestPopup := windows.NewRequestPopup(revealMain)
+	desktopPet := windows.NewDesktopPet(home, revealMain)
 	pluginPages, stopPluginPages, err := content.NewPluginPages(core)
 	if err != nil {
 		log.Fatal(err)
@@ -104,7 +100,7 @@ func main() {
 			application.NewService(appMenu), application.NewService(theme),
 			application.NewService(files), application.NewService(&system.QR{}),
 			application.NewService(desktop.NewUpdates(home)),
-			application.NewService(notices), application.NewService(requestPopup),
+			application.NewService(notices), application.NewService(requestPopup), application.NewService(desktopPet),
 			application.NewService(pluginPages),
 			application.NewService(desktop.NewBrowserView(browserHost)),
 		},
@@ -112,11 +108,13 @@ func main() {
 		Windows: application.WindowsOptions{
 			WebviewUserDataPath:   filepath.Join(home, "webview"),
 			AdditionalBrowserArgs: acceptanceBrowserArgs(),
+			WndProcInterceptor:    windows.DesktopPetWindowMessage(desktopPet),
 		},
 	})
 	windows.BindAppMenu(app, appMenu)
 	windows.BindTheme(app, theme)
 	windows.BindRequestPopup(app, requestPopup)
+	windows.BindDesktopPet(app, desktopPet)
 	bindAcceptancePopup(app)
 	app.Window.OnCreate(func(created application.Window) {
 		window, ok := created.(*application.WebviewWindow)
@@ -129,8 +127,9 @@ func main() {
 	})
 	createMain := func() {
 		app.Window.NewWithOptions(application.WebviewWindowOptions{
-			Name: "main", Title: protocol.DesktopName, URL: "/", Width: 1280, Height: 820, MinWidth: 900, MinHeight: 600,
+			Name: "main", Title: "", URL: "/", Width: 1280, Height: 820, MinWidth: 900, MinHeight: 600,
 			EnableFileDrop: true,
+			Hidden:         runtime.GOOS == "windows",
 			Mac:            application.MacWindow{TitleBar: application.MacTitleBarHidden},
 			Windows:        application.WindowsWindow{Theme: application.Light},
 		})

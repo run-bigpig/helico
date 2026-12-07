@@ -184,6 +184,10 @@ func (pages *PluginPages) serve(response http.ResponseWriter, request *http.Requ
 	_, _ = response.Write(value)
 }
 
+func desktopOrigin(origin string) bool {
+	return origin == "http://wails.localhost" || origin == "wails://localhost"
+}
+
 func ProtectAppAssets(pages *PluginPages) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
@@ -192,7 +196,7 @@ func ProtectAppAssets(pages *PluginPages) func(http.Handler) http.Handler {
 			if strings.HasPrefix(request.URL.Path, "/wails/") {
 				origin := request.Header.Get("Origin")
 				site := request.Header.Get("Sec-Fetch-Site")
-				if origin != "" && origin != "http://wails.localhost" && origin != "wails://localhost" ||
+				if origin != "" && !desktopOrigin(origin) ||
 					site == "cross-site" || site == "same-site" {
 					http.Error(response, "Forbidden", http.StatusForbidden)
 					return

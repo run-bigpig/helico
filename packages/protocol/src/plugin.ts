@@ -18,14 +18,22 @@ export const PluginPage = z.object({
   icon: z.object({ path: z.string().min(1).max(1024).regex(/^[Mm][MmLlHhVvCcSsQqTtAaZz0-9eE+.,\s-]+$/) }).optional()
 })
 export type PluginPage = z.infer<typeof PluginPage>
+export const PluginAgentTool = z.object({
+  source: SourceId,
+  name: z.string().regex(/^[a-z][a-z0-9_]{0,30}[a-z0-9]$/),
+  description: z.string().min(1).max(500),
+  access: z.enum(['read', 'write']),
+  inputSchema: z.object({ type: z.literal('object') }).passthrough()
+})
+
 export const PluginManifest = z.object({
   id: PluginId,
   version: PluginVersion,
   engines: z.object({ 'helico': z.string().min(1).max(100) }),
   // Plugins from before pages name sources alone; one with neither does nothing.
-  contributes: z.object({ sources: z.array(PluginSource).max(16).default([]), pages: z.array(PluginPage).max(4).default([]) })
+  contributes: z.object({ sources: z.array(PluginSource).max(16).default([]), pages: z.array(PluginPage).max(4).default([]), tools: z.array(PluginAgentTool).max(32).optional() })
     .refine((value) => value.sources.length + value.pages.length > 0),
-  entry: z.object({ runtime: z.literal('node'), main: z.string().min(1).max(240) }),
+  entry: z.object({ runtime: z.enum(['go', 'node']), main: z.string().min(1).max(240) }),
   browserSites: z.array(PluginBrowserSite).max(8).refine((sites) => new Set(sites.map((site) => site.id)).size === sites.length).optional(),
   env: z.array(z.string().regex(/^[A-Z_][A-Z0-9_]*$/)).max(32).default([])
 })
@@ -78,6 +86,7 @@ export const MAX_SOURCE_IMAGE_BYTES = 50 * 1024 * 1024
 const imageSize = (value: string) => value.length / 4 * 3 - (value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0)
 const SourceImage = z.object({
   name: z.string().max(4096),
+  reference: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$/).optional(),
   base64: z.string().max(Math.ceil(MAX_ATTACHMENT_BYTES / 3) * 4)
     .refine((value) => value.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(value) && imageSize(value) <= MAX_ATTACHMENT_BYTES)
 })
@@ -105,7 +114,7 @@ export const pluginMethods = {
   page: { params: z.object({ page: PluginPageId, method: PluginPageMethod, params: z.unknown() }), result: z.object({ result: z.unknown() }) },
   fetch: {
     params: z.object({ source: SourceId, settings: Settings, credential: PluginCredential, key: z.string(), images: z.boolean().optional() }),
-    result: SourceIssue.extend({ markdown: z.string().max(50_000), images: SourceImages.optional(), imagesDeferred: z.number().int().nonnegative().max(1000).optional(), commentState: SourceCommentState.optional() })
+    result: SourceIssue.extend({ markdown: z.string().max(50_000), inlineMarkdown: z.string().max(50_000).optional(), images: SourceImages.optional(), imagesDeferred: z.number().int().nonnegative().max(1000).optional(), commentState: SourceCommentState.optional() })
   }
 } as const
 export type PluginMethod = keyof typeof pluginMethods

@@ -11,7 +11,7 @@ import { agentEntries, helicoEntries, expandPrompt, takesArguments } from '../ch
 import { composeMessage, parseQuotes, setQuotes, useQuotes, type ChatQuote } from '../chat-quotes'
 import { takeDraft } from '../chat-drafts'
 import { messageReferences, shiftMentions, readMentionedText, writeMentionedText } from '../chat-mentions'
-import { saidText, usePlans } from '../chat-state'
+import { isConversationWorking, saidText, usePlans } from '../chat-state'
 import { QuoteCards } from './ChatQuoteCards'
 import { agentLabel } from '../labels'
 import { currentShortcutLabel, isShortcut, recordingShortcut, useShortcutLabel } from '../keyboard-shortcuts'
@@ -23,7 +23,6 @@ import { useChatCommandMenu } from './ChatCommandMenu'
 import { useChatMentionMenu } from './ChatMentionMenu'
 import { MentionField, useMentionedText } from './ChatMentionField'
 import { ChatOptionsBar } from './ChatOptionsBar'
-import { RouteBadge } from './RouteBadge'
 import { HandoffAgentPicker, HandoffModePicker, HandoffModelPicker, useComposerHandoff } from './ChatHandoff'
 import { ChevronDownIcon, ClockIcon, CloseIcon, EnterIcon, PencilIcon, StopIcon } from './icons'
 import { SchedulePicker } from './SchedulePicker'
@@ -36,6 +35,7 @@ import { sendToNewConversation, useReuseConversationSupported } from './Conversa
 import { useInitialMessages } from '../initial-messages'
 import { keepChatDelivery, useChatDeliveries } from '../chat-deliveries'
 import { sendChatDelivery } from '../chat-delivery-send'
+import './chat-runtime.css'
 
 export function sendsMessage(event: KeyboardEvent<HTMLElement>): boolean {
   return !event.repeat && isShortcut('send-message', event.nativeEvent)
@@ -316,7 +316,7 @@ export function ChatComposer({ conversation, state, compact = false }: { convers
   // With only background work left running, the turn is over: a message starts the next one.
   const betweenTurns = running && Boolean(conversation.chat?.betweenTurns)
   const idle = running && (turn === 'idle' || betweenTurns)
-  const working = running && !betweenTurns && (turn === 'running' || turn === 'awaiting')
+  const working = isConversationWorking(conversation)
   // An older core takes a message only between turns.
   const queueable = optionsSupported && working
   const stopped = !running
@@ -511,11 +511,14 @@ export function ChatComposer({ conversation, state, compact = false }: { convers
     <div
       className="chat-input-card"
       {...files.dropProps}
-      data-working={working || starting || undefined}
+      data-working={working || undefined}
       data-awaiting={turn === 'awaiting' || undefined}
       onDragOver={files.onDragOver}
       onDropCapture={files.onDropCapture}
     >
+      {working && <svg className="chat-input-flow" aria-hidden="true" focusable="false">
+        <rect x="0.75" y="0.75" width="calc(100% - 1.5px)" height="calc(100% - 1.5px)" rx="11" pathLength="100" />
+      </svg>}
       {commandMenu.menu}
       {mentionMenu.menu}
       {quotes.length > 0 && <QuoteCards conversationId={id} quotes={quotes} onDone={() => mentionMenu.inputProps.input.current?.focus()} />}
@@ -567,14 +570,13 @@ export function ChatComposer({ conversation, state, compact = false }: { convers
       <div className="chat-options">
         {(imagesSupported || files.picksFiles) && <ChatAddMenu disabled={starting} onAdd={attached.add} onFiles={files.picksFiles ? files.addPicked : undefined} onPickFiles={files.pickLocalFiles} />}
         {!compact && handoff.targets.length > 0 && <HandoffAgentPicker conversationId={id} handoff={handoff} disabled={busy || starting} />}
-        {!compact && !handoff.target && <RouteBadge conversation={conversation} locked />}
         {handingOff ? (
           <>
             <HandoffModePicker conversationId={id} handoff={handoff} />
             <span className="chat-dock-spacer" />
             <HandoffModelPicker conversationId={id} agent={handingOff} />
           </>
-        ) : optionsSupported && state ? <ChatOptionsBar compact={compact} conversation={conversation} state={state} /> : compact ? <HelperStartOptions conversation={conversation} /> : null}
+        ) : optionsSupported && (state || !compact) ? <ChatOptionsBar compact={compact} conversation={conversation} state={state} /> : compact ? <HelperStartOptions conversation={conversation} /> : null}
         {suggestion && suggestionKey && (
           <span className="chat-suggestion-hint" aria-hidden="true">{tr('ChatComposer.useSuggestion', { value1: <kbd>{suggestionKey}</kbd> })}</span>
         )}

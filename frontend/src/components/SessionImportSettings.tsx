@@ -19,6 +19,7 @@ export function SessionImportSettings() {
   const connected = useCore((s) => s.connection === 'connected')
   const [sessions, setSessions] = useState<ExternalSession[] | null>(null)
   const [loading, setLoading] = useState(false)
+  const [scanFailed, setScanFailed] = useState(false)
   const [warnings, setWarnings] = useState<Array<{ agent: AgentKind; message: string }>>([])
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
   const [agent, setAgent] = useState<'all' | AgentKind>('all')
@@ -27,10 +28,12 @@ export function SessionImportSettings() {
   const [hideImported, setHideImported] = useState(true)
   const [busy, setBusy] = useState(false)
   const [imported, setImported] = useState<Conversation[] | null>(null)
+  const [importFailed, setImportFailed] = useState(false)
   const hideLabel = useId()
 
   const load = async () => {
     setLoading(true)
+    setScanFailed(false)
     const found = await perform((rpc) => rpc.call('sessionImports.list', {}))
     setLoading(false)
     if (found) {
@@ -38,7 +41,7 @@ export function SessionImportSettings() {
       setWarnings(found.warnings ?? [])
       // What the guide and the overview offer to go on with must not offer what came in here.
       useExternalSessions.setState({ sessions: found.sessions })
-    }
+    } else setScanFailed(true)
   }
   useEffect(() => { if (connected) void load() }, [connected])
 
@@ -68,6 +71,7 @@ export function SessionImportSettings() {
   // A new pick starts the next import: the last one's result has been seen.
   const toggle = (keys: readonly string[], on: boolean) => {
     setImported(null)
+    setImportFailed(false)
     setChosen((current) => {
       const next = new Set(current)
       keys.forEach((key) => (on ? next.add(key) : next.delete(key)))
@@ -78,6 +82,7 @@ export function SessionImportSettings() {
   const submit = async () => {
     if (!picked.length || busy) return
     setBusy(true)
+    setImportFailed(false)
     const completed = new Set<string>()
     const conversations: Conversation[] = []
     try {
@@ -85,7 +90,10 @@ export function SessionImportSettings() {
       for (let offset = 0; offset < picked.length; offset += 100) {
         const batch = picked.slice(offset, offset + 100)
         const result = await perform((rpc) => rpc.call('sessionImports.import', { sessions: batch.map(({ agent: kind, sessionId }) => ({ agent: kind, sessionId })) }))
-        if (!result) break
+        if (!result) {
+          setImportFailed(true)
+          break
+        }
         conversations.push(...result.conversations)
         batch.forEach((session) => completed.add(keyOf(session)))
       }
@@ -102,21 +110,22 @@ export function SessionImportSettings() {
   if (!connected) return <p className="settings-empty">{t('ChatCommandSettings.connectToHelicoCoreToView')}</p>
   return (
     <>
-      <p className="settings-note">{t('SessionImportSettings.note')}</p>
-      {warnings.map((warning, index) => <p key={`${warning.agent}:${index}`} className="settings-note" role="status">{agentLabel(warning.agent)}：{warning.message}</p>)}
       <div className="session-import-toolbar">
+        <input className="input session-import-search" type="search" value={query} onChange={(event) => { setQuery(event.target.value); setExpanded(new Map()) }}
+          placeholder={t('SessionImportSettings.search')} aria-label={t('SessionImportSettings.search')} />
         {agents.length > 1 && <ChatPicker label={t('SessionImportSettings.agentFilter')} value={agent}
           placeholder={t('SessionImportSettings.allAgents')} size="large" placement="below"
           onChange={(value) => { if (value === 'all' || isAgentKind(value)) setAgent(value) }}
           options={[{ value: 'all', label: t('SessionImportSettings.allAgents') }, ...agents.map((kind) => ({ value: kind, label: agentLabel(kind), icon: <AgentIcon agent={kind} /> }))]} />}
-        <input className="input session-import-search" value={query} onChange={(event) => { setQuery(event.target.value); setExpanded(new Map()) }}
-          placeholder={t('SessionImportSettings.search')} aria-label={t('SessionImportSettings.search')} />
         <span id={hideLabel} className="session-import-hide">
           {t('SessionImportSettings.hideImported')}
           <Toggle labelId={hideLabel} checked={hideImported} onChange={setHideImported} />
         </span>
-        <button type="button" className="icon-button" disabled={loading} onClick={() => void load()} title={t('SessionImportSettings.rescan')} aria-label={t('SessionImportSettings.rescan')}><RefreshIcon /></button>
+        <button type="button" className="button" disabled={loading || busy} onClick={() => void load()}>{loading ? <Spinner /> : <RefreshIcon />}{t('SessionImportSettings.rescan')}</button>
       </div>
+      <p className="settings-note">{t('SessionImportSettings.note')}</p>
+      {scanFailed && <p className="settings-note warning" role="status">{t('SessionImportSettings.scanFailed')}</p>}
+      {warnings.map((warning, index) => <p key={`${warning.agent}:${index}`} className="settings-note" role="status">{agentLabel(warning.agent)}：{warning.message}</p>)}
       {groups.length > 0 && (
         <div className="session-import-list-actions">
           <span className="session-import-summary">{t('SessionImportSettings.summary', { folders: groups.length, count: visible.length })}</span>
@@ -124,7 +133,7 @@ export function SessionImportSettings() {
           <button type="button" className="button ghost" disabled={groups.every(([cwd]) => !isExpanded(cwd))} onClick={() => expandAll(false)}>{t('SessionImportSettings.collapseAll')}</button>
         </div>
       )}
-      {sessions === null ? <p className="settings-empty">{t('SessionImportSettings.scanning')}</p>
+      {sessions === null ? !scanFailed && <p className="settings-empty" role="status">{t('SessionImportSettings.scanning')}</p>
         : visible.length === 0 ? <p className="settings-empty">{sessions.length ? t('SessionImportSettings.noneMatch') : t('SessionImportSettings.none')}</p>
           : groups.map(([cwd, members]) => (
             <SessionImportGroup key={cwd} cwd={cwd} members={members} chosen={chosen} busy={busy} expanded={isExpanded(cwd)} toggle={toggle}
@@ -138,12 +147,13 @@ export function SessionImportSettings() {
           )}
           {(picked.length > 0 || !imported?.length) && <span>{t('SessionImportSettings.selectedCount', { count: picked.length })}</span>}
           {hiddenPicked > 0 && <span> · {t('SessionImportSettings.hiddenSelected', { count: hiddenPicked })}</span>}
+          {importFailed && <span className="warning">{t('SessionImportSettings.importFailed')}</span>}
         </span>
         {imported && imported.length > 0 && !busy && (
           <button type="button" className="button" onClick={() => selectConversation(imported[0]!.id)}>{t('SessionImportSettings.open')}</button>
         )}
-        {picked.length > 0 && <button type="button" className="button ghost" disabled={busy} onClick={() => setChosen(new Set())}>{t('SessionImportSettings.clearSelection')}</button>}
-        <button type="button" className="button primary" disabled={!picked.length || busy} onClick={() => void submit()}>
+        {picked.length > 0 && <button type="button" className="button ghost" disabled={busy} onClick={() => { setChosen(new Set()); setImportFailed(false) }}>{t('SessionImportSettings.clearSelection')}</button>}
+        <button type="button" className="button primary" disabled={!picked.length || busy || loading} onClick={() => void submit()}>
           {busy ? <><Spinner />{t('SessionImportSettings.importing')}</> : t('SessionImportSettings.importSelected', { count: picked.length })}
         </button>
       </div>
@@ -172,8 +182,10 @@ export function SessionImportGroup({ cwd, members, chosen, busy, expanded, toggl
           aria-label={t('SessionImportSettings.selectFolder', { value1: projectName(cwd) })} />
         <button type="button" className="session-import-folder-toggle" aria-expanded={expanded} aria-controls={listId} onClick={onExpand}>
           <ChevronRightIcon />
-          <span className="settings-project-name">{projectName(cwd)}</span>
-          <span className="settings-project-path mono" title={cwd}>{cwd}</span>
+          <span className="session-import-folder-identity">
+            <span className="settings-project-name" title={projectName(cwd)}>{projectName(cwd)}</span>
+            <span className="settings-project-path mono" title={cwd}>{cwd}</span>
+          </span>
           <span className="session-import-count">{t('SessionImportSettings.sessionCount', { count: members.length })}</span>
           {selected > 0 && <span className="session-import-selected">{t('SessionImportSettings.selectedCount', { count: selected })}</span>}
         </button>
@@ -192,6 +204,7 @@ export function SessionImportGroup({ cwd, members, chosen, busy, expanded, toggl
               {session.problem === 'missing-cwd' && <span className="session-import-badge">{t('SessionImportSettings.missingFolder')}</span>}
               {session.status === 'imported' && <span className="session-import-badge">{t('SessionImportSettings.statusImported')}</span>}
               {session.status === 'updated' && <span className="session-import-badge updated">{t('SessionImportSettings.statusUpdated')}</span>}
+              {session.status !== 'updated' && selectable(session) && <span className="session-import-badge">{t('SessionImportSettings.statusReady')}</span>}
               <span className="muted session-import-time">{timeAgo(session.updatedAt, Date.now())}</span>
               {session.conversationId && (
                 <button type="button" className="button ghost" onClick={() => selectConversation(session.conversationId)}>{t('SessionImportSettings.open')}</button>
