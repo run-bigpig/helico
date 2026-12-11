@@ -1,6 +1,6 @@
 {
   "name": "helico",
-  "version": "1.0.1-beta",
+  "version": "1.0.1-beta.1",
   "private": true,
   "type": "module",
   "scripts": {

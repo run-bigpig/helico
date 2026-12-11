@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react'
+import { useMemo, type ComponentProps, type ReactNode } from 'react'
 import Markdown, { type ExtraProps, type Options } from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import { remarkPlugins } from './markdown-syntax'
@@ -46,17 +46,19 @@ export function ChatMarkdownContent({ text, highlight = true, plugins = remarkPl
   skipHtml?: boolean
   renderCodeBlock?: (block: CodeBlockContent) => ReactNode
 }) {
+  // Preserve a code block's selected view and running frame when the conversation updates.
+  const markdownComponents = useMemo<NonNullable<Options['components']>>(() => ({
+    ...components,
+    pre: ({ node, ...props }) => {
+      const code = node?.children.find((child): child is HastElement => child.type === 'element' && child.tagName === 'code')
+      const classes = code?.properties.className
+      const fence = Array.isArray(classes) ? classes.map(String).find((value) => value.startsWith('language-')) : undefined
+      const language = fence?.slice('language-'.length) ?? null
+      const pre = <pre className="code__pre" {...props} />
+      return renderCodeBlock ? renderCodeBlock({ language, pre, text: code ? textOf(code) : '' })
+        : <CodeBlock language={language}>{pre}</CodeBlock>
+    }
+  }), [components, renderCodeBlock])
   return <Markdown remarkPlugins={plugins} rehypePlugins={highlight ? highlighting : undefined}
-    urlTransform={urlTransform} skipHtml={skipHtml} components={{
-      ...components,
-      pre: ({ node, ...props }) => {
-        const code = node?.children.find((child): child is HastElement => child.type === 'element' && child.tagName === 'code')
-        const classes = code?.properties.className
-        const fence = Array.isArray(classes) ? classes.map(String).find((value) => value.startsWith('language-')) : undefined
-        const language = fence?.slice('language-'.length) ?? null
-        const pre = <pre className="code__pre" {...props} />
-        return renderCodeBlock ? renderCodeBlock({ language, pre, text: code ? textOf(code) : '' })
-          : <CodeBlock language={language}>{pre}</CodeBlock>
-      }
-    }}>{text}</Markdown>
+    urlTransform={urlTransform} skipHtml={skipHtml} components={markdownComponents}>{text}</Markdown>
 }

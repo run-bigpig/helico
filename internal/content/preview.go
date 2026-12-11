@@ -5,6 +5,7 @@ import (
 	"context"
 	_ "embed"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"path"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 type previewBackend interface {
@@ -24,12 +26,29 @@ type previewBackend interface {
 type previewGrant struct {
 	owner     uint
 	directory string
+	entry     string
+	html      *string
 }
 
 const maxPreviewsPerWindow = 512
 
+// A detached panel can close before React releases its live frames.
+func BindPreviewWindow(pages *PluginPages, window *application.WebviewWindow) {
+	if window.Name() != "main" && !strings.HasPrefix(window.Name(), "panel-") {
+		return
+	}
+	window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
+		pages.mu.Lock()
+		defer pages.mu.Unlock()
+		maps.DeleteFunc(pages.previews, func(_ string, grant previewGrant) bool { return grant.owner == window.ID() })
+	})
+}
+
 //go:embed preview_media.js
 var previewMediaScript []byte
+
+//go:embed preview_scrollbars.css
+var previewScrollbars []byte
 
 var (
 	previewDoctype = regexp.MustCompile(`(?is)^(?:\x{FEFF})?(?:\s|<!--.*?-->)*<!doctype[^>]*>`)
@@ -50,8 +69,11 @@ func previewHTML(html []byte) []byte {
 	if head := previewHead.FindIndex(html[at:]); head != nil {
 		at += head[1]
 	}
-	body := make([]byte, 0, len(html)+len(previewMediaScript)+17)
+	body := make([]byte, 0, len(html)+len(previewMediaScript)+len(previewScrollbars)+32)
 	body = append(body, html[:at]...)
+	body = append(body, "<style>"...)
+	body = append(body, previewScrollbars...)
+	body = append(body, "</style>"...)
 	body = append(body, "<script>"...)
 	body = append(body, previewMediaScript...)
 	body = append(body, "</script>"...)
@@ -59,31 +81,56 @@ func previewHTML(html []byte) []byte {
 }
 
 func (pages *PluginPages) CreatePreview(ctx context.Context, file string) (string, error) {
+	return pages.createPreview(ctx, file, nil)
+}
+
+// An editor buffer keeps the file's relative assets. A chat snippet has no filesystem root.
+func (pages *PluginPages) CreateHTMLPreview(ctx context.Context, file, html string) (string, error) {
+	if len(html) > maxPageBytes {
+		return "", errors.New("HTML preview is larger than 8 MiB")
+	}
+	return pages.createPreview(ctx, file, &html)
+}
+
+func (pages *PluginPages) createPreview(ctx context.Context, file string, html *string) (string, error) {
 	window, _ := ctx.Value(application.WindowKey).(*application.WebviewWindow)
 	if window == nil || window.Name() != "main" && !strings.HasPrefix(window.Name(), "panel-") {
 		return "", errors.New("preview requires an application window")
 	}
-	if file == "" || len(file) > 32768 {
+	if len(file) > 32768 || file == "" && html == nil {
 		return "", errors.New("invalid preview path")
 	}
-	directory, filename, err := pages.previewBackend.PreviewPath(file)
-	if err != nil || !pagePath(filename) {
-		return "", errors.New("invalid preview path")
+	grant := previewGrant{owner: window.ID(), entry: "index.html", html: html}
+	if file != "" {
+		directory, filename, err := pages.previewBackend.PreviewPath(file)
+		if err != nil || !pagePath(filename) {
+			return "", errors.New("invalid preview path")
+		}
+		if ext := strings.ToLower(path.Ext(filename)); html != nil && ext != ".html" && ext != ".htm" {
+			return "", errors.New("expected an HTML file")
+		}
+		grant.directory, grant.entry = directory, filename
 	}
 	pages.mu.Lock()
 	defer pages.mu.Unlock()
-	count := 0
-	for _, grant := range pages.previews {
-		if grant.owner == window.ID() {
+	count, total := 0, 0
+	for _, existing := range pages.previews {
+		if existing.owner == grant.owner {
 			count++
+			if existing.html != nil {
+				total += len(*existing.html)
+			}
 		}
 	}
 	if count >= maxPreviewsPerWindow {
 		return "", errors.New("too many open previews")
 	}
+	if html != nil && total+len(*html) > maxOwnerBytes {
+		return "", errors.New("open HTML previews exceed 32 MiB")
+	}
 	id := uuid.NewString()
-	pages.previews[id] = previewGrant{owner: window.ID(), directory: directory}
-	address := url.URL{Scheme: "http", Host: pages.authority, Path: "/preview/" + id + "/" + filename}
+	pages.previews[id] = grant
+	address := url.URL{Scheme: "http", Host: pages.authority, Path: "/preview/" + id + "/" + grant.entry}
 	return address.String(), nil
 }
 
@@ -124,10 +171,20 @@ func (pages *PluginPages) servePreview(response http.ResponseWriter, request *ht
 	if !found {
 		return false
 	}
-	ctx, cancel := context.WithTimeout(request.Context(), 12*time.Second)
-	defer cancel()
-	data, err := pages.previewBackend.ReadPreview(ctx, grant.directory, file)
-	if err != nil {
+	var data []byte
+	switch {
+	case grant.html != nil && file == grant.entry:
+		data = []byte(*grant.html)
+	case grant.directory != "":
+		ctx, cancel := context.WithTimeout(request.Context(), 12*time.Second)
+		defer cancel()
+		var err error
+		data, err = pages.previewBackend.ReadPreview(ctx, grant.directory, file)
+		if err != nil {
+			http.NotFound(response, request)
+			return true
+		}
+	default:
 		http.NotFound(response, request)
 		return true
 	}

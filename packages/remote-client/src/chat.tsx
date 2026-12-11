@@ -322,7 +322,7 @@ function Message({ item, conversationId, agent, labels, session, online, saveIma
           {item.images.length > 0 && <div className="hrw-images">{item.images.map((image) =>
             <Attachment key={image.id} session={session} id={image.id} online={online} labels={labels} saveImage={saveImage} />
           )}</div>}
-        </> : <RichText text={item.text} streaming={item.streaming} renderImage={renderImage} />}
+        </> : <RichText text={item.text} streaming={item.streaming} renderImage={renderImage} previewLabels={labels} />}
       </article>
     case 'reasoning':
       return <details className="hrw-event"><summary>{labels.reasoning}</summary><RichText text={item.text} /></details>

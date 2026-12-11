@@ -13,6 +13,13 @@ export function Create(page: $models.PageBundle): $CancellablePromise<string> {
     return $Call.ByID(3858457034, page);
 }
 
+/**
+ * An editor buffer keeps the file's relative assets. A chat snippet has no filesystem root.
+ */
+export function CreateHTMLPreview(file: string, html: string): $CancellablePromise<string> {
+    return $Call.ByID(3927469473, file, html);
+}
+
 export function CreatePreview(file: string): $CancellablePromise<string> {
     return $Call.ByID(449798278, file);
 }

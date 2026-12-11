@@ -56,6 +56,7 @@ declare global {
       visualizationCreate?(document: string): Promise<unknown>
       visualizationRemove?(url: string): Promise<unknown>
       previewCreate?(path: string): Promise<unknown>
+      htmlPreviewCreate?(path: string, html: string): Promise<unknown>
       previewRemove?(url: string): Promise<unknown>
       // A plugin page's files, served to its frame as helico-plugin://<id>/<entry>; absent from an older main.
       pluginPageCreate?(files: PluginPageFiles): Promise<unknown>

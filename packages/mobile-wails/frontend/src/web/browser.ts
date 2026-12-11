@@ -2,7 +2,7 @@ import {
   base64Url, decodePairingCode, IMAGE_MIME_TYPES, isRpcMethod, MOBILE_NOTIFICATIONS, mobileMayCall, RpcError, rpcSchemas
 } from '@helico/protocol'
 import {
-  connectMobile, generateKeyPair, mobileDeviceId, type MobileConnection, type MobileConnectOptions
+  connectMobile, generateKeyPair, mobileDeviceId, type MobileConnection, type MobileConnectOptions, type NoiseKeyPair
 } from '@helico/protocol/mobile'
 import { base64FromImage } from '../images'
 import type { Computer, Connection, MobileNative, NativeEvents, NativeImage } from '../native-contract'
@@ -83,17 +83,22 @@ export function createBrowserNative(pendingLink: string, scanPairingLink: Mobile
     const controller = new AbortController()
     const signal = controller.signal
     pending = controller
+    let identity: NoiseKeyPair | undefined
     let link: MobileConnection | undefined
     try {
-      const saved = code ? undefined : await readDevice(key)
+      const saved = await readDevice(key, { allowUnreadable: !!code })
+      identity = saved?.identity
       signal.throwIfAborted()
       if (!code && !saved) throw new Error('Device is no longer authorized')
       const urls = (code?.bridges ?? saved?.computer.bridges ?? []).filter((url) => relayID(url, location.origin))
       if (urls.length === 0) throw new Error('https-service-required')
-      const identity = saved?.identity ?? generateKeyPair()
+      identity ??= generateKeyPair()
       const deviceId = mobileDeviceId(identity.publicKey)
       const now = Date.now()
-      const computer: Computer = saved?.computer ?? { key, name: code!.name, bridges: urls, deviceId, access: 'view', pairedAt: now, lastOnlineAt: now }
+      const computer: Computer = code
+        ? { key, name: code.name, bridges: urls, deviceId, access: 'view', pairedAt: now, lastOnlineAt: now }
+        : saved!.computer
+      if (computer.deviceId !== deviceId) throw new Error('Connection identity mismatch')
       const locale = getLocale(getLanguage())
       const options: Omit<MobileConnectOptions, 'staticKey'> = {
         urls, mode: code ? 'pair' : 'connect', computerKey: decodeKey(key),
@@ -111,11 +116,10 @@ export function createBrowserNative(pendingLink: string, scanPairingLink: Mobile
         sealed = code ? await sealDevice(computer, identity) : undefined
         link = await connectMobile({ ...options, staticKey: identity })
       } finally {
-        identity.privateKey.fill(0)
         options.pairing?.psk.fill(0)
       }
       signal.throwIfAborted()
-      if (link.welcome.deviceId !== deviceId || computer.deviceId !== deviceId) throw new Error('Connection identity mismatch')
+      if (link.welcome.deviceId !== deviceId) throw new Error('Connection identity mismatch')
       const connectionId = crypto.randomUUID()
       const verified = { ...computer, name: link.welcome.computer, access: link.welcome.access, lastOnlineAt: now }
       if (sealed) await saveDevice({ ...sealed, computer: verified }, signal)
@@ -137,6 +141,7 @@ export function createBrowserNative(pendingLink: string, scanPairingLink: Mobile
       link?.close()
       throw error
     } finally {
+      identity?.privateKey.fill(0)
       if (pending === controller) {
         pending = undefined
         submitCode = undefined

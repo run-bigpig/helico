@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { previewUrl } from './file-links'
 
+export function isPreviewAddress(address: unknown): address is string {
+  return typeof address === 'string' && /^http:\/\/127\.0\.0\.1:\d{1,5}\/preview\/[a-f0-9-]{36}\//.test(address)
+}
+
 export function usePreviewAddresses(paths: readonly string[], version?: string | number): ReadonlyMap<string, string> {
   const key = JSON.stringify(paths)
   const required = useMemo(() => [...new Set(JSON.parse(key) as string[])], [key])
@@ -15,7 +19,7 @@ export function usePreviewAddresses(paths: readonly string[], version?: string |
     void Promise.all(required.map(async path => {
       try {
         const address = await bridge.previewCreate?.(path)
-        if (typeof address !== 'string' || !/^http:\/\/127\.0\.0\.1:\d{1,5}\/preview\/[a-f0-9-]{36}\//.test(address)) return
+        if (!isPreviewAddress(address)) return
         if (stopped) { void bridge.previewRemove?.(address); return }
         opened.set(path, address)
       } catch { /* An unavailable native preview falls through to the component's error state. */ }

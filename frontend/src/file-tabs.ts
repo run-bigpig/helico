@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { ResolvedFile } from '@helico/protocol'
+import { isPreviewPage, type ResolvedFile } from '@helico/protocol'
 import type { FilesSnapshot } from '../../shared/panel-window'
 
 // The folders the files panel shows, and the conversation they came from when there is one: a
@@ -23,9 +23,11 @@ export type FileTabs = { tabs: FileTab[]; active: string | null; wrap: boolean; 
 export const EMPTY_FILE_TABS: FileTabs = { tabs: [], active: null, wrap: true, tree: true, expanded: null }
 export const useFileTabs = create<Record<string, FileTabs>>()(() => ({}))
 
-export function openedFile(state: FileTabs, file: ResolvedFile, line: number | null): FileTabs {
+export function openedFile(state: FileTabs, file: ResolvedFile, line: number | null, preferPreview = false): FileTabs {
   const existing = state.tabs.find((tab) => tab.file.path === file.path)
-  const tab: FileTab = { file, line, reveal: (existing?.reveal ?? 0) + 1, scrollTop: existing?.scrollTop ?? 0, scrollLeft: existing?.scrollLeft ?? 0, dirty: existing?.dirty ?? false, preview: line === null && (existing?.preview ?? /\.svg$/i.test(file.path)) }
+  const html = isPreviewPage(file.path)
+  const preview = line === null && ((preferPreview && html) || (existing?.preview ?? (html || /\.svg$/i.test(file.path))))
+  const tab: FileTab = { file, line, reveal: (existing?.reveal ?? 0) + 1, scrollTop: existing?.scrollTop ?? 0, scrollLeft: existing?.scrollLeft ?? 0, dirty: existing?.dirty ?? false, preview }
   return { ...state, active: file.path, tabs: existing ? state.tabs.map((each) => each.file.path === file.path ? tab : each) : [...state.tabs, tab] }
 }
 

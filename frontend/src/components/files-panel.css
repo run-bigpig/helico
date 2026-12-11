@@ -5,6 +5,7 @@
 .files-panel-branch { min-width: 0; padding: 0 6px; border-radius: var(--radius-xs); background: var(--fill); color: var(--text-muted); font-size: 11px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files-panel-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .files-panel-body > .inspector-empty { padding: 16px; }
+.file-html-preview { flex: 1; width: 100%; min-height: 0; border: 0; background: white; color-scheme: light; }
 
 .file-selection-comment { gap: 8px; padding-left: 12px; box-shadow: var(--shadow-float); }
 .file-selection-comment .selection-comment-input { font-size: var(--chat-font-small); }

@@ -31,7 +31,7 @@ export function showResolvedFile(scope: FileScope, file: ResolvedFile, line: num
     focusPanelWindow('files')
     return
   }
-  updateFileTabs(fileScopeKey(scope), (state) => openedFile(state, file, line))
+  updateFileTabs(fileScopeKey(scope), (state) => openedFile(state, file, line, true))
   showFilesPanel(scope)
 }
 

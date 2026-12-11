@@ -29,6 +29,10 @@ coverage/
 !*.env.*.template
 /build/remote-access/data/
 /build/remote-access/certs/
+helico.db
+helico.db-*
+feishu-bot.sqlite
+feishu-bot.sqlite-*
 *.jks
 *.keystore
 *.p12
@@ -54,7 +58,9 @@ __snapshots__/
 /AGENTS.md
 /20261127-173820.jpg
 /Generated Image *.jpg
+/Generated Image *.jpeg
 /Generated Image *.png
+/Generated Image *.webp
 /screenshot-*.png
 /screenshot-*.jpg
 /ui/

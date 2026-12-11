@@ -13,7 +13,7 @@
 ![Go](https://img.shields.io/badge/Go-1.26-007D9C?logo=go&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-087EA4?logo=react&logoColor=white)
 
-[下载正式版 v1.0.0](https://github.com/run-bigpig/helico/releases/tag/v1.0.0) · [下载 v1.0.1-beta](https://github.com/run-bigpig/helico/releases/tag/v1.0.1-beta) · [快速开始](#快速开始) · [使用指南](docs/GETTING-STARTED.md) · [English guide](docs/GETTING-STARTED.en.md)
+[下载正式版 v1.0.0](https://github.com/run-bigpig/helico/releases/tag/v1.0.0) · [下载 v1.0.1-beta.1](https://github.com/run-bigpig/helico/releases/tag/v1.0.1-beta.1) · [快速开始](#快速开始) · [使用指南](docs/GETTING-STARTED.md) · [English guide](docs/GETTING-STARTED.en.md)
 
 <img src="docs/assets/readme/overview.webp" width="1040" alt="袖蝶总览，左侧显示按项目整理的 Agent 会话，右侧显示待办和接下来的运行安排">
 

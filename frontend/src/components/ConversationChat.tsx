@@ -7,7 +7,7 @@ import { HelperTurnCost } from './HelperTurnCost'
 import { addQuote } from '../chat-quotes'
 import { focusChatInput } from '../helper-conversations'
 import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { agentDescriptor, CODEX_IMAGE_GENERATION, cursorProviderError, isBrowserTool, isPlanApproval, isPreviewTool, chatReferencesIn, parseHandoffMessage, toolImagePath, type AgentKind, type ChatItem, type Conversation, type ConversationStage } from '@helico/protocol'
+import { agentDescriptor, CODEX_IMAGE_GENERATION, cursorProviderError, isPreviewPage, isBrowserTool, isPlanApproval, isPreviewTool, chatReferencesIn, parseHandoffMessage, toolImagePath, type AgentKind, type ChatItem, type Conversation, type ConversationStage } from '@helico/protocol'
 import { ChatBrowserTabs, firstBrowserCall, shouldOpenBrowser, useWatchBrowserTabs } from '../browser-state'
 import { ChatBrowserCard, ChatBrowserRun, ChatShotCard } from './ChatBrowserCard'
 import { chatBlocks, finalReplies, foldsOfTools, isConversationWorking, itemKey, pathShortener, prependChatPage, previousTodos, saidText, stageAgents, thoughtDurations, timeline, useChat, type ChatBlock, type TimelineEntry, type TurnAgent, type TurnFile } from '../chat-state'
@@ -32,7 +32,8 @@ import { ProjectRunNotice } from './ProjectRunNotice'
 import { ChatImageStrip } from './ChatImages'
 import { ChatMarkdown, ChatRoots } from './ChatMarkdown'
 import { ChatUserText } from './ChatUserText'
-import { ChatFilesContext, useChatContextMenu } from './ChatContextMenu'
+import { ChatFilesContext, useChatContextMenu, useChatFiles } from './ChatContextMenu'
+import { showChatFile, useFilePreviewSupported } from '../file-actions'
 import { ChatCopyRegion } from './ChatCopyRegion'
 import { copyTextForItem } from '../message-copy'
 import { ChatRunScope } from './ChatCodeRun'
@@ -510,6 +511,8 @@ function TurnChanges({ conversationId, fold, files, turn, reply, collapsible }: 
   const noBox = useRef<HTMLElement>(null)
   const translated = useTranslated(reply ? conversationId : null, reply?.key ?? '', reply?.text ?? '', reply !== null, noBox)
   const folds = useContext(Folds)
+  const fileScope = useChatFiles()
+  const filePreview = useFilePreviewSupported()
   const surface = useChatSurface()
   const shorten = useContext(ChatPaths)
   const { added, removed } = files.reduce((sum, file) => ({ added: sum.added + file.added, removed: sum.removed + file.removed }), { added: 0, removed: 0 })
@@ -541,9 +544,13 @@ function TurnChanges({ conversationId, fold, files, turn, reply, collapsible }: 
             const name = slash === -1 ? path : path.slice(slash + 1)
             const edit = { conversationId, fold: collapsible ? fold : null, path: file.path }
             const outside = surface.changes !== null && !inProject(file.path)
-            return (
-              <button key={file.path} type="button" className="chat-changes-file" data-change={file.change} data-file-path={file.path} title={outside ? t('ConversationChat.outsideProjectClickToViewThisTurnS', { value1: file.path }) : file.path}
-                onClick={() => inProject(file.path) ? surface.showFileChange(file.path, edit) : folds.reveal(edit.fold, file.path)}>
+            const openChanges = () => inProject(file.path) ? surface.showFileChange(file.path, edit) : folds.reveal(edit.fold, file.path)
+            const preview = fileScope && filePreview && file.change !== 'delete' && isPreviewPage(file.path)
+            const title = preview ? t('ChatMarkdown.preview', { value1: file.path, value2: '' })
+              : outside ? t('ConversationChat.outsideProjectClickToViewThisTurnS', { value1: file.path }) : file.path
+            return <div className="chat-changes-row" key={file.path}>
+              <button type="button" className="chat-changes-file" data-change={file.change} data-file-path={file.path} title={title}
+                onClick={preview ? () => void showChatFile(fileScope, { path: file.path, line: null }) : openChanges}>
                 {outside && <span className="chat-changes-kind" data-kind="outside">{t('ConversationChat.outsideProject')}</span>}
                 {file.change !== 'update' && (
                   <span className="chat-changes-kind" data-kind={file.change}>{file.change === 'add' ? t('ConversationChat.new') : t('ChatCommandSettings.delete')}</span>
@@ -557,7 +564,8 @@ function TurnChanges({ conversationId, fold, files, turn, reply, collapsible }: 
                   <span className="chat-diff-removed">−{file.removed}</span>
                 </span>
               </button>
-            )
+              {preview && <button type="button" className="link-button" onClick={openChanges}>{t('ConversationView.viewChanges')}</button>}
+            </div>
           })}
           {hidden > 0 && (
             <button type="button" className="chat-changes-more" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>

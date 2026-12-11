@@ -1,8 +1,9 @@
 import { createContext, memo, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ChatImageButton, ChatMarkdownContent } from '@helico/chat-content'
+import { ChatImageButton, ChatMarkdownContent, CodeBlock, type CodeBlockContent } from '@helico/chat-content'
 import type { RpcParams } from '@helico/protocol'
 import { BottomSheet } from './bottom-sheet'
+import { HtmlPreview } from './html-preview'
 import { remoteError, type RemoteSession } from './session'
 import type { WorkspaceLabels } from './labels'
 
@@ -20,6 +21,7 @@ export function isLocalImageReference(reference: string): boolean {
 
 type RenderImage = (path: string, alt?: string) => ReactNode
 const MarkdownImageRenderer = createContext<RenderImage | undefined>(undefined)
+const HtmlPreviewLabels = createContext<WorkspaceLabels | undefined>(undefined)
 
 const markdownComponents: NonNullable<ComponentProps<typeof ChatMarkdownContent>['components']> = {
   img: function MarkdownImage({ alt, src }) {
@@ -36,16 +38,33 @@ const markdownComponents: NonNullable<ComponentProps<typeof ChatMarkdownContent>
   }
 }
 
-export const RichText = memo(function RichText({ text, streaming, renderImage }: {
+function HtmlCodeBlock({ language, text, pre }: CodeBlockContent) {
+  const labels = useContext(HtmlPreviewLabels)
+  const [preview, setPreview] = useState(false)
+  return <CodeBlock language={language} actions={labels && <button type="button" className="hrw-html-toggle"
+    aria-expanded={preview} onClick={() => setPreview(!preview)}>{preview ? labels.viewSource : labels.preview}</button>}>
+    {labels && preview ? <HtmlPreview source={text} title={labels.htmlPreview} unavailable={labels.htmlPreviewUnavailable} /> : pre}
+  </CodeBlock>
+}
+
+function renderMessageCodeBlock(block: CodeBlockContent) {
+  return block.language && /^html?$/i.test(block.language) ? <HtmlCodeBlock {...block} />
+    : <CodeBlock language={block.language}>{block.pre}</CodeBlock>
+}
+
+export const RichText = memo(function RichText({ text, streaming, renderImage, previewLabels }: {
   text: string
   streaming?: boolean
   renderImage?: RenderImage
+  previewLabels?: WorkspaceLabels
 }) {
   return <MarkdownImageRenderer.Provider value={renderImage}>
-    <div className="hrw-markdown"><ChatMarkdownContent text={text} highlight={!streaming} skipHtml
-      urlTransform={(url) => /^(https?:\/\/)/i.test(url) || isLocalImageReference(url) ? url : ''}
-      components={markdownComponents}
-    /></div>
+    <HtmlPreviewLabels.Provider value={streaming ? undefined : previewLabels}>
+      <div className="hrw-markdown"><ChatMarkdownContent text={text} highlight={!streaming} skipHtml
+        urlTransform={(url) => /^(https?:\/\/)/i.test(url) || isLocalImageReference(url) ? url : ''}
+        components={markdownComponents} renderCodeBlock={previewLabels ? renderMessageCodeBlock : undefined}
+      /></div>
+    </HtmlPreviewLabels.Provider>
   </MarkdownImageRenderer.Provider>
 })
 

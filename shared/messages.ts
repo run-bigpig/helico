@@ -2409,6 +2409,8 @@ export const MESSAGES = {
     "zh": "看源码",
     "en": "View source"
   },
+  "HtmlPreview.title": {"zh": "HTML 预览", "en": "HTML preview"},
+  "HtmlPreview.unavailable": {"zh": "无法加载 HTML 预览，可切回源码查看。", "en": "Could not load the HTML preview. Switch to source to see the code."},
   "ChatDiagram.mermaidDiagram": {
     "zh": "Mermaid 图表",
     "en": "Mermaid diagram"

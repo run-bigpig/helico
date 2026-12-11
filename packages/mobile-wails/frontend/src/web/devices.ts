@@ -59,12 +59,16 @@ export async function sealDevice(computer: Computer, identity: NoiseKeyPair): Pr
   }
 }
 
-export async function readDevice(key: string) {
+export async function readDevice(key: string, { allowUnreadable = false } = {}) {
   const record = await records<Device | undefined>('readonly', (store) => store.get(key))
   if (!record) return undefined
   const { computer, wrappingKey, iv, sealed } = record
   const secret = await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: additionalData(computer) }, wrappingKey, sealed)
-  return { computer, identity: keyPairFromPrivate(new Uint8Array(secret)) }
+    .catch((error: unknown) => {
+      if (allowUnreadable && error instanceof DOMException && (error.name === 'OperationError' || error.name === 'InvalidAccessError')) return undefined
+      throw error
+    })
+  if (secret) return { computer, identity: keyPairFromPrivate(new Uint8Array(secret)) }
 }
 
 export async function saveDevice(device: Device, signal: AbortSignal) {

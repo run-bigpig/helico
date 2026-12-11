@@ -15,7 +15,8 @@
   },
   "dependencies": {
     "@helico/chat-content": "workspace:*",
-    "@helico/protocol": "workspace:*"
+    "@helico/protocol": "workspace:*",
+    "parse5": "8.1.1"
   },
   "peerDependencies": {
     "react": "^19.3.0",

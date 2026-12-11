@@ -1,6 +1,6 @@
 import { localized, t, tr } from '../i18n'
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
-import type { FileRead, ResolvedFile } from '@helico/protocol'
+import { isPreviewPage, type FileRead, type ResolvedFile } from '@helico/protocol'
 import { useCore } from '../core-store'
 import { canOpenWith } from '../desktop-bridge'
 import { isImagePath } from '../file-links'
@@ -28,8 +28,8 @@ const REASON: Record<Extract<FileRead, { kind: 'unavailable' }>['reason'], strin
   unreadable: t('FileEditor.cannotReadFileCheckAccessPermissions')
 }))
 
-function FileContent({ scope, tab, wrap, writable, source, refresh, preview }: {
-  scope: FileScope; tab: FileTab; wrap: boolean; writable: boolean; source: RefObject<FileSourceHandle | null>; refresh: string; preview: boolean
+function FileContent({ scope, tab, wrap, writable, source, refresh, revision, preview }: {
+  scope: FileScope; tab: FileTab; wrap: boolean; writable: boolean; source: RefObject<FileSourceHandle | null>; refresh: string; revision: number; preview: boolean
 }) {
   const rpc = useCore((state) => state.rpc)
   const [result, setResult] = useState<FileRead | null>(null)
@@ -47,7 +47,7 @@ function FileContent({ scope, tab, wrap, writable, source, refresh, preview }: {
   const disk = useMemo<FileDisk | null>(() => result?.kind === 'text' ? { text: result.text, mtimeMs: result.mtimeMs ?? null } : null, [result])
   return <div className="file-editor-content" data-file-path={path} aria-busy={loading}>
     {disk
-      ? <FileSource ref={source} scope={scope} tab={tab} disk={disk} wrap={wrap} writable={writable} preview={preview} />
+      ? <FileSource ref={source} scope={scope} tab={tab} disk={disk} wrap={wrap} writable={writable} preview={preview} revision={revision} />
       : result?.kind === 'unavailable' && preview && /\.svg$/i.test(path)
         ? <FileImage path={path} version={refresh} />
         : <p className="inspector-empty muted" role="status">{result?.kind === 'unavailable' ? REASON[result.reason] : t('FileEditor.readingFile')}</p>}
@@ -115,9 +115,10 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
   const active = state.tabs.find((tab) => tab.file.path === state.active)
   const markdown = active && /\.(?:md|markdown|mdown|mkd)$/i.test(active.file.path)
   const svg = active && /\.svg$/i.test(active.file.path)
+  const previewFormat = active && (markdown ? 'Markdown' : svg ? 'SVG' : isPreviewPage(active.file.path) ? 'HTML' : null)
   const image = active && isImagePath(active.file.path)
   const text = active && (!image || svg)
-  const preview = Boolean((markdown || svg) && active.preview)
+  const preview = Boolean(previewFormat && active?.preview)
   const browsable = editor && roots.length > 0
   const tree = browsable && state.tree
   const expanded = expandedFolders(state, roots)
@@ -187,13 +188,13 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
           <div className="file-editor-location">
             <Breadcrumb file={active.file} onFolder={showFolder} />
             {markdown && preview && <MarkdownThemePicker compact />}
-            {(markdown || svg) && <div className="file-editor-mode">
-              <span id={modeLabel} className="visually-hidden">{tr('FileEditor.viewMode', { value1: svg ? 'SVG' : 'Markdown' })}</span>
+            {previewFormat && <div className="file-editor-mode">
+              <span id={modeLabel} className="visually-hidden">{tr('FileEditor.viewMode', { value1: previewFormat })}</span>
               <Segmented labelId={modeLabel} value={preview ? 'preview' : 'edit'} options={[{ value: 'edit', label: writable ? t('chatTools.edit') : t('FileEditor.source') }, { value: 'preview', label: t('chatTools.preview') }]} onChange={(mode) => setPreview(mode === 'preview')} />
             </div>}
           </div>
           {image && !svg ? <FileImage key={active.file.path} path={active.file.path} version={refresh} />
-            : <FileContent key={active.file.path} scope={scope} tab={active} wrap={state.wrap} writable={writable} source={source} refresh={refresh} preview={preview} />}
+            : <FileContent key={active.file.path} scope={scope} tab={active} wrap={state.wrap} writable={writable} source={source} refresh={refresh} revision={refreshCount} preview={preview} />}
         </> : <p className="inspector-empty muted">{tree ? t('FileEditor.selectAFileOnTheLeft') : t('FileEditor.openTheFileTreeToSelectAFile')}</p>}
       </div>
     </div>

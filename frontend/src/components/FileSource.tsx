@@ -1,5 +1,5 @@
 import { getLocale, t } from '../i18n'
-import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { languages } from '@codemirror/language-data'
 import { bracketMatching, codeFolding, foldGutter, foldKeymap, HighlightStyle, indentOnInput, LanguageDescription, syntaxHighlighting } from '@codemirror/language'
@@ -18,6 +18,8 @@ import { FileSelectionComment } from './FileSelectionComment'
 import { isShortcut, useShortcutLabel } from '../keyboard-shortcuts'
 import { createFileSearchPanel, runFileSearchShortcut } from '../file-search-panel'
 import { FileImage } from './FileImage'
+import { useHtmlPreview } from './HtmlPreview'
+import { isPreviewPage } from '@helico/protocol'
 import { askConfirm } from '../confirm-dialog'
 import { usePreferences } from '../preferences'
 import { resolveMarkdownTheme } from '../markdown-theme-packs'
@@ -88,8 +90,8 @@ export type FileSourceHandle = { search(): void; save(): void }
 // `disk`: the file changed on disk under unsaved edits; `conflict`: a save found it changed.
 type Notice = 'disk' | 'conflict' | null
 
-export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
-  scope: FileScope; tab: FileTab; disk: FileDisk; wrap: boolean; writable: boolean; preview: boolean; ref?: Ref<FileSourceHandle>
+export function FileSource({ scope, tab, disk, wrap, writable, preview, revision, ref }: {
+  scope: FileScope; tab: FileTab; disk: FileDisk; wrap: boolean; writable: boolean; preview: boolean; revision: number; ref?: Ref<FileSourceHandle>
 }) {
   const key = fileScopeKey(scope)
   const markdownTheme = usePreferences((state) => state.markdownTheme)
@@ -107,6 +109,8 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
   const [previewText, setPreviewText] = useState(disk.text)
   const close = useCallback(() => setMenu(null), [])
   const path = tab.file.path
+  const html = isPreviewPage(path)
+  const htmlPreview = useHtmlPreview(preview && html, previewText, path, revision)
   const writableNow = useRef(writable)
   writableNow.current = writable
 
@@ -236,14 +240,15 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
     } else if (disk.text !== base.current.text) {
       setNotice((notice) => notice ?? 'disk')
     }
+    if (preview) setPreviewText(view.state.sliceDoc())
   }, [disk])
   useEffect(() => { editor.current?.dispatch({ effects: wording.reconfigure(editorPhrases()) }) }, [getLocale()])
   useEffect(() => { editor.current?.dispatch({ effects: wrapping.reconfigure(wrap ? EditorView.lineWrapping : []) }) }, [wrap])
   useEffect(() => { editor.current?.dispatch({ effects: editing.reconfigure(editable(writable, path)) }) }, [writable, path])
-  useEffect(() => {
-    if (preview) setPreviewText(editor.current?.state.sliceDoc() ?? disk.text)
+  useLayoutEffect(() => {
+    if (preview && editor.current) setPreviewText(editor.current.state.sliceDoc())
     else editor.current?.requestMeasure()
-  }, [preview, disk])
+  }, [preview])
   useEffect(() => {
     const view = editor.current
     if (!view || tab.line === null) return
@@ -264,10 +269,11 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
         ? <button type="button" className="link-button" onClick={() => void save(true)}>{t('FileSource.overwrite')}</button>
         : <button type="button" className="link-button" onClick={() => setNotice(null)}>{t('FileSource.keepMyChanges')}</button>}
     </div>}
-    {preview && (/\.svg$/i.test(path)
+    {htmlPreview.frame}
+    {preview && !html && (/\.svg$/i.test(path)
       ? <FileImage path={path} text={previewText} />
       : <div ref={rendered} className="file-markdown-scroll markdown-sheet" data-md-theme={markdownBase} tabIndex={0} role="region" aria-label={t('FileSource.markdownPreview')}><Suspense fallback={<p className="inspector-empty muted" role="status">{t('FileSource.renderingMarkdown')}</p>}><FileMarkdown text={previewText} file={tab.file} scope={scope} theme={markdownTheme} packs={markdownThemePacks} /></Suspense></div>)}
-    <div className="file-source" hidden={preview} ref={host} onContextMenu={(event) => {
+    <div className="file-source" hidden={html ? htmlPreview.visible : preview} ref={host} onContextMenu={(event) => {
       event.preventDefault()
       const view = editor.current
       if (!view) return

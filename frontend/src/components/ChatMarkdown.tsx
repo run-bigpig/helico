@@ -12,6 +12,7 @@ import { usePreviewAddresses } from '../preview-address'
 import { CopyButton } from './CopyButton'
 import { ChatCodeRun, ChatRunnable } from './ChatCodeRun'
 import { ChatDiagram } from './ChatDiagram'
+import { useHtmlPreview } from './HtmlPreview'
 import { blockCommand } from '../code-commands'
 import { FILE_MANAGER, showChatFile, useFilePreviewSupported } from '../file-actions'
 import { useChatFiles } from './ChatContextMenu'
@@ -203,10 +204,28 @@ const components: Components = {
 function renderCodeBlock({ language, text, pre }: CodeBlockContent) {
   const command = blockCommand(language, text)
   if (language === 'mermaid') return <SettledDiagram source={text} code={pre} />
+  if (language && /^html?$/i.test(language)) return <HtmlCodeBlock language={language} text={text} pre={pre} />
   return <CodeBlock language={language} actions={<>
     {command && <ChatCodeRun command={command} />}
     <CopyButton text={text.replace(/\n$/, '')} label={t('ChatContextMenu.copyCode')} />
   </>}>{pre}</CodeBlock>
+}
+
+function HtmlCodeBlock({ language, text, pre }: CodeBlockContent) {
+  const settled = useContext(ChatSettled)
+  const [preview, setPreview] = useState(false)
+  const { visible, frame } = useHtmlPreview(settled && preview, text)
+  return <CodeBlock language={language} actions={<>
+    {settled && <button type="button" className="chat-diagram-toggle" onClick={() => setPreview(!preview)}>
+      {preview ? t('ChatDiagram.viewSource') : t('chatTools.preview')}
+    </button>}
+    <CopyButton text={text.replace(/\n$/, '')} label={t('ChatContextMenu.copyCode')} />
+  </>}>
+    <div className="chat-html-views">
+      <div hidden={visible}>{pre}</div>
+      {frame}
+    </div>
+  </CodeBlock>
 }
 
 function SettledDiagram({ source, code }: { source: string; code: ReactNode }) {

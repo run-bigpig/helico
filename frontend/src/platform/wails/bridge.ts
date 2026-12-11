@@ -141,6 +141,7 @@ export async function installDesktopBridge(): Promise<void> {
     visualizationCreate: (document) => pluginPages.CreateVisualization(document),
     visualizationRemove: pluginPages.RemoveVisualization,
     previewCreate: pluginPages.CreatePreview,
+    htmlPreviewCreate: pluginPages.CreateHTMLPreview,
     previewRemove: pluginPages.RemovePreview,
     syncPanelShortcuts: (settings) => {
       const parsed = ShortcutSettings.safeParse(settings)

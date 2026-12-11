@@ -1,0 +1,20 @@
+/* Preview documents have their own viewport. Keep the page's own scrollbar rules in control. */
+@layer helico-preview {
+  @media (forced-colors: none) {
+    @supports selector(::-webkit-scrollbar) {
+      ::-webkit-scrollbar { width: 10px; height: 10px; }
+      ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+      ::-webkit-scrollbar-thumb {
+        min-height: 28px;
+        border: 2px solid transparent;
+        border-radius: 999px;
+        background: rgb(123 131 145 / 58%) padding-box;
+      }
+      ::-webkit-scrollbar-thumb:hover { background-color: rgb(113 122 139 / 85%); }
+      ::-webkit-scrollbar-thumb:active { background-color: rgb(105 115 133); }
+    }
+    @supports not selector(::-webkit-scrollbar) {
+      :where(*) { scrollbar-width: thin; scrollbar-color: rgb(123 131 145 / 70%) transparent; }
+    }
+  }
+}

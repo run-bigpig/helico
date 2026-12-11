@@ -7666,6 +7666,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-changes-review { flex-shrink: 0; height: 24px; padding: 0 10px; border-color: transparent; color: var(--text-muted); font-size: 12px; }
 .chat-changes-review:hover:not(:disabled) { border-color: transparent; background: var(--fill); color: var(--text); }
 .chat-changes-files { display: flex; flex-direction: column; padding: 4px 0; border-top: 1px solid var(--border); }
+.chat-changes-row { display: flex; align-items: center; }
+.chat-changes-row > .link-button { flex-shrink: 0; margin-inline-end: 12px; }
 .chat-changes-file {
   display: flex;
   align-items: center;
@@ -9346,6 +9348,12 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-preview-actions .tool-button { width: 24px; height: 24px; }
 .chat-preview-actions .tool-button svg { width: 14px; height: 14px; }
 .chat-preview-frame { display: block; width: 100%; height: 480px; min-height: 160px; border: 0; background: var(--bg); resize: vertical; overflow: auto; }
+.chat-code .chat-preview-frame { height: clamp(180px, 40vh, 480px); background: white; color-scheme: light; }
+.chat-html-views, .file-editor-content { position: relative; }
+.chat-html-views pre { max-height: clamp(180px, 40vh, 480px); overflow: auto; }
+.chat-html-views .chat-preview-frame[aria-hidden='true'],
+.file-html-preview[aria-hidden='true'] { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+.file-html-preview[aria-hidden='true'] { height: 100%; }
 .chat-preview-note { padding: 8px 12px; }
 /* A picture fits the card's width, short ones keeping their size; a click opens it full size. */
 .chat-preview-image { display: block; width: 100%; padding: 8px; border: 0; background: var(--bg); cursor: zoom-in; }

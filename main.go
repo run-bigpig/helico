@@ -118,7 +118,11 @@ func main() {
 	bindAcceptancePopup(app)
 	app.Window.OnCreate(func(created application.Window) {
 		window, ok := created.(*application.WebviewWindow)
-		if !ok || window.Name() != "main" {
+		if !ok {
+			return
+		}
+		content.BindPreviewWindow(pluginPages, window)
+		if window.Name() != "main" {
 			return
 		}
 		system.BindFileDrops(window, files)
