@@ -1,5 +1,6 @@
+import { useGitChanges } from '../git-changes'
 import { t, tr } from '../i18n'
-import { useContext, useState, type ReactNode } from 'react'
+import { useContext, useMemo, useState, type ReactNode } from 'react'
 import { focusPaneInput, selectConversation, setSchedulesOpen, useCore } from '../core-store'
 import { composerDraft } from '../composer-drafts'
 import { useShortcutLabel } from '../keyboard-shortcuts'
@@ -20,7 +21,7 @@ import { ChatPaths } from './ChatToolCard'
 import { ChatTodosChip } from './ChatTodos'
 import { useConversationPane, type ConversationPane } from './conversation-pane'
 import { ArrowUpIcon, ClockIcon, CloseIcon } from './icons'
-import { changeLineTotals, useChangedFiles } from './Inspector'
+import { changeLineTotals } from './Inspector'
 import { SourceUpdatesButton } from './SourceUpdatesPanel'
 
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>
@@ -30,11 +31,14 @@ type StateItem = Extract<ChatItem, { kind: 'state' }>
 // inspector with the files.
 function ChangesChip({ conversation, finishedCalls }: { conversation: Conversation; finishedCalls: number }) {
   const surface = useChatSurface()
-  const files = useChangedFiles(surface.changes, conversation.updatedAt, finishedCalls) ?? []
-  if (files.length === 0) return null
-  // New and binary files have no line counts; a row of only those would read +0 −0.
-  const counted = files.filter((file) => file.additions !== null && file.deletions !== null)
-  const totals = changeLineTotals(counted)
+  const changes = useGitChanges(surface.changes?.kind ?? 'conversation', surface.changes?.id ?? null, conversation.updatedAt, { activity: finishedCalls })
+  const { count, hasCounts, totals } = useMemo(() => {
+    const files = changes?.flatMap((repo) => repo.files) ?? []
+    // New and binary files have no line counts; a row of only those would read +0 −0.
+    const counted = files.filter((file) => file.additions !== null && file.deletions !== null)
+    return { count: files.length, hasCounts: counted.length > 0, totals: changeLineTotals(counted) }
+  }, [changes])
+  if (!count) return null
   return (
     <button
       type="button"
@@ -42,8 +46,8 @@ function ChangesChip({ conversation, finishedCalls }: { conversation: Conversati
       data-tooltip={surface.changesHint}
       onClick={surface.showChanges}
     >
-      <span>{tr('ChatDock.filesChanged', { value1: files.length })}</span>
-      {counted.length > 0 && (
+      <span>{tr('ChatDock.filesChanged', { value1: count })}</span>
+      {hasCounts && (
         <span className="chat-diff-count mono">
           <span className="chat-diff-added">+{totals.added}</span>
           <span className="chat-diff-removed">−{totals.removed}</span>
@@ -134,13 +138,14 @@ function PaneReply({ conversationId, pane }: { conversationId: string; pane: Con
 }
 
 // Everything that waits on the user sits here, above the composer, so it cannot scroll out of view.
-export function ChatDock({ conversation, state, pending, tools, finishedCalls, onPrevious, sent, onJump, compact = false, waiting: others = null }: {
+export function ChatDock({ conversation, state, stageAccount, pending, tools, finishedCalls, onPrevious, sent, onJump, compact = false, waiting: others = null }: {
   compact?: boolean
   // What agents working for this chat wait on, answered here (AgentRequests).
   waiting?: ReactNode
   conversation: Conversation
   // The running stage's state; null for an older core or before the stage reports one.
   state: StateItem | null
+  stageAccount?: string | null
   pending: readonly RequestItem[]
   tools: ReadonlyMap<string, ToolItem>
   finishedCalls: number
@@ -160,10 +165,11 @@ export function ChatDock({ conversation, state, pending, tools, finishedCalls, o
   // The column not in front keeps its composer, draft and all, behind a one-line way back to it.
   const pane = useConversationPane()
   const resting = pane !== null && !pane.active
+  const composerHidden = waiting || archived || resting || Boolean(conversation.parentConversationId)
   return (
     <div className="chat-dock">
       {!compact && <div className="chat-dock-header">
-        <ChatProjects conversation={conversation} />
+        {(surface.inspector === 'task' || composerHidden) && <ChatProjects conversation={conversation} />}
         {running && state && <ChatTodosChip todos={state.todos} />}
         {inspectable && <ChangesChip conversation={conversation} finishedCalls={finishedCalls} />}
         <ChatPinnedCommands conversation={conversation} shown={!waiting && !archived && !resting && !conversation.parentConversationId} />
@@ -178,8 +184,8 @@ export function ChatDock({ conversation, state, pending, tools, finishedCalls, o
       {waiting && answerable.length > 0 && <PendingRequests conversation={conversation} pending={answerable} tools={tools} modes={(state?.permissionModes ?? []).filter((mode) => !isHelper(conversation) || helperAllowsMode(mode))} />}
       {archived && <ArchivedBar what={t('BrowserPanel.conversation')} onRestore={() => archiveConversation(conversation.id, false)} />}
       {/* The composer stays mounted while a request or the archive takes its place, so a draft is not lost. */}
-      <div className="chat-dock-composer" hidden={waiting || archived || resting || Boolean(conversation.parentConversationId)}>
-        <ChatComposer compact={compact} conversation={conversation} state={state} />
+      <div className="chat-dock-composer" hidden={composerHidden}>
+        <ChatComposer compact={compact} conversation={conversation} state={state} stageAccount={stageAccount} />
       </div>
       {conversation.parentConversationId && !waiting && <p className="muted"><button type="button" className="link-button" onClick={() => selectConversation(conversation.parentConversationId ?? null)}>{t('AgentProfiles.parent')}</button></p>}
       {resting && !waiting && !archived && <PaneReply conversationId={conversation.id} pane={pane} />}

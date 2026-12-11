@@ -1,12 +1,11 @@
 import { localized, t, tr } from '../i18n'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { RpcError, type ChangedFile, type Commit, type FileDiff } from '@helico/protocol'
-import { revealChatEdit, useCore } from '../core-store'
+import { revealChatEdit } from '../core-store'
 import type { ChatEdit } from '../inspector-file'
 import { changedFileTree, type ChangedFileNode } from '../changed-file-tree'
 import { setPreference, usePreferences, type Preferences } from '../preferences'
 import { useSplitDiff } from '../diff-layout'
-import type { BranchTarget } from './BranchStatus'
 import { CommentableDiff, DiffCommentConversation } from './DiffComments'
 import { DiffLines } from './DiffLines'
 import { ArrowLeftIcon, BranchIcon, CheckIcon, ChevronRightIcon, CloseIcon, CodeIcon, DocumentIcon, FileChangesIcon, HandoffIcon, InboxIcon, ListIcon, MergeIcon, RefreshIcon, SparkIcon, SquadIcon, TreeIcon } from './icons'
@@ -33,30 +32,6 @@ export function useFocusCount(): number {
     return () => { clearTimeout(timer); window.removeEventListener('focus', onFocus) }
   }, [])
   return count
-}
-
-// The files a task's worktrees or a conversation's projects have changed, whichever the target is;
-// read again as updatedAt and refresh move, and when the window regains focus.
-export function useChangedFiles(target: BranchTarget | null, updatedAt: number, refresh: number): ChangedFile[] | null {
-  const gitRevision = useCore((state) => state.gitRevision)
-  const rpc = useCore((state) => state.rpc)
-  const focusCount = useFocusCount()
-  const key = target ? `${target.kind}:${target.id}` : null
-  const [files, setFiles] = useState<{ key: string; files: ChangedFile[] } | null>(null)
-  useEffect(() => {
-    if (!rpc || !target || !key) return
-    let current = true
-    const read = target.kind === 'task'
-      ? rpc.call('tasks.changes', { id: target.id }).then((repos) => repos.flatMap((repo) => repo.files))
-      : rpc.call('conversations.changes', { id: target.id }).then((folders) => folders.flatMap((folder) => folder.files))
-    void read.catch(() => []).then((found) => {
-      if (current) setFiles({ key, files: found })
-    })
-    return () => {
-      current = false
-    }
-  }, [rpc, key, updatedAt, focusCount, refresh, gitRevision])
-  return files?.key === key ? files.files : null
 }
 
 export type InspectorTab = 'changes' | 'branch' | 'pullRequest' | 'source' | 'plan' | 'todos' | 'wire' | 'squad' | 'helper' | 'delegation'
@@ -273,13 +248,15 @@ const DIFF_LAYOUT_LABEL: Record<Preferences['diffLayout'], string> = localized((
 // commentKey names the diff for comments on its lines, where the inspector has a chat to send them
 // to; it outlasts a reload, as loadKey does not.
 // edit is the turn that changed the file, offered once git no longer has it changed.
-export function FileDiffView({ file, loadKey, commentKey, load, onBack, edit }: {
+export function FileDiffView({ file, loadKey, commentKey, load, onBack, edit, scope, splitLabels }: {
   file: string
   loadKey: string
   commentKey?: string
   load: () => Promise<FileDiff>
   onBack: () => void
   edit?: ChatEdit | null
+  scope?: string
+  splitLabels?: readonly [string, string]
 }) {
   const conversationId = useContext(DiffCommentConversation)
   const [result, setResult] = useState<{ key: string; diff: FileDiff | null; gone: boolean } | null>(null)
@@ -300,10 +277,13 @@ export function FileDiffView({ file, loadKey, commentKey, load, onBack, edit }: 
   return (
     <div className="file-diff" ref={box}>
       <div className="file-diff-header">
-        <button type="button" className="tool-button" aria-label={t('Inspector.backToFileList')} data-tooltip={t('Inspector.backToFileList')} onClick={onBack}>
+        <button type="button" className="tool-button file-diff-back" aria-label={t('Inspector.backToFileList')} data-tooltip={t('Inspector.backToFileList')} onClick={onBack}>
           <ArrowLeftIcon />
         </button>
-        <span className="mono file-diff-path" title={file}>{file}</span>
+        {scope ? <div className="file-diff-context">
+          <span className="mono file-diff-path" title={file}>{file}</span>
+          <span className="file-diff-scope muted">{scope}</span>
+        </div> : <span className="mono file-diff-path" title={file}>{file}</span>}
         <div className="segmented diff-layout-toggle" role="radiogroup" aria-label={t('Inspector.diffLayout')}>
           {DIFF_LAYOUTS.map((value) => (
             <button key={value} type="button" role="radio" aria-checked={layout === value} title={value === 'auto' ? t('Inspector.diffLayoutAutoHint') : undefined} onClick={() => setPreference('diffLayout', value)}>
@@ -311,6 +291,7 @@ export function FileDiffView({ file, loadKey, commentKey, load, onBack, edit }: 
             </button>
           ))}
         </div>
+        {scope && <button type="button" className="tool-button file-diff-close" aria-label={t('GitPage.closeDiff')} data-tooltip={t('GitPage.closeDiff')} onClick={onBack}><CloseIcon /></button>}
       </div>
       {!shown ? (
         <p className="inspector-empty muted">{t('Inspector.loadingDiff')}</p>
@@ -321,9 +302,13 @@ export function FileDiffView({ file, loadKey, commentKey, load, onBack, edit }: 
         </div>
       ) : (
         <>
+          {split && splitLabels && <div className="diff-split-pair file-diff-sides">
+            <span>{splitLabels[0]}</span>
+            <span>{splitLabels[1]}</span>
+          </div>}
           {conversationId && commentKey
             ? <CommentableDiff patch={shown.diff.diff} path={file} conversationId={conversationId} diffKey={commentKey} split={split} />
-            : <DiffLines patch={shown.diff.diff} path={file} split={split} />}
+            : <DiffLines patch={shown.diff.diff} path={file} split={split} hideFileHeaders={Boolean(scope)} />}
           {shown.diff.truncated && <p className="inspector-empty muted">{t('Inspector.diffTruncatedToTheFirst256kb')}</p>}
         </>
       )}

@@ -1,3 +1,4 @@
+import { useGitChanges } from '../git-changes'
 import { AgentCalls } from './AgentCalls'
 import { useAgentCalls, useAgentCallsSupported } from '../agent-calls'
 import { t } from '../i18n'
@@ -10,7 +11,7 @@ import { pathShortener, usePlans } from '../chat-state'
 import { clearInspectorFile, setConversationInspectorOpen, setConversationInspectorTab, showConversationPlan, showInspectorFile, useCore } from '../core-store'
 import { ProjectGroups, ProjectRow, useProjectHeads } from './BranchStatus'
 import { ChatPlanView } from './ChatPlan'
-import { ChangedFiles, CommitList, FileDiffView, GIT_TABS, InspectorPanel, useFocusCount, type InspectorTab } from './Inspector'
+import { ChangedFiles, CommitList, FileDiffView, GIT_TABS, InspectorPanel, type InspectorTab } from './Inspector'
 import { TodoPanel } from './TodoPanel'
 import { useConversationTodos, useTodosShown } from '../conversation-todos'
 import { projectName } from './ProjectPicker'
@@ -18,29 +19,6 @@ import { WireLogView } from './WireLogView'
 import { DiffCommentConversation } from './DiffComments'
 import { useSourceUpdateSummary } from '../source-updates'
 import { SourceUpdatesPanel } from './SourceUpdatesPanel'
-
-// Read again whenever the conversation changes (every agent turn and exit), the window regains
-// focus, or the user refreshes. An older core without the method has nothing to show; nor does
-// no conversation (null).
-export function useFolderChanges(id: string | null, updatedAt: number, refreshCount: number): FolderChanges[] | null {
-  const gitRevision = useCore((state) => state.gitRevision)
-  const rpc = useCore((state) => state.rpc)
-  const focusCount = useFocusCount()
-  const [changes, setChanges] = useState<{ id: string; changes: FolderChanges[] } | null>(null)
-  useEffect(() => {
-    if (!rpc || id === null) return
-    let current = true
-    void rpc.call('conversations.changes', { id })
-      .catch(() => [])
-      .then((found) => {
-        if (current) setChanges({ id, changes: found })
-      })
-    return () => {
-      current = false
-    }
-  }, [rpc, id, updatedAt, focusCount, refreshCount, gitRevision])
-  return changes?.id === id ? changes.changes : null
-}
 
 function ChangeList({ changes, onOpen }: { changes: FolderChanges[] | null; onOpen: (project: string, file: string) => void }) {
   if (changes === null) return <p className="inspector-empty muted">{t('ConversationInspector.loadingChanges')}</p>
@@ -94,7 +72,7 @@ export function ConversationInspector({ conversation, widthRatio, onWidthRatioCh
   useEffect(() => { setGitMaximized(false) }, [wanted, conversation.id])
 
   const selected = useCore((state) => state.inspectorFile?.kind === 'conversation' && state.inspectorFile.id === conversation.id ? state.inspectorFile : null)
-  const changes = useFolderChanges(conversation.id, conversation.updatedAt, refreshCount)
+  const changes = useGitChanges('conversation', conversation.id, conversation.updatedAt, { refresh: refreshCount })
   const heads = useProjectHeads({ kind: 'conversation', id: conversation.id }, conversation.updatedAt, refreshCount)
   const fileCount = changes?.reduce((sum, folder) => sum + folder.files.length, 0) ?? 0
   return (

@@ -486,34 +486,67 @@
   .account-entry-actions { flex-direction: column; align-items: flex-end; }
 }
 
-/* 设置 → 手机. The QR code reads dark on light in either theme: scanners want that, so the tokens
-   are taken in their light form here. */
-.mobile-inline-form { display: flex; gap: 8px; align-items: center; }
-.mobile-port { width: 88px; }
-.mobile-push { width: 240px; }
-.mobile-hosts { width: 240px; }
-.mobile-field-error { color: var(--danger); }
-.mobile-state-failed { color: var(--danger); font-size: 12px; }
+/* 远程访问 */
+.remote-access-settings { container: remote-access / inline-size; }
+.settings .remote-access-settings .settings-subsection + .settings-subsection { margin-top: 16px; }
+.remote-service-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0; }
+.remote-service-address { min-width: 0; }
+.remote-service-address p { margin: 5px 0 0; color: var(--text); font-family: var(--mono); overflow-wrap: anywhere; }
+.remote-service-state { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); }
+.remote-service-state > span { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.remote-service-state[data-state='connected'] > span { color: var(--status-done); }
+.remote-service-state[data-state='failed'] > span, .remote-feedback[data-error='true'] { color: var(--danger); }
+.remote-service-state[data-state='connecting'] > span { color: var(--warning); }
+.remote-feedback { margin: -4px 0 14px; }
+.remote-service-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.remote-service-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; padding: 8px 0; border-top: 1px solid var(--border); }
+.remote-service-footer > .remote-service-actions { margin-inline-start: auto; justify-content: flex-end; }
+.remote-service-links { display: flex; align-items: center; flex-wrap: wrap; gap: 0 14px; }
+.remote-service-links a { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; color: var(--text-muted); font-size: 12px; text-decoration: none; }
+.remote-service-links a:is(:hover, :focus-visible) { color: var(--accent); text-decoration: underline; }
+.remote-service-links a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
+.remote-service-links svg { flex-shrink: 0; width: 14px; height: 14px; }
+.remote-pair-options { padding: 14px 0; }
+.remote-pair-message { margin: 0 0 14px; }
+.remote-notifications { margin-top: 16px; }
+.remote-notifications > summary { width: fit-content; padding: 6px 0; color: var(--text-muted); cursor: pointer; }
+.mobile-inline-form, .mobile-device-controls { display: flex; gap: 8px; align-items: center; }
+.mobile-push { width: min(240px, 100%); }
 .mobile-empty { padding: 12px 0; }
-.mobile-ways-intro { padding: 12px 0 4px; margin: 0; }
-.mobile-pairing { display: flex; gap: 20px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--border); }
+.mobile-pairing { display: flex; gap: 20px; align-items: center; padding: 16px 0; border-top: 1px solid var(--border); }
+.mobile-pairing:first-child { border-top: 0; }
+.mobile-pairing p { margin-block: 0; }
 .mobile-pairing[role='alertdialog'] { flex-direction: column; align-items: flex-start; gap: 8px; }
-.mobile-pairing-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.remote-pairing { display: grid; grid-template-columns: 184px minmax(0, 1fr); }
+.mobile-pairing-text { display: grid; gap: 8px; min-width: 0; max-width: 360px; }
+.remote-pairing-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; }
+.remote-pairing-header > .segmented { flex-wrap: wrap; max-width: 100%; }
+.remote-pairing-header > .segmented button { font-weight: 500; }
+.remote-pairing-hints { display: grid; }
+.remote-pairing-hints > p { grid-area: 1 / 1; }
+.remote-pairing-hints > p[aria-hidden='true'], .remote-pairing .mobile-pairing-actions > a[aria-hidden='true'] { visibility: hidden; }
+.settings .remote-pairing-countdown { margin: 0; font-variant-numeric: tabular-nums; }
 .mobile-pairing-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
-.mobile-qr { width: 168px; height: 168px; flex-shrink: 0; color-scheme: light; border-radius: var(--radius-sm); }
-.mobile-qr-back { fill: var(--surface); }
-.mobile-qr-modules { fill: var(--text); }
+.remote-pairing .mobile-pairing-actions { gap: 8px 12px; }
+.remote-pairing :is(.button, .copy-button) { height: 28px; }
+.remote-pairing .mobile-pairing-actions > a { text-decoration: none; }
+.mobile-qr-slot { width: min(184px, 100%); aspect-ratio: 1; padding: 8px; background: #fff; border-radius: var(--radius-lg); }
+.mobile-qr { display: block; width: 100%; height: 100%; }
+.mobile-qr-modules { fill: #141414; }
 .mobile-code { margin: 4px 0; font-family: var(--mono); font-size: 28px; letter-spacing: 0.12em; color: var(--text); }
-.mobile-device-controls { display: flex; gap: 8px; align-items: center; }
-.mobile-device-name { display: inline-flex; align-items: center; gap: 6px; }
+.mobile-device-name { display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
 .mobile-device-online { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--status-done); }
-.mobile-ready { color: var(--status-done); }
-.mobile-relay { display: flex; flex-direction: column; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--border); }
-.mobile-relay-step { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.mobile-relay-step p { margin: 0; }
-.mobile-relay-codes { display: flex; gap: 24px; flex-wrap: wrap; margin-top: 4px; }
-.mobile-relay-codes figure { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 0; }
-.mobile-relay-reveal { width: 168px; height: 168px; }
+.mobile-service-form { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 12px; padding: 16px 0; }
+.mobile-service-form label { display: grid; gap: 6px; min-width: 0; }
+.mobile-service-form .input { width: 100%; }
+.remote-service-form-footer { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.remote-service-form-footer p { margin: 0; }
+@container remote-access (max-width: 500px) {
+  .mobile-service-form { grid-template-columns: 1fr; }
+  .remote-pairing { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .mobile-qr-slot { justify-self: center; }
+  .mobile-inline-form, .mobile-device-controls { flex-wrap: wrap; }
+}
 
 /* 后端位置: notes, what went wrong and what to type, between the rows of one card. */
 .backend-location-block { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0; padding: 14px 0; border-top: 1px solid var(--border); font-size: 12px; line-height: 1.6; color: var(--text-muted); }

@@ -1,48 +1,18 @@
-import { getLocale, localized, t } from '../i18n'
-import { agentDescriptor, agentModeText, helperAllowsMode, isHelper, type AgentKind, type ChatItem, type ChatModel, type ChatOption, type ChatPermissionMode, type Conversation } from '@helico/protocol'
+import { t } from '../i18n'
+import { activeAccount, agentDescriptor, helperAllowsMode, isHelper, type ChatItem, type ChatOption, type Conversation } from '@helico/protocol'
+import { accountName } from '../agent-accounts'
+import { effortLabel, modeOptions, modeTone } from '../chat-option-labels'
 import { perform, useCore } from '../core-store'
 import { BoundModelPicker } from './BoundModelPicker'
-import { ChatModelPicker, ChatPicker, modelMeta, type PickerOption } from './ChatPicker'
+import { ChatModelPicker, ChatPicker, modelMeta } from './ChatPicker'
 import { ContextUsage } from './ContextUsage'
+import { LockIcon } from './icons'
 
 type StateItem = Extract<ChatItem, { kind: 'state' }>
 
-export function modeLabel(agent: AgentKind, mode: string): string {
-  return agentModeText(agent, mode, getLocale())?.label ?? mode
-}
-
-// The modes as the picker lists them; one the agent offers but cannot be picked now stays greyed.
-export function modeOptions(agent: AgentKind, modes: readonly string[], offered: readonly string[] = modes): PickerOption[] {
-  return modes.map((mode) => ({
-    value: mode,
-    label: modeLabel(agent, mode),
-    description: agentModeText(agent, mode, getLocale())?.description ?? null,
-    disabled: !offered.includes(mode)
-  }))
-}
-
-// Only the modes worth a second look stand out: planning, and running with nothing asked.
-export function modeTone(mode: string | null): string | undefined {
-  return mode === 'plan' || mode === 'bypass' ? mode : undefined
-}
-
+export { effortLabel, modeLabel, modeOptions, modeTone } from '../chat-option-labels'
 // Shared with core, which starts runs nobody watches in them (unattendedPermission), and the phone.
 export { defaultStartMode, startModes } from '@helico/protocol'
-
-const EFFORT_LABEL: Record<string, string> = localized(() => ({
-  none: t('ChatOptionsBar.none'),
-  minimal: t('ChatOptionsBar.minimal'),
-  low: t('ChatOptionsBar.low'),
-  medium: t('ChatOptionsBar.medium'),
-  high: t('ChatOptionsBar.high'),
-  xhigh: t('ChatOptionsBar.extraHigh'),
-  max: t('ChatOptionsBar.maximum'),
-  ultra: t('ChatOptionsBar.ultra')
-}))
-
-export function effortLabel(effort: string): string {
-  return EFFORT_LABEL[effort] ?? effort
-}
 
 // A choice the stage reports but does not list (a mode helico has no name for) still shows.
 function withCurrent(values: readonly string[], current: string | null): string[] {
@@ -54,21 +24,30 @@ function withCurrent(values: readonly string[], current: string | null): string[
 // the model and effort change between turns, the mode at any time. With no agent running, the
 // choices are for the next start, from what the last stage offered: as chosen since, or as that
 // stage left them.
-export function ChatOptionsBar({ conversation, state, compact = false }: { conversation: Conversation; state: StateItem | null; compact?: boolean }) {
+export function ChatOptionsBar({ conversation, state, compact = false, sourceLayout = false, stageAccount }: { conversation: Conversation; state: StateItem | null; compact?: boolean; sourceLayout?: boolean; stageAccount?: string | null }) {
   const { id, agent, chatOptions: next } = conversation
   const managed = Boolean(conversation.squadRunId || conversation.parentConversationId || conversation.workspaceReadOnly)
   const running = conversation.sessionId !== null
   const bindingsSupported = useCore((s) => s.rpc?.features.includes('agent-model-bindings') ?? false)
+  const accountBindings = useCore((s) => s.rpc?.features.includes('conversation-model-account') ?? false)
+  const accounts = useCore((s) => s.accounts)
+  const providers = useCore((s) => s.modelProviders)
   const bindingManaged = managed || Boolean(conversation.profile || conversation.channel || conversation.discussionId || isHelper(conversation))
   const bindingIdle = !running || (!conversation.starting && conversation.chat?.turn === 'idle' && !state?.queued && !state?.queue.length)
   const provider = conversation.route?.reason === 'agent-unsupported' ? null : conversation.modelProvider ?? null
+  const inheritedProvider = !provider && !next?.account && !next?.model && !bindingManaged ? accounts?.defaultModels?.[agent]?.modelProvider : null
+  const sourceProvider = running && conversation.route?.reason === 'served' ? conversation.route.providerId : provider ?? inheritedProvider
+  const accountId = (running ? stageAccount : null) ?? next?.account ?? activeAccount(accounts, agent)
+  const account = accounts?.accounts.find((entry) => entry.agent === agent && entry.id === accountId)
+  const source = sourceProvider ? providers.find((entry) => entry.id === sourceProvider)?.name ?? conversation.route?.name ?? sourceProvider
+    : account ? accountName(account) : (running ? stageAccount : next?.account)
   // Work the agent left in the background runs on between turns, which take a new model as well.
   const idle = !running || conversation.chat?.turn === 'idle' || Boolean(conversation.chat?.betweenTurns)
   const set = (option: ChatOption, value: string) => perform((rpc) => rpc.call('conversations.setOption', { id, option, value }))
-  const permissionMode = running ? state?.permissionMode ?? null : (next?.permissionMode ?? state?.permissionMode ?? null)
-  const modelId = running ? state?.model ?? null : (next?.model ?? state?.model ?? null)
+  const permissionMode = running ? state?.permissionMode ?? next?.permissionMode ?? null : (next?.permissionMode ?? state?.permissionMode ?? null)
+  const modelId = running ? state?.model ?? next?.model ?? null : (next?.model ?? state?.model ?? null)
   // A model picked since takes its own default effort unless one was picked for it too.
-  const effort = running ? state?.effort ?? null : (next?.effort ?? (next?.model && next.model !== state?.model ? null : state?.effort ?? null))
+  const effort = running ? (state ? state.effort : next?.effort) ?? null : (next?.effort ?? (next?.model && next.model !== state?.model ? null : state?.effort ?? null))
   // The next start offers bypass where the agent has it, even if this one started without; a task
   // that only plans never. A helper never plans.
   const offered = (!state ? [] : running || conversation.planOnly
@@ -82,39 +61,50 @@ export function ChatOptionsBar({ conversation, state, compact = false }: { conve
     ? catalog
     : [{ id: modelId, label: modelId, description: null, efforts: [], isDefault: false }, ...catalog]
   const later = running ? null : t('ChatOptionsBar.appliesWhenYouSendTheNextMessage')
+  const permissionOptions = modeOptions(agent, modes, offered).map((option) => ({
+    ...option,
+    label: conversation.workspaceReadOnly ? t(conversation.squadRunId || conversation.profile ? 'ChatOptionsBar.readOnly' : 'ChatOptionsBar.readOnlyCoordination') : option.label,
+    ...(sourceLayout ? { icon: <LockIcon /> } : {})
+  }))
   return (
     <>
+      {sourceLayout && source && <span className="chat-draft-account" title={source} aria-label={`${t('AccountPicker.label')}：${source}`}>{source}</span>}
       {modes.length > 0 && (
         <ChatPicker
           label={t('ChatHandoff.permissionMode')}
           value={permissionMode}
           placeholder={t('ChatHandoff.permissionMode')}
-          options={modeOptions(agent, modes, offered).map((option) => conversation.workspaceReadOnly ? { ...option, label: conversation.squadRunId || conversation.profile ? t('ChatOptionsBar.readOnly') : t('ChatOptionsBar.readOnlyCoordination') } : option)}
+          options={permissionOptions}
           tone={modeTone(permissionMode)}
           disabled={managed || (!agentDescriptor(agent).capabilities.optionsWhileBusy && !idle)}
-          title={managed ? t(conversation.profile ? 'AgentProfiles.fixedConfig' : 'ChatOptionsBar.useThisSquadSConfiguration') : later ?? undefined}
+          title={managed ? t(conversation.profile ? 'AgentProfiles.fixedConfig' : 'ChatOptionsBar.useThisSquadSConfiguration') : sourceLayout ? permissionOptions.find((option) => option.value === permissionMode)?.label : later ?? undefined}
           onChange={(mode) => set('permissionMode', mode)}
         />
       )}
-      <span className="chat-dock-spacer" />
+      {!sourceLayout && <span className="chat-dock-spacer" />}
       {bindingsSupported && !bindingManaged ? (
         <BoundModelPicker agent={agent}
           binding={next?.model ? { model: next.model, modelProvider: provider, effort: next.effort ?? null } : null}
           legacyProvider={provider} legacyAccount={next?.account}
+          selectedAccount={sourceLayout ? next?.account ?? (running ? stageAccount : null) : undefined}
+          allowAccounts={sourceLayout && accountBindings}
+          separateEffort={sourceLayout}
+          reportedModel={sourceLayout && running && state?.model ? { label: model?.label, effort } : undefined}
           disabled={!bindingIdle || Boolean(conversation.preparing)}
-          onChange={(binding) => perform((rpc) => rpc.call('conversations.setModel', { id, binding }))} />
+          onChange={(binding, account) => perform((rpc) => rpc.call('conversations.setModel', { id, binding, ...(account ? { account } : {}) }))} />
       ) : !conversation.authenticationPending && models.length > 0 && (
         <ChatModelPicker
           models={models.map((each) => ({ value: each.id, label: each.label, description: each.description, suffix: modelMeta(each), efforts: each.efforts.map((one) => ({ value: one, label: effortLabel(one) })) }))}
           model={modelId}
           effort={effort}
+          separateEffort={sourceLayout}
           disabled={managed || !idle}
           title={managed ? t(conversation.profile ? 'AgentProfiles.fixedConfig' : 'ChatOptionsBar.useThisSquadSConfiguration') : later ?? (idle ? undefined : t('ChatOptionsBar.changeModelAndReasoningEffortAfterThisTurn'))}
           onModel={(value) => set('model', value)}
           onEffort={(value) => set('effort', value)}
         />
       )}
-      {!compact && !conversation.authenticationPending && state?.context && <ContextUsage context={state.context} />}
+      {!sourceLayout && !compact && !conversation.authenticationPending && state?.context && <ContextUsage context={state.context} />}
     </>
   )
 }

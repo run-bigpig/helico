@@ -13,7 +13,7 @@
 ![Go](https://img.shields.io/badge/Go-1.26-007D9C?logo=go&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-087EA4?logo=react&logoColor=white)
 
-[下载正式版 v1.0.0-stable](https://github.com/run-bigpig/helico/releases/tag/v1.0.0-stable) · [快速开始](#快速开始) · [使用指南](docs/GETTING-STARTED.md) · [English guide](docs/GETTING-STARTED.en.md)
+[下载正式版 v1.0.0](https://github.com/run-bigpig/helico/releases/tag/v1.0.0) · [下载 v1.0.1-beta](https://github.com/run-bigpig/helico/releases/tag/v1.0.1-beta) · [快速开始](#快速开始) · [使用指南](docs/GETTING-STARTED.md) · [English guide](docs/GETTING-STARTED.en.md)
 
 <img src="docs/assets/readme/overview.webp" width="1040" alt="袖蝶总览，左侧显示按项目整理的 Agent 会话，右侧显示待办和接下来的运行安排">
 
@@ -31,7 +31,7 @@ Helico 接入 Codex、Claude Code、OpenCode 等 Agent。会话、任务和项�
 
 ## 快速开始
 
-从 [首个正式版发行页](https://github.com/run-bigpig/helico/releases/tag/v1.0.0-stable) 下载适合你系统的安装包。发行页提供 `SHA256SUMS`，可用于校验下载。
+从 [正式版发行页](https://github.com/run-bigpig/helico/releases/tag/v1.0.0) 下载适合你系统的安装包。发行页提供 `SHA256SUMS`，可用于校验下载。
 
 | 系统 | 安装包 |
 | --- | --- |
@@ -60,6 +60,10 @@ Helico 接入 Codex、Claude Code、OpenCode 等 Agent。会话、任务和项�
 写好一条消息，可以指定发送时间，也可以等 Agent 额度恢复后再发。每天要汇总分支改动、每周要整理维护清单时，可以在 **自动化 → 定时任务** 中设置项目、指令和运行频率。
 
 <p align="center"><img src="docs/assets/readme/automation.webp" width="1040" alt="自动化页面中的每日变更摘要、每周维护清单及发布前文档检查示例"></p>
+
+## 从手机访问自己的电脑
+
+在 `v1.0.1-beta` 中，部署 `helico-bridge` 后，可在桌面「设置 → 远程访问」填写服务地址和登记令牌。Wails 移动 App 和 H5 网页共用该 HTTPS/WSS 服务。两端通过桌面「添加设备」授权，授权设备分别管理。旧绑定的飞书个人提醒继续投递，卡片链接打开 H5 中对应的任务或会话。[远程服务部署](build/remote-access/README.md)
 
 ## 把项目和团队接进来
 

@@ -22,6 +22,7 @@ import (
 
 type client struct {
 	out               chan []byte
+	ctx               context.Context
 	cancel            context.CancelFunc
 	attached          sync.Map
 	watching          sync.Map
@@ -30,8 +31,13 @@ type client struct {
 	login             *sources.LoginOwner
 	uploads           attachments.Uploads
 	gateway           bool
+	gatewayEndpoint   *http.Server
 	mobileMu          sync.Mutex
-	mobileID          atomic.Pointer[string]
+	mobileID          atomic.Pointer[mobileIdentity]
+	mobileBlocked     atomic.Bool
+	mobileAttachments sync.Map
+	mobileUploads     sync.Map
+	mobileObjects     sync.Map
 	scopeMu           sync.Mutex
 	seenMethod        bool
 	channelToolID     atomic.Pointer[string]
@@ -49,13 +55,18 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.serveImageCLI(w, r)
 		return
 	}
-	token := r.URL.Query().Get("token")
-	service := s.mobile.Load()
-	fromGateway := service != nil && subtle.ConstantTimeCompare([]byte(token), []byte(service.token)) == 1
-	if !fromGateway && (subtle.ConstantTimeCompare([]byte(token), []byte(s.token)) != 1 || s.token == "") {
+	if r.URL.Path == "/remote-gateway" || !validRPCToken(r, s.token) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
+	s.serveRPC(w, r, nil, nil)
+}
+
+func validRPCToken(request *http.Request, expected string) bool {
+	return expected != "" && subtle.ConstantTimeCompare([]byte(request.URL.Query().Get("token")), []byte(expected)) == 1
+}
+
+func (s *Server) serveRPC(w http.ResponseWriter, r *http.Request, service *mobileService, endpoint *http.Server) {
 	// The existing loopback API authenticates with the private endpoint token, including WebViews
 	// whose asset origins vary by platform.
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
@@ -65,7 +76,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer conn.CloseNow()
 	conn.SetReadLimit(protocol.MaxCoreFrame)
 	ctx, cancel := context.WithCancel(s.ctx)
-	c := &client{out: make(chan []byte, 128), cancel: cancel, gateway: fromGateway}
+	c := &client{out: make(chan []byte, 128), ctx: ctx, cancel: cancel, gateway: service != nil, gatewayEndpoint: endpoint}
 	c.login = &sources.LoginOwner{Notify: func(method string, params any) {
 		c.send(protocol.Notification{JSONRPC: "2.0", Method: method, Params: params})
 	}}
@@ -80,8 +91,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.clientsMu.Unlock()
 		if c.gateway {
 			c.mobileMu.Lock()
-			if id := c.mobileID.Load(); id != nil {
-				service.updateOnline(s.ctx, *id, -1)
+			if identity := c.mobileID.Load(); identity != nil {
+				service.updateOnline(s.ctx, identity.DeviceID, -1)
 			}
 			c.mobileMu.Unlock()
 		}
@@ -93,6 +104,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			case <-ctx.Done():
 				return
 			case frame := <-c.out:
+				if c.mobileBlocked.Load() {
+					continue
+				}
 				writeCtx, stop := context.WithTimeout(ctx, 5*time.Second)
 				err := conn.Write(writeCtx, websocket.MessageText, frame)
 				stop()
@@ -151,6 +165,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *client) send(value any) {
+	if c.mobileBlocked.Load() || c.ctx != nil && c.ctx.Err() != nil {
+		return
+	}
+	if c.gateway && !c.acceptMobileOutput(value) {
+		return
+	}
 	frame, err := json.Marshal(value)
 	if err != nil {
 		c.cancel()

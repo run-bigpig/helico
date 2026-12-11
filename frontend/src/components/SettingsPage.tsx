@@ -1,9 +1,9 @@
 import { getLocale, localized, messageSearchText, t, tr, useLocale } from '../i18n'
 import type { BrowserSite, BrowserStatus, WireUsage } from '@helico/protocol'
 import { useEffect, useId, useMemo, useRef, useState, type ReactElement } from 'react'
-import { AGENT_KINDS, agentDescriptor, LANGUAGE_NAMES, PROTOCOL_VERSION, quickModel, TRANSLATE_LANGUAGES, UNATTENDED_MODES, type AgentKind, type SourceDescriptor, type UnattendedMode } from '@helico/protocol'
+import { AGENT_KINDS, agentDescriptor, CHAT_PERMISSION_MODES, ChatPermissionMode, LANGUAGE_NAMES, PROTOCOL_VERSION, quickModel, TRANSLATE_LANGUAGES, UNATTENDED_MODES, type AgentKind, type SourceDescriptor, type UnattendedMode } from '@helico/protocol'
 import packageJson from '../../package.json'
-import { perform, setAwakeMode, setChatSettings, setSettingsOpen, useAwakeSupported, useCore, useBrowserSupported, useChatCommandsSupported, useConversationArchiveSupported, useKnowledgeBaseSupported, useMcpServersSupported, useModelProvidersSupported, useSessionImportSupported, useAccountsSupported, useProjectConfigEditSupported, useSkillsSupported, useTranslateSupported, useWireLogSupported } from '../core-store'
+import { perform, setAwakeMode, setChatSettings, setSettingsOpen, useAwakeSupported, useCore, useBrowserSupported, useChatCommandsSupported, useChatOptionsSupported, useConversationArchiveSupported, useKnowledgeBaseSupported, useMcpServersSupported, useModelProvidersSupported, useSessionImportSupported, useAccountsSupported, useProjectConfigEditSupported, useSkillsSupported, useTranslateSupported, useWireLogSupported } from '../core-store'
 import { MAX_PROJECT_NAME, setPreference, usePreferences, type Preferences } from '../preferences'
 import { renameProject } from '../project-names'
 import { ProjectColorPicker } from './ProjectColorPicker'
@@ -12,7 +12,7 @@ import { TitleEditor } from './TitleEditor'
 import { UNATTENDED_LABEL } from '../schedules'
 import { usePullRequestsSupported } from '../pull-requests'
 import { askConfirm } from '../confirm-dialog'
-import { modeLabel } from './ChatOptionsBar'
+import { modeLabel, modeTone } from './ChatOptionsBar'
 import { detectedAgents, useInstalledAgents } from '../installed-agents'
 import { useAgentCatalog } from '../agent-models'
 import { ChatPicker } from './ChatPicker'
@@ -75,6 +75,7 @@ import { UpdateSettings } from './UpdateNotice'
 import { PetSettings } from './PetSettings'
 import { APPEARANCE_TABS, AppearanceSettings } from './AppearanceSettings'
 import { KeyboardShortcutSettings } from './KeyboardShortcutSettings'
+import { MobileSettings, remoteAccessText, useMobileSupported } from './MobileSettings'
 import './settings-page.css'
 
 function NotificationSettings() {
@@ -413,6 +414,8 @@ function ConversationSettings({ tab, onTabChange }: SettingsBodyProps) {
 function ConversationGeneralSettings() {
   const chatSettings = useCore((s) => s.chatSettings)
   const promptSuggestions = useCore((s) => s.rpc?.features.includes('prompt-suggestions') ?? false)
+  const chatOptions = useChatOptionsSupported()
+  const permission = usePreferences((s) => s.defaultConversationPermission)
   const installed = useInstalledAgents()
   const showReplySettings = chatSettings && (promptSuggestions || chatSettings.userTodos !== undefined)
   const pullRequests = usePullRequestsSupported()
@@ -420,6 +423,36 @@ function ConversationGeneralSettings() {
     || chatSettings?.autoArchiveDays !== undefined || chatSettings?.worktreeCleanDays !== undefined
   return (
     <>
+      {chatOptions && (
+        <SettingsGroup>
+          <SettingsRow
+            label={t('ConversationSettings.defaultPermission')}
+            description={t('ConversationSettings.defaultPermissionDescription')}
+            control={() => (
+              <ChatPicker
+                label={t('ConversationSettings.defaultPermission')}
+                value={permission ?? 'remembered'}
+                placeholder={t('ConversationSettings.rememberedPermission')}
+                align="end"
+                size="large"
+                tone={modeTone(permission)}
+                options={[
+                  { value: 'remembered', label: t('ConversationSettings.rememberedPermission') },
+                  ...CHAT_PERMISSION_MODES.map((mode) => ({
+                    value: mode,
+                    label: t(CONVERSATION_PERMISSION_LABELS[mode]),
+                    description: mode === 'bypass' ? t('ConversationSettings.bypassDescription') : null
+                  }))
+                ]}
+                onChange={(value) => {
+                  const mode = ChatPermissionMode.safeParse(value)
+                  setPreference('defaultConversationPermission', mode.success ? mode.data : null)
+                }}
+              />
+            )}
+          />
+        </SettingsGroup>
+      )}
       {showReplySettings && (
         <SettingsGroup title={t('SettingsPage.replyAndTodos')}>
           {promptSuggestions && <SettingsRow
@@ -459,6 +492,15 @@ function ConversationGeneralSettings() {
     </>
   )
 }
+
+const CONVERSATION_PERMISSION_LABELS = {
+  ask: 'ChatPlan.askEachTime',
+  acceptEdits: 'ChatPlan.acceptEditsAutomatically',
+  plan: 'ConversationSettings.planPermission',
+  auto: 'ChatPlan.automaticMode',
+  readOnly: 'ChatOptionsBar.readOnly',
+  bypass: 'ChatPlan.allowEverything'
+} as const satisfies Record<ChatPermissionMode, Parameters<typeof t>[0]>
 
 function ProjectSettings() {
   const connected = useCore((s) => s.connection === 'connected')
@@ -790,6 +832,7 @@ const CONVERSATION_SECTION: Section = localized(() => ({
   description: t('SettingsPage.conversationDescription'),
   keywords: [
     t('SettingsPage.chat'), t('BrowserPanel.conversation'), t('SettingsPage.suggestNextStepsAfterEachTurn'),
+    t('ConversationSettings.defaultPermission'), t('SettingsPage.permissions'),
     t('chatTools.toDos'), 'todo', t('ConversationList.title'), t('SettingsPage.naming'),
     t('ConversationActions.rename'), t('SettingsPage.firstTurn'), t('SettingsPage.everyTurn'),
     t('ConversationActions.archive'), t('SettingsPage.autoArchive'), t('SettingsPage.inactive'),
@@ -951,6 +994,17 @@ const STORAGE_SECTION: Section = localized(() => ({
   grouped: true
 }))
 
+const REMOTE_ACCESS_SECTION: Section = localized(() => ({
+  id: 'remote-access',
+  group: t('SettingsPage.integrations'),
+  title: remoteAccessText().title,
+  description: remoteAccessText().description,
+  keywords: ['remote access', 'phone', 'Feishu', 'Lark', 'HTTPS', '手机', '飞书', '远程访问', '配对'],
+  Icon: LockIcon,
+  Body: MobileSettings,
+  grouped: true
+}))
+
 // On a Windows build that can run its backend in WSL: this machine or a distro.
 const BACKEND_LOCATION_SECTION: Section = localized(() => ({
   id: 'backend-location',
@@ -1021,6 +1075,7 @@ export function SettingsPage() {
   const sources = useCore((s) => s.sources)
   const plugins = useCore((s) => s.rpc?.features.includes('plugins') ?? false)
   const browser = useBrowserSupported()
+  const remoteAccess = useMobileSupported()
   const storage = useAttachmentSweepSupported()
   const knowledge = useKnowledgeBaseSupported()
   const skills = useSkillsSupported()
@@ -1055,6 +1110,7 @@ export function SettingsPage() {
       ...sourceSections(sources ?? []),
       ...(knowledge ? [KNOWLEDGE_SECTION] : []),
       ...(browser ? [BROWSER_SECTION] : []),
+      ...(remoteAccess ? [REMOTE_ACCESS_SECTION] : []),
       ...SECTIONS.filter((section) => section.group === t('SettingsPage.interface')
         && (section.id !== 'notifications' || canNotify() || canShowRequestPopup())),
       ...(backendLocation ? [BACKEND_LOCATION_SECTION] : []),
@@ -1063,7 +1119,7 @@ export function SettingsPage() {
       ...SECTIONS.filter((section) => section.id === 'support'),
       ...(wireLog ? [DEBUG_SECTION] : [])
     ]
-  }, [sources, browser, storage, knowledge, skills, mcp, sessionImport, archive, accounts, modelProviders, imageGeneration, chatCommands, wireLog, plugins, run, permissions, backendLocation, locale])
+  }, [sources, browser, remoteAccess, storage, knowledge, skills, mcp, sessionImport, archive, accounts, modelProviders, imageGeneration, chatCommands, wireLog, plugins, run, permissions, backendLocation, locale])
   const requestedId = useCore((state) => state.settingsSection)
   const authenticationTab = requestedId === 'accounts' || requestedId === 'model-providers' ? requestedId : undefined
   let activeId = requestedId ?? sections[0]?.id ?? ''

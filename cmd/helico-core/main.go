@@ -28,6 +28,7 @@ func main() {
 	}
 	home := flag.String("home", "", "helico data directory")
 	port := flag.Int("port", 0, "loopback port (zero chooses an available port)")
+	noRemoteAccess := flag.Bool("no-remote-access", false, "do not register the remote access companion")
 	flag.Parse()
 	if *home == "" {
 		var err error
@@ -38,12 +39,14 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, *home, *port); err != nil {
+	if err := run(ctx, *home, *port, coreOptions{remoteAccess: !*noRemoteAccess}); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run(ctx context.Context, home string, port int) error {
+type coreOptions struct{ remoteAccess bool }
+
+func run(ctx context.Context, home string, port int, options coreOptions) error {
 	if err := os.MkdirAll(home, 0700); err != nil {
 		return err
 	}
@@ -95,6 +98,15 @@ func run(ctx context.Context, home string, port int) error {
 	}
 	if err := rpc.StartChannels(channelBinary); err != nil {
 		return err
+	}
+	if options.remoteAccess {
+		binary, err := backend.CompanionPath("helico-gateway")
+		if err == nil {
+			err = rpc.StartMobile(endpoint, binary)
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("Configure remote access: %v", err)
+		}
 	}
 	rpc.StartPullRequests()
 	rpc.StartAgentUsage()

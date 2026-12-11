@@ -1,0 +1,14 @@
+version: '3'
+
+info:
+  companyName: Helico
+  productName: helico
+  productIdentifier: dev.helico.mobile
+  description: Helico Remote
+  version: '1.0.0'
+
+ios:
+  bundleID: dev.helico.mobile
+  displayName: helico
+  version: '1.0.0'
+  minIOSVersion: '15.0'

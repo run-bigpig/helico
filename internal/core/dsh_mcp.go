@@ -20,7 +20,7 @@ func (s *Server) prepareDSHMCPApproval(conversation store.Conversation, stage *c
 		return "", chatAsk{}, invalid("invalid DSH MCP tool call")
 	}
 	mode := stage.chat.permission
-	if conversation.PlanOnly || conversation.WorkspaceReadOnly || conversation.DiscussionID != nil ||
+	if conversation.PlanOnly || conversation.WorkspaceReadOnly || discussionModeRestrictsTools(conversation) ||
 		!stage.chat.dshModeControl || mode != "ask" && mode != "acceptEdits" &&
 		!(mode == "bypass" && conversation.AllowBypass && len(stage.chat.references) == 0) {
 		return "", chatAsk{}, protocol.Reject("mcp-readonly", "this MCP tool is unavailable in DSH read-only and planning modes")

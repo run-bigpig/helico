@@ -62,6 +62,9 @@ func (s *Server) uploadAttachment(ctx context.Context, c *client, method string,
 		if err != nil {
 			return nil, err
 		}
+		if c.gateway {
+			c.mobileUploads.Store(id, struct{}{})
+		}
 		return map[string]string{"uploadId": id}, nil
 	}
 	uploadID := issues.text(fields["uploadId"], []any{"uploadId"}, 1, 64, false)
@@ -109,6 +112,9 @@ func (s *Server) uploadAttachment(ctx context.Context, c *client, method string,
 	}
 	if err := issues.err(); err != nil {
 		return nil, err
+	}
+	if c.gateway {
+		c.mobileUploads.Delete(*uploadID)
 	}
 	data, err := c.uploads.Take(*uploadID)
 	if err != nil {

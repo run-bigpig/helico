@@ -16,9 +16,18 @@ func (s *Server) systemHello(ctx context.Context, c *client, raw map[string]json
 	}
 	clientSpec := raw["client"]
 	if c != nil && c.gateway {
+		var version int
+		if json.Unmarshal(raw["protocolVersion"], &version) != nil || version != protocol.Version {
+			return nil, protocol.Reject("mobile-version", "the gateway requires the current Core protocol version")
+		}
 		if err := s.authorizeMobile(ctx, c, clientSpec); err != nil {
 			return nil, err
 		}
+		return map[string]any{
+			"protocolVersion": protocol.Version, "serverVersion": protocol.AppVersion,
+			"features": []string{"mobile", "remote-access-v1", "remote-access-https", "task-start", "task-launch-options", "task-cancel", "task-conversation-summaries",
+				"conversation-worktrees", "conversation-start-branch", "deferred-conversation-start", "conversation-configuration", "chat-images", "chat-options", "environment", "mobile-handoff", "handoff-model", "handoff-mode", "handoff-images"},
+		}, nil
 	} else if len(clientSpec) != 0 && (c == nil ||
 		c.channelToolID.Load() == nil && c.pullRequestToolID.Load() == nil && c.pluginToolID.Load() == nil && c.terminalToolID.Load() == nil && c.dshTools.Load() == nil && c.piTools.Load() == nil) {
 		if _, err := object(clientSpec); err != nil {
@@ -36,17 +45,23 @@ func (s *Server) systemHello(ctx context.Context, c *client, raw map[string]json
 		"browser-collaboration", "browser-file-transfers", "plugin-browser-sessions", "chat-images", "pasted-text", "attachment-sweep", "wire-log",
 		"conversation-todos", "todo-overview", "conversation-references", "task-cancel", "task-redo-in-place", "chat-options", "prompt-suggestions", "chat-catalog-problem", "environment", "plan-modes",
 		"task-handoff", "handoff-model", "handoff-mode", "handoff-images", "chat-references",
-		"model-providers", "model-provider-models", "model-provider-headers", "provider-model-images", "agent-accounts", "account-keys", "agent-model-bindings", "git-favorites", "git-branch-browser",
-		"git-management", "git-projects", "git-commit-branches", "git-commit-actions", "git-update", "git-push-target",
-		"git-cherry-pick", "git-amend", "git-force-push", "git-rebase", "commit-message",
+		"model-providers", "model-provider-models", "model-provider-headers", "provider-model-images", "agent-accounts", "account-keys", "agent-model-bindings", "account-model-catalog", "conversation-model-account", "git-favorites", "git-branch-browser",
+		"git-management", "git-projects", "git-commit-branches", "git-commit-actions", "git-update", "git-push-target", "git-working-changes",
+		"git-cherry-pick", "git-amend", "git-force-push", "git-rebase", "commit-message", "git-staged-commit-message",
 		"conversation-branches", "conversation-commit-push", "conversation-commit-steps", "terminal-commands", "agent-terminals", "ports", "chat-commands", "chat-command-pins",
 		"release-idle-chats", "conversation-projects", "terminal-color-prompt", "schedules", "schedule-images", "task-auto-run", "routines", "usage-limit",
-		"usage-analytics", "dashboard", "agent-stats", "conversation-stats", "translate", "small-model-stats", "conversation-helper", "discussions", "discussion-format-suggest", "discussion-members", "discussion-projects",
+		"usage-analytics", "dashboard", "agent-stats", "conversation-stats", "translate", "small-model-stats", "conversation-helper", "discussions", "discussion-format-suggest", "discussion-roster-suggest", "discussion-meeting", "discussion-media", "discussion-member-permissions", "discussion-members", "discussion-projects",
 		"discussion-topics", "discussion-requirements", "discussion-model-providers", "discussion-archive", "discussion-formats",
 		"squads", "squad-leader-planning", "squad-calls", "knowledge-base", "knowledge-base-kind",
 		"skills-library", "skills-search", "skills-activation", "skills-local", "agent-cli-maintenance"}
+	if browserSkillAvailable() {
+		features = append(features, "browser-skill")
+	}
+	if s.mobile.Load() != nil {
+		features = append(features, "mobile", "remote-access-v1", "remote-access-https")
+	}
 	if s.imageEndpoint.Token != "" {
-		features = append(features, "image-cli")
+		features = append(features, "image-cli", "image-cli-responses")
 	}
 	if s.awake != nil {
 		features = append(features, "keep-awake")

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"helico/internal/protocol"
@@ -11,6 +12,11 @@ import (
 )
 
 func (s *Server) dispatch(ctx context.Context, c *client, method string, params json.RawMessage) (any, error) {
+	if c != nil && c.gateway {
+		if err := s.checkMobileCall(ctx, c, method, params); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.checkScopedClient(ctx, c, method, params); err != nil {
 		return nil, err
 	}
@@ -35,12 +41,14 @@ func (s *Server) dispatch(ctx context.Context, c *client, method string, params 
 	case "piTools.commandScope":
 		return s.piCommandScope(ctx, c, params)
 	}
-	if c != nil && c.gateway {
-		if err := s.checkMobileCall(ctx, c, method, params); err != nil {
-			return nil, err
-		}
-	}
 	switch method {
+	case "mobile.status", "mobile.setEnabled", "mobile.setPushUrl",
+		"mobile.beginPairing", "mobile.confirmPairing", "mobile.cancelPairing", "mobile.setAccess", "mobile.revoke",
+		"mobile.setFeishu", "mobile.removeFeishu":
+		if s.mobile.Load() == nil {
+			return nil, &protocol.RPCError{Code: -32601, Message: "unknown method " + method}
+		}
+		return s.mobileCall(method, params)
 	case "system.retireLocalCore":
 		time.AfterFunc(50*time.Millisecond, s.cancel)
 		return terminalOK, nil
@@ -153,6 +161,9 @@ func (s *Server) dispatch(ctx context.Context, c *client, method string, params 
 		"terminalCommands.list", "terminalCommands.save", "terminalCommands.delete":
 		return s.savedCommandCall(ctx, method, params)
 	case "system.environment":
+		if c != nil && c.gateway {
+			return s.remoteEnvironment(ctx)
+		}
 		return s.environmentCall(ctx, params)
 	case "system.installAgentCli":
 		return s.installAgentCLI(ctx, params)
@@ -164,7 +175,7 @@ func (s *Server) dispatch(ctx context.Context, c *client, method string, params 
 		return s.gitStatusCall(ctx, params)
 	case "git.favorite":
 		return s.favoriteGitBranch(ctx, params)
-	case "git.history", "git.detail", "git.containing", "git.diff", "git.compare":
+	case "git.history", "git.detail", "git.containing", "git.diff", "git.workingDiff", "git.compare":
 		return s.gitHistoryCall(ctx, method, params)
 	case "git.execute":
 		return s.gitExecuteCall(s.ctx, params)
@@ -204,7 +215,7 @@ func (s *Server) dispatch(ctx context.Context, c *client, method string, params 
 	case "browserHistory.search", "browserHistory.delete", "browserHistory.clear":
 		return s.browserHistoryCall(ctx, method, params)
 	case "browser.status", "browser.watch", "browser.unwatch", "browser.watchAll", "browser.unwatchAll",
-		"browser.tabs", "browser.open", "browser.newTab", "browser.close", "browser.closeTab", "browser.shareTab",
+		"browser.tabs", "browser.switchTab", "browser.open", "browser.newTab", "browser.close", "browser.closeTab", "browser.shareTab",
 		"browser.navigate", "browser.userNavigate", "browser.setViewport", "browser.userViewport", "browser.handBack",
 		"browser.snapshot", "browser.screenshot", "browser.userScreenshot", "browser.click", "browser.type", "browser.press",
 		"browser.hover", "browser.scroll", "browser.select", "browser.wait", "browser.console", "browser.userConsole", "browser.upload",
@@ -233,6 +244,8 @@ func (s *Server) dispatch(ctx context.Context, c *client, method string, params 
 		return s.automaticInvestigationCall(ctx, method, params)
 	case "attachments.stat", "attachments.read":
 		return s.readAttachment(method, params)
+	case "conversations.chatImage":
+		return s.chatImage(ctx, params)
 	case "attachments.usage", "attachments.sweep":
 		return s.attachmentStorage(ctx, method, params)
 	case "attachments.begin", "attachments.append", "attachments.commit", "attachments.commitText":
@@ -265,6 +278,8 @@ func (s *Server) dispatch(ctx context.Context, c *client, method string, params 
 		return s.discussionWriteCall(s.ctx, method, params)
 	case "discussions.create":
 		return s.createDiscussion(ctx, params)
+	case "discussions.suggestMembers":
+		return s.suggestDiscussionMembers(ctx, params)
 	case "discussions.suggestFormat":
 		return s.suggestDiscussionFormat(ctx, params)
 	case "discussions.list", "discussions.get", "discussions.posts":
@@ -322,7 +337,19 @@ func (s *Server) recordsCall(ctx context.Context, c *client, method string, para
 		if err := json.Unmarshal(params, &filter); err != nil {
 			return nil, invalid("invalid conversation filters")
 		}
-		return s.listConversations(ctx, filter)
+		conversations, err := s.listConversations(ctx, filter)
+		if c != nil && c.gateway {
+			conversations = slices.DeleteFunc(conversations, func(conversation store.Conversation) bool {
+				return !mobileVisibleConversation(conversation)
+			})
+		}
+		return conversations, err
+	case "tasks.list":
+		tasks, err := s.taskCall(ctx, method, raw)
+		if c != nil && c.gateway && err == nil {
+			tasks = slices.DeleteFunc(tasks.([]protocol.Task), func(task protocol.Task) bool { return !mobileVisibleTask(task) })
+		}
+		return tasks, err
 	default:
 		return s.taskCall(ctx, method, raw)
 	}

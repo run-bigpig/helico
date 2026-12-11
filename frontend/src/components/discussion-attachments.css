@@ -1,0 +1,13 @@
+.discussion-attachment-list { list-style: none; padding: 0; margin: 4px 0; }
+.discussion-attachment-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 12px;
+}
+.discussion-attachment-list li + li { margin-top: 4px; }
+.discussion-view .chat-input-card .discussion-attachment-list { padding-inline: 12px; }

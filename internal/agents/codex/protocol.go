@@ -58,8 +58,10 @@ func ThreadRequest(id string, options ThreadOptions) jsonrpc.Frame {
 
 // Event contains the App Server fields consumed by Helico.
 type Event struct {
-	ThreadID  string `json:"threadId"`
-	ItemID    string `json:"itemId"`
+	ThreadID string `json:"threadId"`
+	TurnID   string `json:"turnId"`
+	ItemID   string `json:"itemId"`
+	MCPConfirmation
 	Delta     string
 	Command   string
 	Reason    *string
@@ -81,10 +83,60 @@ type Event struct {
 		ExitCode         *int
 		ProcessID        string
 		Changes          []FileChange
+		MCPCall
 	}
 	AvailableDecisions []json.RawMessage
 	Error              *jsonrpc.Error
 	WillRetry          bool
+}
+
+// MCPCall carries the page tool and its result in item/started and item/completed.
+type MCPCall struct {
+	Server, Tool string
+	Arguments    json.RawMessage
+	Result       struct {
+		Content           json.RawMessage
+		StructuredContent json.RawMessage
+	}
+	Error *struct{ Message string }
+}
+
+type MCPConfirmation struct {
+	ServerName, Mode, Message string
+	Meta                      struct {
+		Kind    string          `json:"codex_approval_kind"`
+		Tool    string          `json:"tool_name"`
+		Params  json.RawMessage `json:"tool_params"`
+		Persist []string
+	} `json:"_meta"`
+	RequestedSchema struct {
+		Type       string
+		Properties map[string]json.RawMessage
+		Required   []string
+	}
+}
+
+func (request MCPConfirmation) IsToolApproval() bool {
+	return request.Meta.Kind == "mcp_tool_call" && request.ServerName != "" && request.Meta.Tool != "" &&
+		(request.Mode == "form" || request.Mode == "openai/form" || request.Mode == "openaiForm") &&
+		request.RequestedSchema.Type == "object" && len(request.RequestedSchema.Properties) == 0 && len(request.RequestedSchema.Required) == 0
+}
+
+type MCPApprovalReply struct {
+	Action  string            `json:"action"`
+	Content map[string]any    `json:"content"`
+	Meta    map[string]string `json:"_meta"`
+}
+
+func MCPApprovalResponse(decision string) MCPApprovalReply {
+	if decision != "allow" && decision != "allowForSession" {
+		return MCPApprovalReply{Action: "decline"}
+	}
+	reply := MCPApprovalReply{Action: "accept", Content: map[string]any{}}
+	if decision == "allowForSession" {
+		reply.Meta = map[string]string{"persist": "session"}
+	}
+	return reply
 }
 
 // DecodeEvent decodes App Server parameters or a turn response.
@@ -92,6 +144,16 @@ func DecodeEvent(raw json.RawMessage) (Event, error) {
 	var event Event
 	err := json.Unmarshal(raw, &event)
 	return event, err
+}
+
+func (event Event) RetryingResponseStream() bool {
+	if !event.WillRetry || event.Error == nil {
+		return false
+	}
+	var info struct {
+		ResponseStreamDisconnected *struct{} `json:"responseStreamDisconnected"`
+	}
+	return json.Unmarshal(event.Error.Info, &info) == nil && info.ResponseStreamDisconnected != nil
 }
 
 // FileChange describes one path reported in a file-change event.

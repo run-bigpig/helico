@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"helico/internal/store"
 )
@@ -41,15 +42,35 @@ func (s *Server) discussionHistoryCall(ctx context.Context, method string, raw j
 }
 
 func (s *Server) discussionView(ctx context.Context, discussion store.Discussion) store.Discussion {
-	for index, member := range discussion.Members {
-		if member.Status == "working" {
-			if conversation, err := s.db.Conversation(ctx, member.ConversationID); err == nil {
-				view := s.conversationView(conversation)
-				if view.Chat != nil && view.Chat.Turn == "awaiting" {
-					discussion.Members[index].Status = "awaiting"
-				}
+	if discussion.Meeting != nil {
+		for index := range discussion.Meeting.Materials {
+			discussion.Meeting.Materials[index].Text = ""
+		}
+	}
+	for index := range discussion.Members {
+		member := &discussion.Members[index]
+		if member.Status != "working" {
+			continue
+		}
+		conversation, err := s.db.Conversation(ctx, member.ConversationID)
+		if err != nil || conversation.SessionID == nil {
+			continue
+		}
+		value, found := s.chatSessions.Load(*conversation.SessionID)
+		if !found {
+			continue
+		}
+		stage := value.(*chatSession)
+		stage.mu.Lock()
+		if !stage.exited {
+			switch {
+			case stage.activity() == "awaiting":
+				member.Status = "awaiting"
+			case stage.chat.codexReconnecting:
+				member.ReconnectingPostID, _ = strings.CutPrefix(stage.chat.turnRef, discussionRefPrefix)
 			}
 		}
+		stage.mu.Unlock()
 	}
 	return discussion
 }

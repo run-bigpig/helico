@@ -30,7 +30,7 @@
     "ios": {
       "bundleIdentifier": "dev.helico.mobile",
       "infoPlist": {
-        "NSLocalNetworkUsageDescription": "helico connects to the computer you paired on your local network.",
+        "NSLocalNetworkUsageDescription": "Helico connects to your HTTPS service if it is hosted on your local network.",
         "NSCameraUsageDescription": "helico scans the pairing code your computer shows.",
         "NSFaceIDUsageDescription": "helico can ask for Face ID when it opens.",
         "NSPhotoLibraryAddUsageDescription": "helico saves the pictures you choose to your photos."
@@ -42,7 +42,6 @@
         "expo-build-properties",
         {
           "android": {
-            "usesCleartextTraffic": true,
             "buildArchs": [
               "arm64-v8a",
               "armeabi-v7a"

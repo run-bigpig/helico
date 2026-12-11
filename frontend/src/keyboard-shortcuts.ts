@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react'
 import { matchesShortcut, shortcutLabel, type ShortcutAction, type ShortcutInput, type ShortcutPlatform, type ShortcutSettings } from '../../shared/keyboard-shortcuts'
 import { usePreferences } from './preferences'
 
@@ -15,6 +16,10 @@ export function currentShortcutLabel(action: ShortcutAction, settings: ShortcutS
 
 export function isShortcut(action: ShortcutAction, event: ShortcutInput): boolean {
   return !recordingShortcut() && matchesShortcut(action, event, usePreferences.getState().panelShortcuts, SHORTCUT_PLATFORM)
+}
+
+export function sendsMessage(event: KeyboardEvent<HTMLElement>): boolean {
+  return !event.repeat && isShortcut('send-message', event.nativeEvent)
 }
 
 export function recordingShortcut(): boolean {

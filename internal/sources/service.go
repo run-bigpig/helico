@@ -9,12 +9,12 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/run-bigpig/helico-plugins/sdk/plugin"
-	pluginv1 "github.com/run-bigpig/helico-plugins/sdk/plugin/v1"
 	"helico/internal/attachments"
 	"helico/internal/plugins"
 	"helico/internal/protocol"
 	"helico/internal/store"
+	"github.com/run-bigpig/helico-plugins/sdk/plugin"
+	pluginv1 "github.com/run-bigpig/helico-plugins/sdk/plugin/v1"
 )
 
 type Ref struct {

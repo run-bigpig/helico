@@ -19,14 +19,20 @@ __pycache__/
 coverage/
 
 # Local environment and OS files
-.env
-.env.*
-!.env.example
-!.env.sample
-!.env.template
-!.env.*.example
-!.env.*.sample
-!.env.*.template
+*.env
+*.env.*
+!*.env.example
+!*.env.sample
+!*.env.template
+!*.env.*.example
+!*.env.*.sample
+!*.env.*.template
+/build/remote-access/data/
+/build/remote-access/certs/
+*.jks
+*.keystore
+*.p12
+*.pfx
 .DS_Store
 Thumbs.db
 Desktop.ini
@@ -47,8 +53,11 @@ __snapshots__/
 # Local development notes and captures
 /AGENTS.md
 /20261127-173820.jpg
+/Generated Image *.jpg
+/Generated Image *.png
 /screenshot-*.png
 /screenshot-*.jpg
+/ui/
 /.codex/
 /.agents/
 
@@ -73,7 +82,3 @@ __snapshots__/
 
 # Pet authoring tools are maintained in helico-pets
 /build/pet-art/
-
-# Native plugin development belongs to helico-plugins
-/plugins/
-/sdk/

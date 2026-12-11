@@ -26,7 +26,8 @@ export function describeGitAction(action: GitAction): string {
     case 'rename': return `branch -m ${short(action.ref)} ${action.name}`
     case 'tag': return `tag ${action.name} ${short(action.ref)}`
     case 'track': return `branch --set-upstream-to ${action.upstream ? short(action.upstream) : '(none)'} ${short(action.ref)}`
-    case 'resolve': return `add ${action.file}`
+    case 'resolve': case 'stage': return `add ${action.file}`
+    case 'unstage': return `unstage ${action.file}`
     case 'pull': case 'continue': case 'abort': return action.kind
     case 'cherryPick': return `cherry-pick ${action.sha.slice(0, 8)}`
     case 'revert': return `revert ${action.sha.slice(0, 8)}`

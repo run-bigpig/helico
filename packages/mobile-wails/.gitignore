@@ -1,0 +1,6 @@
+/build/android/
+/build/ios/
+/bin/
+/frontend/dist/
+/frontend/dist-web/
+!/service_test.go

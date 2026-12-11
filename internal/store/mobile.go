@@ -7,27 +7,25 @@ import (
 	"errors"
 )
 
-const MobileDefaultPort = 7820
-
 type MobileSettings struct {
-	Enabled    bool     `json:"enabled"`
-	Port       int      `json:"port"`
-	PushURL    *string  `json:"pushUrl"`
-	ExtraHosts []string `json:"extraHosts"`
+	Enabled           bool    `json:"enabled"`
+	PushURL           *string `json:"pushUrl"`
+	RemoteAccessOptIn bool    `json:"-"`
 }
 
 type MobileDevice struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Platform   string `json:"platform"`
-	PublicKey  string `json:"-"`
-	Access     string `json:"access"`
-	PairedAt   int64  `json:"pairedAt"`
-	LastSeenAt *int64 `json:"lastSeenAt"`
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	Platform         string `json:"platform"`
+	PublicKey        string `json:"-"`
+	Access           string `json:"access"`
+	PairedAt         int64  `json:"pairedAt"`
+	LastSeenAt       *int64 `json:"lastSeenAt"`
+	FeishuAccountKey string `json:"-"`
 }
 
 func (s *Store) MobileSettings(ctx context.Context) (MobileSettings, error) {
-	settings := MobileSettings{Port: MobileDefaultPort, ExtraHosts: []string{}}
+	var settings MobileSettings
 	var data []byte
 	err := s.db.QueryRowContext(ctx, `SELECT data FROM mobile_settings WHERE id = 1`).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -39,20 +37,17 @@ func (s *Store) MobileSettings(ctx context.Context) (MobileSettings, error) {
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(data, &fields) == nil {
 		_ = json.Unmarshal(fields["enabled"], &settings.Enabled)
-		_ = json.Unmarshal(fields["port"], &settings.Port)
+		_ = json.Unmarshal(fields["remoteAccessOptIn"], &settings.RemoteAccessOptIn)
 		_ = json.Unmarshal(fields["pushUrl"], &settings.PushURL)
-		if json.Unmarshal(fields["extraHosts"], &settings.ExtraHosts) != nil || settings.ExtraHosts == nil || len(settings.ExtraHosts) > 8 {
-			settings.ExtraHosts = []string{}
-		}
-	}
-	if settings.Port < 1024 || settings.Port > 65535 {
-		settings.Port = MobileDefaultPort
 	}
 	return settings, nil
 }
 
 func (s *Store) SaveMobileSettings(ctx context.Context, settings MobileSettings) error {
-	data, err := json.Marshal(settings)
+	data, err := json.Marshal(struct {
+		MobileSettings
+		RemoteAccessOptIn bool `json:"remoteAccessOptIn"`
+	}{settings, settings.RemoteAccessOptIn})
 	if err != nil {
 		return err
 	}
@@ -60,11 +55,12 @@ func (s *Store) SaveMobileSettings(ctx context.Context, settings MobileSettings)
 	return err
 }
 
-const mobileDeviceColumns = `id, name, platform, public_key, access, paired_at, last_seen_at`
+const mobileDeviceColumns = `id, name, platform, public_key, access, paired_at, last_seen_at, feishu_account_key`
 
 func scanMobileDevice(row interface{ Scan(...any) error }) (MobileDevice, error) {
 	var device MobileDevice
-	err := row.Scan(&device.ID, &device.Name, &device.Platform, &device.PublicKey, &device.Access, &device.PairedAt, &device.LastSeenAt)
+	err := row.Scan(&device.ID, &device.Name, &device.Platform, &device.PublicKey, &device.Access, &device.PairedAt, &device.LastSeenAt,
+		&device.FeishuAccountKey)
 	if device.Access != "operate" {
 		device.Access = "view"
 	}
@@ -98,9 +94,20 @@ func (s *Store) MobileDevice(ctx context.Context, id string) (MobileDevice, erro
 }
 
 func (s *Store) SaveMobileDevice(ctx context.Context, device MobileDevice) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO mobile_devices (`+mobileDeviceColumns+`) VALUES (?, ?, ?, ?, ?, ?, NULL)
-		ON CONFLICT (id) DO UPDATE SET name = excluded.name, platform = excluded.platform, access = excluded.access, paired_at = excluded.paired_at`,
-		device.ID, device.Name, device.Platform, device.PublicKey, device.Access, device.PairedAt)
+	result, err := s.db.ExecContext(ctx, `INSERT INTO mobile_devices (`+mobileDeviceColumns+`) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)
+		ON CONFLICT (id) DO UPDATE SET name = excluded.name, platform = excluded.platform, access = excluded.access,
+			paired_at = excluded.paired_at
+		WHERE mobile_devices.feishu_account_key = excluded.feishu_account_key AND mobile_devices.public_key = excluded.public_key`,
+		device.ID, device.Name, device.Platform, device.PublicKey, device.Access, device.PairedAt, device.FeishuAccountKey)
+	changed, err := mobileChangedRow(result, err)
+	if err == nil && !changed {
+		return errors.New("the device key is already bound to a different identity")
+	}
+	return err
+}
+
+func (s *Store) RemoveFeishuDevices(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM mobile_devices WHERE feishu_account_key != ''`)
 	return err
 }
 

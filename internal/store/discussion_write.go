@@ -13,10 +13,18 @@ import (
 func (s *Store) CreateDiscussion(ctx context.Context, discussion Discussion, launches []ChatLaunch, picked []string) error {
 	return s.transaction(ctx, func(tx *sql.Tx) error {
 		now := s.now()
+		var meeting *string
+		if discussion.Meeting != nil {
+			data, err := json.Marshal(discussion.Meeting)
+			if err != nil {
+				return err
+			}
+			meeting = new(string(data))
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO discussions
-			(id,title,topic,format,requirements,project_paths,chair_id,max_rounds,anonymous,state,last_round,created_at,updated_at)
-			VALUES (?,?,?,?,?,?,?,?,?,'running',?,?,?)`, discussion.ID, discussion.Title, discussion.Topic, discussion.Format, discussion.Requirements,
-			string(discussion.ProjectPaths), discussion.ChairID, discussion.MaxRounds, discussion.Anonymous, discussion.LastRound, now, now); err != nil {
+			(id,title,topic,format,requirements,project_paths,chair_id,max_rounds,anonymous,state,last_round,created_at,updated_at,meeting_options)
+			VALUES (?,?,?,?,?,?,?,?,?,'running',?,?,?,?)`, discussion.ID, discussion.Title, discussion.Topic, discussion.Format, discussion.Requirements,
+			string(discussion.ProjectPaths), discussion.ChairID, discussion.MaxRounds, discussion.Anonymous, discussion.LastRound, now, now, meeting); err != nil {
 			return err
 		}
 		for index, member := range discussion.Members {
@@ -43,9 +51,9 @@ func insertDiscussionMember(ctx context.Context, tx *sql.Tx, discussion Discussi
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO conversations
 		(id,title,title_locked,agent,workspace_path,managed_workspace,project_paths,chat_options,discussion_id,workspace_read_only,
-			model_provider,created_at,updated_at) VALUES (?,?,1,?,?,?,?,?,?,1,?,?,?)`,
+			model_provider,created_at,updated_at) VALUES (?,?,1,?,?,?,?,?,?,?,?,?,?)`,
 		member.ConversationID, launch.Title, member.Agent, launch.CWD, launch.Managed,
-		string(discussion.ProjectPaths), string(launch.ChatOptions), discussion.ID, member.ModelProvider, now, now)
+		string(discussion.ProjectPaths), string(launch.ChatOptions), discussion.ID, launch.WorkspaceReadOnly, member.ModelProvider, now, now)
 	return err
 }
 
@@ -55,20 +63,37 @@ func (s *Store) UpdateDiscussionProgress(ctx context.Context, id, state string, 
 	return err
 }
 
+func (s *Store) RequestDiscussionConclusion(ctx context.Context, id string, round int) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE discussions SET state='running',last_round=?,end_reason='manual',updated_at=? WHERE id=?", round, s.now(), id)
+	return err
+}
+
 func insertDiscussionPost(ctx context.Context, tx *sql.Tx, post *DiscussionPost, now int64) error {
 	post.CreatedAt, post.UpdatedAt = now, now
+	var media *string
+	if post.Media != nil {
+		data, err := json.Marshal(post.Media)
+		if err != nil {
+			return err
+		}
+		media = new(string(data))
+	}
 	return tx.QueryRowContext(ctx, `INSERT INTO discussion_posts
-		(id,discussion_id,sequence,round,member_id,kind,text,mentions,topic,state,stage,version,verdict,created_at,updated_at)
-		VALUES (?,?,(SELECT COALESCE(MAX(sequence),0)+1 FROM discussion_posts WHERE discussion_id=?),?,?,?,?,?,?,?,?,?,?,?,?)
+		(id,discussion_id,sequence,round,member_id,kind,text,mentions,topic,state,stage,version,verdict,created_at,updated_at,reply_to,media)
+		VALUES (?,?,(SELECT COALESCE(MAX(sequence),0)+1 FROM discussion_posts WHERE discussion_id=?),?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		RETURNING sequence`, post.ID, post.DiscussionID, post.DiscussionID, post.Round, post.MemberID, post.Kind, post.Text,
-		string(post.Mentions), post.Topic, post.State, post.Stage, post.Version, post.Verdict, now, now).Scan(&post.Sequence)
+		string(post.Mentions), post.Topic, post.State, post.Stage, post.Version, post.Verdict, now, now, post.ReplyTo, media).Scan(&post.Sequence)
 }
 
 func (s *Store) StartDiscussionPosts(ctx context.Context, d Discussion, step string, round int, posts []DiscussionPost) error {
 	return s.transaction(ctx, func(tx *sql.Tx) error {
 		now := s.now()
-		if _, err := tx.ExecContext(ctx, `UPDATE discussions SET state=?,step=?,round=?,last_round=?,updated_at=? WHERE id=?`,
-			d.State, step, round, d.LastRound, now, d.ID); err != nil {
+		roster, err := json.Marshal(d.RoundRoster)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE discussions SET state=?,step=?,round=?,last_round=?,round_roster=?,end_reason=?,updated_at=? WHERE id=?`,
+			d.State, step, round, d.LastRound, string(roster), d.EndReason, now, d.ID); err != nil {
 			return err
 		}
 		for index := range posts {
@@ -80,7 +105,7 @@ func (s *Store) StartDiscussionPosts(ctx context.Context, d Discussion, step str
 	})
 }
 
-func (s *Store) SettleDiscussionPost(ctx context.Context, id, conversation, text string, failure, verdict *string) (*DiscussionPost, error) {
+func (s *Store) SettleDiscussionPost(ctx context.Context, id, conversation, text string, failure, verdict, stance *string) (*DiscussionPost, error) {
 	var post DiscussionPost
 	err := s.transaction(ctx, func(tx *sql.Tx) error {
 		now, state := s.now(), "done"
@@ -88,13 +113,14 @@ func (s *Store) SettleDiscussionPost(ctx context.Context, id, conversation, text
 			state = "failed"
 		}
 		row := tx.QueryRowContext(ctx, `UPDATE discussion_posts SET text=?,state=?,error=?,
+			stance=CASE WHEN kind IN ('opening','rebuttal') AND stage IS NULL AND ?='done' THEN ? END,
 			verdict=CASE WHEN stage='review' AND ? IS NULL THEN ? ELSE NULL END,updated_at=?
 			WHERE id=? AND state='pending' AND member_id IN (SELECT id FROM discussion_members WHERE conversation_id=?)
-			RETURNING discussion_id,sequence,round,member_id,kind,mentions,topic,stage,version,created_at,verdict`,
-			text, state, failure, failure, verdict, now, id, conversation)
+			RETURNING discussion_id,sequence,round,member_id,kind,mentions,topic,stage,version,created_at,verdict,reply_to,stance`,
+			text, state, failure, state, stance, failure, verdict, now, id, conversation)
 		var mentions sql.NullString
 		if err := row.Scan(&post.DiscussionID, &post.Sequence, &post.Round, &post.MemberID, &post.Kind, &mentions,
-			&post.Topic, &post.Stage, &post.Version, &post.CreatedAt, &post.Verdict); err != nil {
+			&post.Topic, &post.Stage, &post.Version, &post.CreatedAt, &post.Verdict, &post.ReplyTo, &post.Stance); err != nil {
 			return err
 		}
 		post.ID, post.Text, post.State, post.Error, post.UpdatedAt = id, text, state, failure, now
@@ -190,7 +216,7 @@ func (s *Store) NewDiscussionTopic(ctx context.Context, d Discussion, post Discu
 		if err := insertDiscussionPost(ctx, tx, &post, now); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE discussions SET state='running',step=NULL,title=?,topic_start=?,last_round=?,updated_at=? WHERE id=?`,
+		_, err := tx.ExecContext(ctx, `UPDATE discussions SET state='running',step=NULL,end_reason=NULL,round_roster='[]',title=?,topic_start=?,last_round=?,updated_at=? WHERE id=?`,
 			d.Title, d.Round, d.Round+d.MaxRounds, now, d.ID)
 		return err
 	})
@@ -315,14 +341,19 @@ func (s *Store) SetDiscussionProjects(ctx context.Context, d Discussion, project
 	return notice, err
 }
 
-func (s *Store) FinishDiscussionDraft(ctx context.Context, post DiscussionPost) (DiscussionPost, error) {
+func (s *Store) FinishDiscussionDraft(ctx context.Context, post DiscussionPost, reason string) (DiscussionPost, error) {
 	err := s.transaction(ctx, func(tx *sql.Tx) error {
 		now := s.now()
 		if err := insertDiscussionPost(ctx, tx, &post, now); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "UPDATE discussions SET state='done',step='summary',updated_at=? WHERE id=?", now, post.DiscussionID)
+		_, err := tx.ExecContext(ctx, "UPDATE discussions SET state='done',step='summary',end_reason=?,updated_at=? WHERE id=?", reason, now, post.DiscussionID)
 		return err
 	})
 	return post, err
+}
+
+func (s *Store) FinishDiscussionReport(ctx context.Context, id, reason string) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE discussions SET state='done',step='summary',end_reason=?,updated_at=? WHERE id=?", reason, s.now(), id)
+	return err
 }

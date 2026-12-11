@@ -75,9 +75,6 @@ func (s *Server) piLaunch(ctx context.Context, launch store.ChatLaunch, options 
 	if options.Effort != nil {
 		args = append(args, "--thinking", *options.Effort)
 	}
-	if !locked && options.skills != "" {
-		args = append(args, "--skill", agentSkillDirectory(options.skills))
-	}
 	if base := options.knowledge; !locked && base != nil {
 		args = append(args, "--append-system-prompt", base.note())
 	}
@@ -117,14 +114,23 @@ func (s *Server) piLaunch(ctx context.Context, launch store.ChatLaunch, options 
 				if runtime.GOOS == "windows" {
 					env["USERPROFILE"] = agentDir
 				}
-			} else if local := filepath.Join(s.piConfigHome(), "skills"); fileops.IsDirectory(local) {
-				args = append(args, "--skill", local)
 			}
 			managed = true
 		}
 	}
 	if locked && !managed {
 		return piProcess{}, protocol.Reject("agent-no-lockdown", "聊天平台需要 Pi 1.3.0 或更新版本及 helico-mcp")
+	}
+	if !locked {
+		if options.skills == "" {
+			options.skills = s.stageSkillBundle(ctx, launch, managed)
+		}
+		if options.skills != "" {
+			args = append(args, "--skill", agentSkillDirectory(options.skills))
+		}
+		if local := filepath.Join(s.piConfigHome(), "skills"); managed && fileops.IsDirectory(local) {
+			args = append(args, "--skill", local)
+		}
 	}
 	if provider := options.provider; provider != nil {
 		if !managed {

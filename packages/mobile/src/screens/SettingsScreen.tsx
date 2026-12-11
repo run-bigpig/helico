@@ -1,3 +1,4 @@
+import { isMobileRelayURL } from '@helico/protocol'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Alert, Linking, StyleSheet, Switch, Text, View } from 'react-native'
 import * as LocalAuthentication from 'expo-local-authentication'
@@ -54,7 +55,7 @@ export function SettingsScreen({ app }: { app: boolean }) {
       </ListGroup>
       {computer ? (
         <ListGroup title={t('thisComputer')}>
-          <ListRow leading={<RowIcon icon={Laptop} />} title={computer.name} subtitle={computer.hosts.join(' · ')} chevron={false} />
+          <ListRow leading={<RowIcon icon={Laptop} />} title={computer.name} subtitle={computer.bridges.find(isMobileRelayURL)?.split('/')[2]} chevron={false} />
           <ListRow leading={<RowIcon icon={Shield} />} title={t('access')} chevron={false}
             trailing={<Text style={[type.secondary, { color: theme.textMuted }]}>{computer.access === 'operate' ? t('accessOperate') : t('accessView')}</Text>} />
           <ListRow leading={<RowIcon icon={LogOut} tone="danger" />} title={t('forget')} chevron={false} onPress={unpair} />

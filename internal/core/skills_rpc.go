@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"helico/internal/imagegen"
+	"helico/internal/managedskill"
 	"helico/internal/protocol"
 )
 
@@ -399,6 +401,9 @@ func readLocalSkills(dir string) []localSkill {
 		}
 		data, err := os.ReadFile(file)
 		if err != nil {
+			continue
+		}
+		if (entry.Name() == imagegen.SkillName || entry.Name() == browserSkillName) && managedskill.IsManagedSkill(folder, data) {
 			continue
 		}
 		fields := parseSkillFrontmatter(string(data))

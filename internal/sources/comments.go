@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 
+	"helico/internal/protocol"
 	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 	pluginv1 "github.com/run-bigpig/helico-plugins/sdk/plugin/v1"
-	"helico/internal/protocol"
 )
 
 type Checkpoint struct {

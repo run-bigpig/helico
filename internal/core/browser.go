@@ -276,6 +276,17 @@ func (s *Server) broadcastBrowserTab(id string) {
 	}
 }
 
+// Only the client viewing this conversation should follow its agent into the browser.
+func (s *Server) notifyBrowserActivity(conversationID, tabID string) {
+	s.clientsMu.Lock()
+	defer s.clientsMu.Unlock()
+	for c := range s.clients {
+		if _, watching := c.watching.Load(conversationID); watching {
+			c.send(protocol.Notification{JSONRPC: "2.0", Method: "browser.agentActivity", Params: map[string]string{"conversationId": conversationID, "tabId": tabID}})
+		}
+	}
+}
+
 func (s *Server) notifyBrowserTabs(owner string, visible []browserTab) {
 	if visible == nil {
 		visible = []browserTab{}
@@ -361,13 +372,13 @@ func parseBrowserRPC(method string, raw json.RawMessage) (browserRPCInput, map[s
 		return input, fields, issues.err()
 	case "browser.newTab", "browser.closeTab", "browser.watch", "browser.unwatch", "browser.tabs",
 		"browser.userNavigate", "browser.userViewport", "browser.handBack", "browser.shareTab",
-		"browser.open", "browser.navigate", "browser.setViewport", "browser.close":
+		"browser.open", "browser.navigate", "browser.setViewport", "browser.close", "browser.switchTab":
 		fields := issues.params(raw)
 		if fields == nil {
 			return input, nil, issues.err()
 		}
 		switch method {
-		case "browser.open", "browser.navigate", "browser.setViewport", "browser.close":
+		case "browser.open", "browser.navigate", "browser.setViewport", "browser.close", "browser.switchTab":
 			input.ConversationID = new(issues.format(fields["conversationId"], []any{"conversationId"}, taskParamUUID, "uuid"))
 			if method == "browser.open" {
 				if value, present := fields["url"]; present {
@@ -552,6 +563,7 @@ func (s *Server) browserCall(ctx context.Context, client *client, method string,
 			if err := link.Call(ctx, "tabs.open", params, &opened); err != nil {
 				return nil, browserRPCError(err)
 			}
+			s.notifyBrowserActivity(*input.ConversationID, opened.Tab.ID)
 			return browserNavigation{Navigation: opened, Tab: browserTab{TabInfo: opened.Tab, UserDriving: s.browserDriving(opened.Tab.ID)}}, nil
 		}
 		if err := link.Call(ctx, "tabs.open", params, &opened); err != nil {
@@ -619,6 +631,25 @@ func (s *Server) browserCall(ctx context.Context, client *client, method string,
 			return nil, err
 		}
 		defer finish()
+		if method != "browser.close" {
+			if !tab.Active || method == "browser.switchTab" {
+				var selected browser.TabInfo
+				err := link.Call(ctx, "tabs.activate", map[string]string{"conversationId": *input.ConversationID, "tabId": tab.ID}, &selected)
+				if err != nil {
+					// An older remote desktop can still operate the requested tab by ID.
+					hostErr, ok := errors.AsType[*browser.HostError](err)
+					if method == "browser.switchTab" || !ok || hostErr.Reason != "unknown-method" {
+						return nil, browserRPCError(err)
+					}
+				} else {
+					tab = &selected
+				}
+			}
+			s.notifyBrowserActivity(*input.ConversationID, tab.ID)
+			if method == "browser.switchTab" {
+				return browserTab{TabInfo: *tab}, nil
+			}
+		}
 	}
 	args := map[string]any{"tabId": tab.ID}
 	if method == "browser.capture" || method == "browser.shareTab" || method == "browser.devtools" {

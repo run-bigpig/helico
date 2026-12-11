@@ -28,9 +28,12 @@ export const GitCommit = z.object({ sha: z.string(), parents: z.array(z.string()
 export type GitCommit = z.infer<typeof GitCommit>
 export const GitHistory = z.object({ commits: z.array(GitCommit), tips: z.array(z.string()), next: z.number().int().nullable() })
 export type GitHistory = z.infer<typeof GitHistory>
+export const GitWorkingFile = z.object({ path: z.string(), oldPath: z.string().optional(), index: z.string().length(1), tree: z.string().length(1) })
+export type GitWorkingFile = z.infer<typeof GitWorkingFile>
 export const GitStatus = z.object({
   git: z.boolean(), directory: z.string(), branch: z.string().nullable(), head: z.string().nullable(),
   upstream: z.string().nullable(), ahead: z.number().int(), behind: z.number().int(), changes: z.number().int(),
+  files: z.array(GitWorkingFile).optional(),
   branches: z.array(GitBranch), remotes: z.array(z.string()), blocker: z.string().nullable(),
   operation: z.enum(['merge', 'other']).nullable(), conflicts: z.array(z.string()),
   // The 'other' operation is a rebase, which a core with git-update carries on like a merge.
@@ -67,7 +70,8 @@ export const GitAction = z.discriminatedUnion('kind', [
   // A local branch set to track a remote one (refs/remotes/…), or to track none; needs git-push-target.
   z.object({ kind: z.literal('track'), ref: Ref, upstream: Ref.nullable() }),
   // amend: folds the changes into the commit checked out, its message replaced; needs git-amend.
-  z.object({ kind: z.literal('commit'), message: z.string().trim().min(1).max(10000), push: z.boolean(), amend: z.boolean().optional() }),
+  z.object({ kind: z.literal('commit'), message: z.string().trim().min(1).max(10000), push: z.boolean(), amend: z.boolean().optional(), stagedOnly: z.boolean().optional() }),
+  z.object({ kind: z.enum(['stage', 'unstage']), file: z.string().min(1) }),
   z.object({ kind: z.literal('merge'), ref: Ref }),
   // A commit's change applied onto the current branch as a new commit, or undone by one; a merge
   // commit by its first parent. Needs git-cherry-pick.

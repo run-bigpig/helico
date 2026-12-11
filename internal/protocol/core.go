@@ -17,7 +17,7 @@ const (
 )
 
 // AppVersion may be set by a release build using -ldflags -X.
-var AppVersion = "1.0.0-stable"
+var AppVersion = "1.0.1-beta"
 
 // ParseAppVersion compares the stable release suffix as a final SemVer release.
 func ParseAppVersion(value string) (*semver.Version, error) {

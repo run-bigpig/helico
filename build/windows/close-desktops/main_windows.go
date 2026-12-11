@@ -202,7 +202,7 @@ func runningProcesses(session uint32, user *windows.SID, directory string, deskt
 
 func bundledProgram(name string) bool {
 	switch name {
-	case "helico.exe", "helico-core.exe", "helico-daemon.exe", "helico-helper.exe", "helico-channel-gateway.exe", "helico-mcp.exe", "helico-image.exe", "node.exe":
+	case "helico.exe", "helico-core.exe", "helico-daemon.exe", "helico-helper.exe", "helico-channel-gateway.exe", "helico-gateway.exe", "helico-mcp.exe", "helico-image.exe", "node.exe":
 		return true
 	default:
 		return false

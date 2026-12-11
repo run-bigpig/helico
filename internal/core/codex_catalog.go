@@ -52,11 +52,22 @@ func (s *Server) chatCatalogProblemCall(params json.RawMessage) (*chatCatalogPro
 }
 
 func (s *Server) chatCatalogCall(ctx context.Context, params json.RawMessage) (*chatCatalog, error) {
-	var input struct{ Agent, ModelProvider string }
+	var input struct {
+		Agent, ModelProvider string
+		Account              *string
+	}
 	fields, err := object(params)
 	if err != nil || json.Unmarshal(params, &input) != nil || !slices.Contains(agentKinds, input.Agent) ||
 		fields["modelProvider"] != nil && !catalogProviderID.MatchString(input.ModelProvider) {
 		return nil, invalid("invalid agent or model provider")
+	}
+	if fields["account"] != nil {
+		if input.Account == nil || !agentAccountID.MatchString(*input.Account) || input.ModelProvider != "" {
+			return nil, invalid("invalid account for this catalog")
+		}
+		if err := s.requireConversationAccount(input.Agent, *input.Account, nil); err != nil {
+			return nil, err
+		}
 	}
 	if input.ModelProvider != "" {
 		if !supportedChatAgent(input.Agent) {
@@ -77,7 +88,7 @@ func (s *Server) chatCatalogCall(ctx context.Context, params json.RawMessage) (*
 	defer release()
 	switch input.Agent {
 	case "claude":
-		return s.readClaudeCatalog(ctx), nil
+		return s.readClaudeCatalog(ctx, input.Account), nil
 	case "opencode":
 		return s.readOpenCodeCatalog(ctx), nil
 	case "codearts":
@@ -87,7 +98,7 @@ func (s *Server) chatCatalogCall(ctx context.Context, params json.RawMessage) (*
 	case "kimi":
 		return s.readKimiCatalog(ctx), nil
 	case "codebuddy":
-		return s.readCodeBuddyCatalog(ctx), nil
+		return s.readCodeBuddyCatalog(ctx, input.Account), nil
 	case "antigravity":
 		return s.readAntigravityCatalog(ctx), nil
 	case "cursor":
@@ -99,20 +110,23 @@ func (s *Server) chatCatalogCall(ctx context.Context, params json.RawMessage) (*
 	case "dsh":
 		return s.readDSHCatalog(ctx), nil
 	case "codex":
-		return s.readCodexCatalog(ctx), nil
+		return s.readCodexCatalog(ctx, input.Account), nil
 	default:
 		return nil, nil
 	}
 }
 
-func (s *Server) readClaudeCatalog(ctx context.Context) *chatCatalog {
+func (s *Server) readClaudeCatalog(ctx context.Context, account *string) *chatCatalog {
 	s.claudeCatalogMu.Lock()
 	defer s.claudeCatalogMu.Unlock()
-	if s.claudeCatalog != nil && s.claudeCatalogAccount == s.effectiveAccount("claude", nil) {
+	if s.claudeCatalog != nil && s.claudeCatalogAccount == s.effectiveAccount("claude", account) {
 		return s.claudeCatalog
 	}
-	id, env, err := s.prepareAgentAccount("claude", nil)
+	id, env, err := s.prepareAgentAccount("claude", account)
 	if err != nil {
+		return nil
+	}
+	if account != nil && id != *account {
 		return nil
 	}
 	dir := filepath.Join(s.dataHome, "sessions", "catalog")
@@ -124,14 +138,17 @@ func (s *Server) readClaudeCatalog(ctx context.Context) *chatCatalog {
 	return s.claudeCatalog
 }
 
-func (s *Server) readCodexCatalog(ctx context.Context) *chatCatalog {
+func (s *Server) readCodexCatalog(ctx context.Context, account *string) *chatCatalog {
 	s.codexCatalogMu.Lock()
 	defer s.codexCatalogMu.Unlock()
-	if s.codexCatalog != nil && s.codexCatalogAccount == s.effectiveAccount("codex", nil) {
+	if s.codexCatalog != nil && s.codexCatalogAccount == s.effectiveAccount("codex", account) {
 		return s.codexCatalog
 	}
-	id, env, err := s.prepareAgentAccount("codex", nil)
+	id, env, err := s.prepareAgentAccount("codex", account)
 	if err != nil {
+		return nil
+	}
+	if account != nil && id != *account {
 		return nil
 	}
 	dir := filepath.Join(s.dataHome, "sessions")

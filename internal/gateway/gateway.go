@@ -2,14 +2,13 @@ package gateway
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"net"
-	"net/http"
-	"net/netip"
-	"os"
-	"path/filepath"
+	"fmt"
+	"math/big"
 	"slices"
 	"strings"
 	"sync"
@@ -27,24 +26,21 @@ const (
 	maxConnections     = 2
 	maxPendingRequests = 16
 	failuresPerMinute  = 10
+	pairCodeAttempts   = 3
 )
-
-var cgnat = netip.MustParsePrefix("100.64.0.0/10")
-
-func IsPrivateAddress(address netip.Addr) bool {
-	address = address.Unmap()
-	return address.IsLoopback() || address.IsPrivate() || address.IsLinkLocalUnicast() || cgnat.Contains(address)
-}
 
 type pairingAttempt struct {
 	Pairing
-	answer chan PairingAnswer
-	used   bool
+	answer           chan PairingAnswer
+	stopVerification context.CancelFunc
+	used             bool
+	verified         bool
 }
 
 type mobileSession struct {
-	deviceID string
-	stop     context.CancelCauseFunc
+	deviceID  string
+	publicKey string
+	stop      context.CancelCauseFunc
 }
 
 type closingReason string
@@ -57,17 +53,17 @@ type Gateway struct {
 	key    noise.DHKey
 	emit   func(Event) error
 
-	mu         sync.Mutex
-	work       sync.WaitGroup
-	devices    map[string]Device
-	hosts      []string
-	pairing    *pairingAttempt
-	sessions   []*mobileSession
-	failures   map[string][]time.Time
-	bridge     *BridgeConfig
-	stopBridge context.CancelFunc
-	stopRelay  context.CancelFunc
-	relayDone  chan struct{}
+	mu                 sync.Mutex
+	work               sync.WaitGroup
+	devices            map[string]Device
+	pairing            *pairingAttempt
+	sessions           []*mobileSession
+	failures           map[string][]time.Time
+	remote             *RemoteConfig
+	stopRemote         context.CancelFunc
+	feishuClient       *feishuClient
+	feishuCommand      chan struct{}
+	devicesInitialized bool
 }
 
 func New(ctx context.Context, config Config, emit func(Event) error) (*Gateway, error) {
@@ -83,91 +79,58 @@ func (gateway *Gateway) Apply(command Command) {
 	defer gateway.mu.Unlock()
 	switch command.Type {
 	case "devices":
+		gateway.devicesInitialized = true
 		gateway.devices = make(map[string]Device, len(command.Devices))
-		ids := make(map[string]bool, len(command.Devices))
 		for _, device := range command.Devices {
 			gateway.devices[device.PublicKey] = device
-			ids[device.ID] = true
 		}
 		for _, session := range gateway.sessions {
-			if session.deviceID != "" && !ids[session.deviceID] {
+			if session.deviceID == "" {
+				continue
+			}
+			current := gateway.devices[session.publicKey]
+			if current.ID != session.deviceID || current.FeishuAccountKey != "" {
 				session.stop(closingReason("revoked"))
 			}
 		}
+		gateway.queueFeishuSyncLocked()
 	case "pairing":
+		if current := gateway.pairing; current != nil && current.stopVerification != nil {
+			current.stopVerification()
+		}
 		gateway.pairing = nil
 		if command.Pairing != nil {
 			gateway.pairing = &pairingAttempt{Pairing: *command.Pairing, answer: make(chan PairingAnswer, 1)}
 		}
 	case "answer":
 		if pairing := gateway.pairing; pairing != nil && pairing.ID == command.PairingID && pairing.used && command.Answer != nil {
+			if !pairing.verified && command.Answer.Rejected == "" {
+				return
+			}
 			select {
 			case pairing.answer <- *command.Answer:
 			default:
 			}
 		}
-	case "revoke":
+	case "revoke", "feishuRevoke":
 		for _, session := range gateway.sessions {
 			if session.deviceID == command.DeviceID {
 				session.stop(closingReason("revoked"))
 			}
 		}
-	case "hosts":
-		gateway.hosts = slices.Clone(command.Hosts[:min(len(command.Hosts), 16)])
-	case "bridge":
-		gateway.setBridgeLocked(command.Bridge)
-	case "relay":
-		gateway.setRelayLocked(command.Relay, command.RelayID)
-	}
-}
-
-func (gateway *Gateway) setRelayLocked(config *RelayConfig, id string) {
-	if gateway.stopRelay != nil {
-		gateway.stopRelay()
-		<-gateway.relayDone
-		gateway.stopRelay = nil
-	}
-	if gateway.ctx.Err() != nil || gateway.config.DataDir == "" {
-		return
-	}
-	if config == nil {
-		_ = os.Remove(filepath.Join(gateway.config.DataDir, "relay-wireproxy.conf"))
-		return
-	}
-	if !config.Keys.Valid() {
-		return
-	}
-	ctx, cancel := context.WithCancel(gateway.ctx)
-	done := make(chan struct{})
-	gateway.stopRelay, gateway.relayDone = cancel, done
-	gateway.work.Add(1)
-	go func() {
-		defer gateway.work.Done()
-		defer close(done)
-		runRelay(ctx, gateway.config.DataDir, *config, gateway.config.Port, func(state, message string, handshake *int64) {
-			if ctx.Err() == nil {
-				_ = gateway.emit(Event{Type: "relay", State: state, Message: message, RelayID: id, HandshakeAt: handshake})
+		if command.Type == "feishuRevoke" {
+			if device := gateway.devices[command.PublicKey]; device.FeishuAccountKey != "" && device.ID == command.DeviceID {
+				delete(gateway.devices, command.PublicKey)
 			}
-		})
-	}()
-}
-
-func (gateway *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	address, parseErr := netip.ParseAddr(host)
-	if err != nil || parseErr != nil || !IsPrivateAddress(address) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
-		return
+			gateway.sendFeishuLocked(BridgeCommand{Type: "revoke", Device: &Device{ID: command.DeviceID, PublicKey: command.PublicKey}})
+		}
+	case "feishu":
+		gateway.setRemoteLocked(command.Remote)
+	case "feishuNotify":
+		if command.FeishuNotification != nil {
+			gateway.sendFeishuLocked(BridgeCommand{Type: "notify", Event: command.FeishuNotification})
+		}
 	}
-	if gateway.blocked(address.Unmap().WithZone("").String()) {
-		http.Error(w, "Too many attempts", http.StatusTooManyRequests)
-		return
-	}
-	socket, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
-	if err != nil {
-		return
-	}
-	gateway.admit(socket, address.Unmap().WithZone("").String())
 }
 
 func (gateway *Gateway) blocked(address string) bool {
@@ -198,10 +161,13 @@ func (gateway *Gateway) failed(address string) {
 	gateway.failures[address] = append(attempts, time.Now())
 }
 
-func (gateway *Gateway) admit(socket *websocket.Conn, address string) {
+func (gateway *Gateway) admit(parent context.Context, socket *websocket.Conn, address string) {
 	defer socket.CloseNow()
+	if gateway.blocked(address) {
+		return
+	}
 	socket.SetReadLimit(66 * 1024)
-	ctx, stop := context.WithCancelCause(gateway.ctx)
+	ctx, stop := context.WithCancelCause(parent)
 	defer stop(nil)
 	session := &mobileSession{stop: stop}
 	gateway.mu.Lock()
@@ -236,7 +202,7 @@ func (gateway *Gateway) admit(socket *websocket.Conn, address string) {
 	if device.ID == "" {
 		return
 	}
-	if !gateway.assign(session, device.ID) {
+	if !gateway.assign(session, device) {
 		link.closeWithReason("error")
 		return
 	}
@@ -267,7 +233,8 @@ func (gateway *Gateway) negotiate(ctx context.Context, socket *websocket.Conn) (
 	var psk []byte
 	if o.Mode == "pair" {
 		gateway.mu.Lock()
-		if current := gateway.pairing; current != nil && !current.used && current.ID == o.Pairing && current.ExpiresAt > time.Now().UnixMilli() {
+		current := gateway.pairing
+		if current != nil && !current.used && current.ID == o.Pairing && current.ExpiresAt > time.Now().UnixMilli() {
 			pairing = current
 			psk, _ = base64.RawURLEncoding.DecodeString(current.PSK)
 		}
@@ -309,6 +276,7 @@ func (gateway *Gateway) negotiate(ctx context.Context, socket *websocket.Conn) (
 	_ = json.Unmarshal(fields["name"], &hello.Name)
 	_ = json.Unmarshal(fields["platform"], &hello.Platform)
 	_ = json.Unmarshal(fields["app"], &hello.App)
+	_ = json.Unmarshal(fields["pairingCodeEntry"], &hello.PairingCodeEntry)
 	hello.Name = strings.TrimSpace(hello.Name)
 	if hello.Name == "" || len(utf16.Encode([]rune(hello.Name))) > 100 {
 		hello.Name = "Phone"
@@ -337,25 +305,64 @@ func (gateway *Gateway) identify(ctx context.Context, link *mobileLink, publicKe
 	if pairing == nil {
 		device := gateway.devices[publicKey]
 		gateway.mu.Unlock()
-		if device.ID == "" {
+		if device.ID == "" || device.FeishuAccountKey != "" {
 			return Device{}, closingReason("revoked")
 		}
 		return device, nil
 	}
-	if gateway.pairing != pairing || pairing.used || pairing.ExpiresAt <= time.Now().UnixMilli() {
+	current := gateway.pairing
+	if current != pairing || pairing.used || pairing.ExpiresAt <= time.Now().UnixMilli() {
 		gateway.mu.Unlock()
 		return Device{}, closingReason("error")
 	}
+	if gateway.devices[publicKey].FeishuAccountKey != "" {
+		gateway.mu.Unlock()
+		return Device{}, closingReason("revoked")
+	}
+	if !hello.PairingCodeEntry {
+		gateway.mu.Unlock()
+		return Device{}, link.control(ctx, mobileControl{Type: "pairing", State: "rejected", Reason: "client-update-required"})
+	}
+	deadline := time.Now().Add(min(2*time.Minute, time.Until(time.UnixMilli(pairing.ExpiresAt))))
+	verifyCtx, stopVerification := context.WithDeadline(ctx, deadline)
+	defer stopVerification()
 	pairing.used = true
+	pairing.stopVerification = stopVerification
 	gateway.mu.Unlock()
-	code := confirmationCode(hs.ChannelBinding())
-	if err := link.control(ctx, mobileControl{Type: "pairing", State: "confirming", Code: code}); err != nil {
+
+	number, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
+	if err != nil {
 		return Device{}, err
 	}
+	code := fmt.Sprintf("%06d", number.Int64())
 	if err := gateway.emit(Event{Type: "paired", PairingID: pairing.ID, PublicKey: publicKey, Hello: &hello, Code: code}); err != nil {
 		return Device{}, err
 	}
-	timer := time.NewTimer(2 * time.Minute)
+	approved := false
+	defer func() {
+		if !approved {
+			_ = gateway.emit(Event{Type: "pairingFailed", PairingID: pairing.ID, PublicKey: publicKey})
+		}
+	}()
+	verified, err := verifyPairingCode(verifyCtx, link, code)
+	if !verified || err != nil {
+		return Device{}, err
+	}
+	gateway.mu.Lock()
+	if gateway.pairing != pairing || verifyCtx.Err() != nil {
+		gateway.mu.Unlock()
+		return Device{}, closingReason("error")
+	}
+	pairing.stopVerification = nil
+	pairing.verified = true
+	gateway.mu.Unlock()
+	if err := link.control(ctx, mobileControl{Type: "pairing", State: "verified"}); err != nil {
+		return Device{}, err
+	}
+	if err := gateway.emit(Event{Type: "pairingVerified", PairingID: pairing.ID, PublicKey: publicKey}); err != nil {
+		return Device{}, err
+	}
+	timer := time.NewTimer(time.Until(deadline))
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
@@ -369,13 +376,40 @@ func (gateway *Gateway) identify(ctx context.Context, link *mobileLink, publicKe
 		if answer.DeviceID != DeviceID(hs.PeerStatic()) || (answer.Access != "view" && answer.Access != "operate") {
 			return Device{}, closingReason("error")
 		}
+		approved = true
 		return Device{ID: answer.DeviceID, PublicKey: publicKey, Access: answer.Access}, nil
 	}
 }
 
-func (gateway *Gateway) assign(session *mobileSession, deviceID string) bool {
+func verifyPairingCode(ctx context.Context, link *mobileLink, expected string) (bool, error) {
+	state := "enter-code"
+	for remaining := pairCodeAttempts; remaining > 0; remaining-- {
+		if err := link.control(ctx, mobileControl{Type: "pairing", State: state, AttemptsLeft: remaining}); err != nil {
+			return false, err
+		}
+		data, err := link.readFrame(ctx)
+		if err != nil {
+			return false, err
+		}
+		var frame struct {
+			Mobile struct {
+				Type string `json:"type"`
+				Code string `json:"code"`
+			} `json:"mobile"`
+		}
+		if len(data) <= 128 && json.Unmarshal(data, &frame) == nil && frame.Mobile.Type == "pairing-code" &&
+			subtle.ConstantTimeCompare([]byte(frame.Mobile.Code), []byte(expected)) == 1 {
+			return true, nil
+		}
+		state = "incorrect-code"
+	}
+	return false, link.control(ctx, mobileControl{Type: "pairing", State: "rejected", Reason: "code-attempts-exhausted"})
+}
+
+func (gateway *Gateway) assign(session *mobileSession, device Device) bool {
 	gateway.mu.Lock()
 	defer gateway.mu.Unlock()
+	deviceID := device.ID
 	online := map[string]bool{}
 	var same []*mobileSession
 	for _, other := range gateway.sessions {
@@ -394,6 +428,7 @@ func (gateway *Gateway) assign(session *mobileSession, deviceID string) bool {
 		same[0].stop(closingReason("replaced"))
 	}
 	session.deviceID = deviceID
+	session.publicKey = device.PublicKey
 	return true
 }
 
@@ -406,8 +441,9 @@ func (gateway *Gateway) relay(ctx context.Context, link *mobileLink, device Devi
 	}
 	defer core.CloseNow()
 	core.SetReadLimit(protocol.MaxCoreFrame)
+	client := map[string]string{"kind": "mobile", "deviceId": device.ID}
 	handshake, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 0, "method": "system.hello", "params": map[string]any{
-		"protocolVersion": protocol.Version, "client": map[string]string{"kind": "mobile", "deviceId": device.ID},
+		"protocolVersion": protocol.Version, "client": client,
 	}})
 	if err := core.Write(dial, websocket.MessageText, handshake); err != nil {
 		return relayReason(ctx, "shutdown")
@@ -428,15 +464,14 @@ func (gateway *Gateway) relay(ctx context.Context, link *mobileLink, device Devi
 		break
 	}
 	gateway.mu.Lock()
-	hosts := append([]string{}, gateway.hosts...)
-	bridges := gateway.bridge.PhoneURLs()
+	bridges := gateway.remote.PhoneURLs()
 	gateway.mu.Unlock()
 	if hello.Features == nil {
 		hello.Features = []string{}
 	}
 	if err := link.control(dial, mobileControl{Type: "welcome", DeviceID: device.ID, Access: device.Access,
 		Computer: gateway.config.ComputerName, ServerVersion: hello.ServerVersion, Features: &hello.Features,
-		Home: hello.Home, Hosts: &hosts, Bridges: &bridges,
+		Home: hello.Home, Bridges: &bridges,
 	}); err != nil {
 		return relayReason(ctx, "error")
 	}

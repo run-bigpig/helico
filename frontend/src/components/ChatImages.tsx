@@ -1,6 +1,7 @@
 import { t, tr } from '../i18n'
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from 'react'
 import { IMAGE_MIME_TYPES, MAX_CHAT_IMAGES, type ChatImage } from '@helico/protocol'
+import { ChatImageButton } from '@helico/chat-content'
 import { copyImageToClipboard, imageFilesOf, pasteImageFiles, uploadImageFiles, useImageUrl } from '../attachment-images'
 import { useCore } from '../core-store'
 import { isNativeFileDrag, useNativeImageDrop } from '../desktop-files'
@@ -56,20 +57,27 @@ export function useComposerImages(initial: readonly ChatImage[] = []) {
 // The ＋ at the start of the row under the input: a menu of what can go into the message; the
 // picker it opens takes several at once. With `onFiles` it takes any file, images included, as a
 // drop would (useComposerFiles); without, images only.
-export function ChatAddMenu({ disabled, onAdd, onFiles, onPickFiles }: {
+export function ChatAddMenu({ disabled, onAdd, onFiles, onPickFiles, labelled = false }: {
   disabled?: boolean
   onAdd: (files: File[]) => void
   onFiles?: (files: File[]) => void
   onPickFiles?: () => void
+  labelled?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   const input = useRef<HTMLInputElement>(null)
   const addsFiles = Boolean(onPickFiles || onFiles)
   const label = addsFiles ? t('ChatImages.addFiles') : t('ChatImages.addImages')
+  const pick = () => {
+    if (onPickFiles) onPickFiles()
+    else input.current?.click()
+  }
   return (
     <span className="menu-anchor">
-      <button
+      {labelled ? <button type="button" className="chat-draft-tool" disabled={disabled} onClick={pick}>
+        {addsFiles ? <DocumentIcon /> : <ImageIcon />}{label}
+      </button> : <button
         type="button"
         className="chat-add-button"
         aria-label={t('ChatImages.addContent')}
@@ -81,7 +89,7 @@ export function ChatAddMenu({ disabled, onAdd, onFiles, onPickFiles }: {
         onClick={() => setOpen((current) => !current)}
       >
         <PlusIcon />
-      </button>
+      </button>}
       {open && (
         <Popover label={t('ChatImages.addContent')} onClose={close}>
           <button
@@ -89,8 +97,7 @@ export function ChatAddMenu({ disabled, onAdd, onFiles, onPickFiles }: {
             className="menu-item"
             onClick={() => {
               close()
-              if (onPickFiles) onPickFiles()
-              else input.current?.click()
+              pick()
             }}
           >
             {addsFiles ? <DocumentIcon /> : <ImageIcon />}
@@ -132,10 +139,10 @@ function Thumb({ image, onOpen, onRemove }: { image: ChatImage; onOpen: () => vo
   return (
     <span className="chat-image">
       {/* Draft attachments stay compact; sent images keep their proportions within a fixed bound. */}
-      <button ref={frame} type="button" className="chat-image-button" aria-label={t('chatTools.viewImage')} data-image-id={image.id} data-square={onRemove ? '' : undefined} data-long={longImage || undefined} style={onRemove ? undefined : { width, height }} onClick={onOpen}>
-        {url && <img src={url} alt="" draggable={false} />}
+      <ChatImageButton ref={frame} className="chat-image-button" aria-label={t('chatTools.viewImage')} data-image-id={image.id}
+        data-square={onRemove ? '' : undefined} data-long={longImage || undefined} style={onRemove ? undefined : { width, height }} src={url ?? undefined} onClick={onOpen}>
         {longImage && <span className="chat-image-long">{t('ChatImages.longImage')}</span>}
-      </button>
+      </ChatImageButton>
       <span className="chat-image-actions">
         <button type="button" className="chat-image-action" aria-label={t('ChatImages.zoomIn')} data-tooltip={t('ChatImages.zoomIn')} onClick={onOpen}>
           <SearchIcon />

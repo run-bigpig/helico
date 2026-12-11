@@ -66,6 +66,19 @@ tasks:
     cmds:
       - go build -trimpath -o bin/helico-channel-gateway{{.EXE}} ./cmd/helico-channel-gateway
 
+  build:gateway:
+    env:
+      GOOS: '{{.GOOS}}'
+      CGO_ENABLED: '0'
+    cmds:
+      - go build -trimpath -o bin/helico-gateway{{.EXE}} ./cmd/helico-gateway
+
+  package:remote-access:
+    desc: Package the Linux remote access service and H5 client
+    deps: [install:frontend]
+    cmds:
+      - 'bash build/remote-access/package.sh "{{.GOARCH}}"'
+
   build:mcp:
     env:
       GOOS: '{{.GOOS}}'
@@ -92,7 +105,7 @@ tasks:
   build:remote:
     cmds:
       - for: [amd64, arm64]
-        cmd: GOOS=linux GOARCH={{.ITEM}} CGO_ENABLED=0 go build -ldflags '{{.RELEASE_LDFLAGS}}' -trimpath -o bin/helico-remote/linux-{{.ITEM}}/ ./cmd/helico-core ./cmd/helico-daemon ./cmd/helico-helper ./cmd/helico-channel-gateway ./cmd/helico-mcp ./cmd/helico-image
+        cmd: GOOS=linux GOARCH={{.ITEM}} CGO_ENABLED=0 go build -ldflags '{{.RELEASE_LDFLAGS}}' -trimpath -o bin/helico-remote/linux-{{.ITEM}}/ ./cmd/helico-core ./cmd/helico-daemon ./cmd/helico-helper ./cmd/helico-channel-gateway ./cmd/helico-gateway ./cmd/helico-mcp ./cmd/helico-image
 
   build:remote-archives:
     deps: [build:remote]
@@ -101,7 +114,7 @@ tasks:
         cmd: go run ./build/remote-archive bin/helico-remote/linux-{{.ITEM}} bin/helico-remote-archives/linux-{{.ITEM}}.tar.gz
 
   build:
-    deps: [build:frontend, build:core, build:daemon, build:helper, build:channel-gateway, build:mcp, build:image]
+    deps: [build:frontend, build:core, build:daemon, build:helper, build:channel-gateway, build:gateway, build:mcp, build:image]
     env:
       GOOS: '{{.GOOS}}'
     cmds:
@@ -114,7 +127,7 @@ tasks:
     cmds:
       - rm -rf "{{.PAYLOAD}}/recommended-plugins"
       - mkdir -p "{{.PAYLOAD}}/remote"
-      - GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags '{{.RELEASE_LDFLAGS}}' -trimpath -o "{{.PAYLOAD}}/" ./cmd/helico-core ./cmd/helico-daemon ./cmd/helico-helper ./cmd/helico-channel-gateway ./cmd/helico-mcp ./cmd/helico-image
+      - GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags '{{.RELEASE_LDFLAGS}}' -trimpath -o "{{.PAYLOAD}}/" ./cmd/helico-core ./cmd/helico-daemon ./cmd/helico-helper ./cmd/helico-channel-gateway ./cmd/helico-gateway ./cmd/helico-mcp ./cmd/helico-image
       - GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags production -ldflags '-H windowsgui {{.RELEASE_LDFLAGS}}' -trimpath -o "{{.PAYLOAD}}/helico.exe" .
       - go run ./build/mcp-runtime -goos windows -goarch amd64 -out "{{.PAYLOAD}}"
       - cp bin/helico-remote-archives/linux-amd64.tar.gz bin/helico-remote-archives/linux-arm64.tar.gz "{{.PAYLOAD}}/remote/"
@@ -156,7 +169,7 @@ tasks:
     cmds:
       - rm -rf "{{.PAYLOAD}}/recommended-plugins"
       - mkdir -p "{{.PAYLOAD}}/remote"
-      - GOOS=darwin GOARCH={{.GOARCH}} CGO_ENABLED=0 go build -ldflags '{{.RELEASE_LDFLAGS}}' -trimpath -o "{{.PAYLOAD}}/" ./cmd/helico-core ./cmd/helico-daemon ./cmd/helico-helper ./cmd/helico-channel-gateway ./cmd/helico-mcp ./cmd/helico-image
+      - GOOS=darwin GOARCH={{.GOARCH}} CGO_ENABLED=0 go build -ldflags '{{.RELEASE_LDFLAGS}}' -trimpath -o "{{.PAYLOAD}}/" ./cmd/helico-core ./cmd/helico-daemon ./cmd/helico-helper ./cmd/helico-channel-gateway ./cmd/helico-gateway ./cmd/helico-mcp ./cmd/helico-image
       - GOOS=darwin GOARCH={{.GOARCH}} CGO_ENABLED=0 go build -tags "production purego" -ldflags '{{.RELEASE_LDFLAGS}}' -trimpath -o "{{.PAYLOAD}}/helico" .
       - go run ./build/mcp-runtime -goos darwin -goarch {{.GOARCH}} -out "{{.PAYLOAD}}"
       - cp bin/helico-remote-archives/linux-amd64.tar.gz bin/helico-remote-archives/linux-arm64.tar.gz "{{.PAYLOAD}}/remote/"

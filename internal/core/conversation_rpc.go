@@ -570,9 +570,7 @@ func (s *Server) conversationCallWithInput(ctx context.Context, client *client, 
 		case approval.Decisions[input.Decision] == nil || input.Choice != "":
 			err = protocol.Reject("chat-option-invalid", "this request does not offer that decision")
 		default:
-			frame := jsonrpc.Frame{ID: approval.ID, Result: encodeJSON(map[string]json.RawMessage{
-				"decision": approval.Decisions[input.Decision],
-			})}
+			frame := jsonrpc.Frame{ID: approval.ID, Result: approval.Decisions[input.Decision]}
 			err = s.sendCodex(ctx, conn, stage, frame, "")
 		}
 	}

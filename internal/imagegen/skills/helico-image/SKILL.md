@@ -11,6 +11,8 @@ Use the executable in `HELICO_IMAGE_BINARY` when set, otherwise run `helico-imag
 
 Pass one `--reference` per reference in the same command. Reference images are optional for both operations. In edit mode the base image is image 1 and the references follow in order. A request accepts up to 16 PNG, JPEG, or WebP inputs including the base, totaling up to 32 MiB. Identify the images by position in the prompt when their roles differ, and say what to preserve when editing.
 
-Choose the requested output path or an unused path in the current workspace. Use the absolute output path from the result to show the image with `show_preview` if available, or link the file.
+Choose the requested output path or an unused path in the current workspace. After a successful generation or edit, use `show_preview` as the only way to display the result. Pass the absolute `path` returned by the CLI. For multiple outputs, pass their paths together in `files` and show each image once.
+
+Keep the assistant reply text-only. Omit Markdown images, file or download links, and buttons such as “下载 PNG”. If `show_preview` is unavailable or fails, say that the image was saved but its preview could not be displayed. Reuse the saved file for any preview retry.
 
 If the API may have accepted the request and the result is unknown, report that state before making another paid request.

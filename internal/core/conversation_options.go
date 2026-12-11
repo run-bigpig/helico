@@ -234,7 +234,7 @@ func (s *Server) chooseStoppedChatOption(ctx context.Context, conversation store
 	} else if len(stages) == 0 && current.HelperOf != nil {
 		state = chatItem{"permissionModes": codexPermissionModes(false, false, false)}
 		if option != "permissionMode" && current.ModelProvider == nil {
-			if catalog := s.readCodexCatalog(ctx); catalog != nil {
+			if catalog := s.readCodexCatalog(ctx, nil); catalog != nil {
 				state["models"] = catalog.Models
 				for _, model := range catalog.Models {
 					if model.IsDefault {

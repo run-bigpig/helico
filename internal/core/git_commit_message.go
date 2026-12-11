@@ -23,7 +23,8 @@ type gitCommitMessage struct {
 func (s *Server) gitCommitMessageCall(ctx context.Context, raw json.RawMessage) (gitCommitMessage, error) {
 	var input struct {
 		gitTarget
-		Model *string
+		Model      *string
+		StagedOnly bool
 	}
 	if json.Unmarshal(raw, &input) != nil {
 		return gitCommitMessage{}, invalid("expected a Git target")
@@ -71,7 +72,7 @@ func (s *Server) gitCommitMessageCall(ctx context.Context, raw json.RawMessage) 
 	if agent == "" {
 		return gitCommitMessage{}, protocol.Reject("missing-agent", "missing-agent")
 	}
-	prompt, err := gitCommitMessagePrompt(ctx, dir)
+	prompt, err := gitCommitMessagePrompt(ctx, dir, input.StagedOnly)
 	if err != nil {
 		return gitCommitMessage{}, err
 	}
@@ -86,21 +87,28 @@ func (s *Server) gitCommitMessageCall(ctx context.Context, raw json.RawMessage) 
 	return gitCommitMessage{Message: cleanGitCommitMessage(answer.Text), Model: answer.Model}, nil
 }
 
-func gitCommitMessagePrompt(ctx context.Context, dir string) (string, error) {
+func gitCommitMessagePrompt(ctx context.Context, dir string, stagedOnly bool) (string, error) {
 	root := git.CheckoutDirectory(ctx, dir)
 	if root == "" {
 		return "", protocol.Reject("repo-not-git", "repo-not-git")
 	}
-	state, err := git.ReadOutput(ctx, root, maxGitChangeOutput, "status", "--porcelain")
-	if err != nil {
-		return "", err
-	}
-	if strings.TrimSpace(state) == "" {
-		return "", protocol.Reject("git-no-changes", "git-no-changes")
+	if !stagedOnly {
+		state, err := git.ReadOutput(ctx, root, maxGitChangeOutput, "status", "--porcelain")
+		if err != nil {
+			return "", err
+		}
+		if strings.TrimSpace(state) == "" {
+			return "", protocol.Reject("git-no-changes", "git-no-changes")
+		}
 	}
 	var changes, recent []string
-	if git.HasCommit(ctx, root, "HEAD") {
-		for _, args := range [][]string{{"diff", "HEAD", "--no-color", "--stat"}, {"diff", "HEAD", "--no-color"}} {
+	hasHead := git.HasCommit(ctx, root, "HEAD")
+	if hasHead || stagedOnly {
+		scope := "HEAD"
+		if stagedOnly {
+			scope = "--cached"
+		}
+		for _, args := range [][]string{{"diff", scope, "--no-color", "--stat"}, {"diff", scope, "--no-color"}} {
 			output, err := git.ReadOutput(ctx, root, maxGitChangeOutput,
 				append(args, "--no-ext-diff", "--no-textconv", "--")...)
 			if err != nil && !errors.Is(err, git.ErrOutputLimit) {
@@ -110,21 +118,28 @@ func gitCommitMessagePrompt(ctx context.Context, dir string) (string, error) {
 				changes = append(changes, output)
 			}
 		}
+	}
+	if stagedOnly && len(changes) == 0 {
+		return "", protocol.Reject("git-no-changes", "git-no-changes")
+	}
+	if hasHead {
 		if log := git.Read(ctx, root, "log", "-15", "--format=%s"); log != "" {
 			recent = strings.Split(log, "\n")
 		}
 	}
-	untracked, err := git.ReadOutput(ctx, root, maxGitChangeOutput, "ls-files", "--others", "--exclude-standard", "-z")
-	if err != nil {
-		return "", err
-	}
-	if untracked != "" {
-		files := strings.Split(strings.TrimSuffix(untracked, "\x00"), "\x00")
-		for _, file := range files[:min(20, len(files))] {
-			changes = append(changes, "新文件 "+file+"：\n"+gitNewFileOpening(root, file))
+	if !stagedOnly {
+		untracked, err := git.ReadOutput(ctx, root, maxGitChangeOutput, "ls-files", "--others", "--exclude-standard", "-z")
+		if err != nil {
+			return "", err
 		}
-		if len(files) > 20 {
-			changes = append(changes, fmt.Sprintf("另有 %d 个新文件：%s", len(files)-20, strings.Join(files[20:], "、")))
+		if untracked != "" {
+			files := strings.Split(strings.TrimSuffix(untracked, "\x00"), "\x00")
+			for _, file := range files[:min(20, len(files))] {
+				changes = append(changes, "新文件 "+file+"：\n"+gitNewFileOpening(root, file))
+			}
+			if len(files) > 20 {
+				changes = append(changes, fmt.Sprintf("另有 %d 个新文件：%s", len(files)-20, strings.Join(files[20:], "、")))
+			}
 		}
 	}
 	prompt := []string{

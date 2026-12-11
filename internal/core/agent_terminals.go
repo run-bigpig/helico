@@ -117,7 +117,7 @@ func (s *Server) runAgentTerminal(ctx context.Context, conversationID string, co
 	if err != nil {
 		return protocol.TerminalRun{}, err
 	}
-	if conversation.WorkspaceReadOnly || conversation.PlanOnly || conversation.DiscussionID != nil {
+	if conversation.WorkspaceReadOnly || conversation.PlanOnly || discussionModeRestrictsTools(conversation) {
 		return protocol.TerminalRun{}, protocol.Reject("read-only-workspace", "read-only-workspace")
 	}
 	if conversation.ArchivedAt != nil {
@@ -172,7 +172,7 @@ func (s *Server) runAgentTerminal(ctx context.Context, conversationID string, co
 	if current.SessionID == nil || *current.SessionID != stage.sessionID || current.ArchivedAt != nil {
 		return protocol.TerminalRun{}, protocol.Reject("chat-not-running", "the conversation has changed")
 	}
-	if current.WorkspaceReadOnly || current.PlanOnly || current.DiscussionID != nil {
+	if current.WorkspaceReadOnly || current.PlanOnly || discussionModeRestrictsTools(current) {
 		return protocol.TerminalRun{}, protocol.Reject("read-only-workspace", "read-only-workspace")
 	}
 	title := command.text

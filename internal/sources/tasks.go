@@ -7,8 +7,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 	"helico/internal/protocol"
+	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 )
 
 func (s *Service) Import(ctx context.Context, ref Ref, key string, agent *string) (protocol.Task, error) {

@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 	"helico/internal/protocol"
+	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 )
 
 type SourceTarget struct {

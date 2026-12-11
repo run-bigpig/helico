@@ -89,6 +89,7 @@ const Preferences = z.object({
   planRunMode: z.enum(['auto', 'acceptEdits', 'ask', 'bypass']).catch('auto'),
   // The mode each agent looks into an issue in, as last picked; until then, the one it only reads in.
   investigationModes: z.partialRecord(AgentKind, ChatPermissionMode).catch({}),
+  defaultConversationPermission: ChatPermissionMode.nullable().catch(null),
   // What each agent last started with on the new conversation page, on its own account.
   draftChoices: z.partialRecord(AgentKind, z.object({
     mode: ChatPermissionMode.optional().catch(undefined),

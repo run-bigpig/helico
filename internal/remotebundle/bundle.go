@@ -16,7 +16,7 @@ import (
 
 var programs = []string{
 	"helico-core", "helico-daemon", "helico-helper",
-	"helico-channel-gateway", "helico-mcp", "helico-image",
+	"helico-channel-gateway", "helico-gateway", "helico-mcp", "helico-image",
 }
 
 func Available(dir string) bool {

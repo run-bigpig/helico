@@ -687,7 +687,7 @@ func (host *Host) call(ctx context.Context, method string, raw json.RawMessage) 
 	case "shutdown":
 		time.AfterFunc(100*time.Millisecond, host.Close)
 		return ok, nil
-	case "tabs.share", "navigate", "viewport", "snapshot", "screenshot",
+	case "tabs.activate", "tabs.share", "navigate", "viewport", "snapshot", "screenshot",
 		"click", "type", "press", "hover", "scroll", "select", "wait", "console", "upload", "devtools":
 		tab, err := host.get(input.TabID)
 		if err != nil {
@@ -702,6 +702,20 @@ func (host *Host) call(ctx context.Context, method string, raw json.RawMessage) 
 			return nil, errors.New("the browser tab is closed")
 		}
 		switch method {
+		case "tabs.activate":
+			host.mu.Lock()
+			if host.tabs[input.TabID] != tab || input.ConversationID == nil || !sameConversation(input.ConversationID, tab.info.ConversationID) {
+				host.mu.Unlock()
+				return nil, &HostError{Reason: "browser-tab-not-found", Message: "标签页不存在"}
+			}
+			changed := !tab.info.Active
+			host.activate(tab)
+			info := tab.info
+			host.mu.Unlock()
+			if changed {
+				host.tabsChanged()
+			}
+			return info, nil
 		case "devtools":
 			return ok, host.toggleDevTools(ctx, tab)
 		case "tabs.share":

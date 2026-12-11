@@ -30,17 +30,22 @@ type bundledSkill struct {
 }
 
 type skillBundleManifest struct {
-	Version int            `json:"version"`
-	Entries []bundledSkill `json:"entries"`
-	BuiltAt int64          `json:"builtAt"`
+	Version      int            `json:"version"`
+	Entries      []bundledSkill `json:"entries"`
+	BrowserSkill bool           `json:"browserSkill,omitempty"`
+	BuiltAt      int64          `json:"builtAt"`
 }
 
-func skillBundleKey(entries []bundledSkill) string {
-	sorted := slices.Clone(entries)
+func (manifest skillBundleManifest) key() string {
+	sorted := slices.Clone(manifest.Entries)
 	slices.SortStableFunc(sorted, func(a, b bundledSkill) int {
 		return cmp.Or(cmp.Compare(a.Repo, b.Repo), cmp.Compare(a.Skill, b.Skill))
 	})
-	digest := sha256.Sum256([]byte(skillBundlePlugin.Name + "\n" + string(encodeJSON(sorted))))
+	contents := []byte(skillBundlePlugin.Name + "\n" + string(encodeJSON(sorted)))
+	if manifest.BrowserSkill {
+		contents = append(contents, browserSkill...)
+	}
+	digest := sha256.Sum256(contents)
 	return hex.EncodeToString(digest[:8])
 }
 
@@ -56,7 +61,7 @@ func readSkillBundleManifest(dir string) (skillBundleManifest, bool) {
 	return manifest, valid
 }
 
-func (library *skillsLibrary) bundle(ctx context.Context, agent string, refs []skillRef) (string, error) {
+func (library *skillsLibrary) bundle(ctx context.Context, agent string, refs []skillRef, withBrowser bool) (string, error) {
 	if !supportsManagedSkills(agent) {
 		return "", nil
 	}
@@ -75,7 +80,7 @@ func (library *skillsLibrary) bundle(ctx context.Context, agent string, refs []s
 		}
 		refs = slices.DeleteFunc(refs, func(ref skillRef) bool { return counts[ref.Skill] > 1 })
 	}
-	var entries []bundledSkill
+	entries := []bundledSkill{}
 	dirs := make(map[bundledSkill]string)
 	seenNames := make(map[string]bool)
 	for _, ref := range refs {
@@ -98,13 +103,16 @@ func (library *skillsLibrary) bundle(ctx context.Context, agent string, refs []s
 			break
 		}
 	}
-	if len(entries) == 0 {
+	// A repository skill explicitly selected under the same name takes precedence.
+	withBrowser = withBrowser && !seenNames[browserSkillName]
+	if len(entries) == 0 && !withBrowser {
 		return "", nil
 	}
-	key := skillBundleKey(entries)
+	manifest := skillBundleManifest{Version: 1, Entries: entries, BrowserSkill: withBrowser, BuiltAt: time.Now().UnixMilli()}
+	key := manifest.key()
 	root := filepath.Join(library.root, "bundles")
 	dest := filepath.Join(root, key)
-	if manifest, ok := readSkillBundleManifest(dest); ok && skillBundleKey(manifest.Entries) == key {
+	if cached, ok := readSkillBundleManifest(dest); ok && cached.key() == key {
 		return dest, nil
 	}
 	if err := os.MkdirAll(root, 0700); err != nil {
@@ -115,6 +123,11 @@ func (library *skillsLibrary) bundle(ctx context.Context, agent string, refs []s
 		return "", err
 	}
 	defer os.RemoveAll(temp)
+	if withBrowser {
+		if err := writeBundledSkillFile(temp, browserSkillName, "SKILL.md", browserSkill, 0600); err != nil {
+			return "", err
+		}
+	}
 	budget := 32 << 20
 	sources := make(map[string]skillCommit)
 	for _, entry := range entries {
@@ -137,7 +150,7 @@ func (library *skillsLibrary) bundle(ctx context.Context, agent string, refs []s
 	if err := privatejson.Write(filepath.Join(metadata, "plugin.json"), skillBundlePlugin); err != nil {
 		return "", err
 	}
-	if err := privatejson.Write(filepath.Join(temp, "bundle.json"), skillBundleManifest{Version: 1, Entries: entries, BuiltAt: time.Now().UnixMilli()}); err != nil {
+	if err := privatejson.Write(filepath.Join(temp, "bundle.json"), manifest); err != nil {
 		return "", err
 	}
 	if err := fileops.Rename(ctx, temp, dest); err != nil {
@@ -175,14 +188,21 @@ func (source skillCommit) copySkill(temp, dir, name string, budget *int) error {
 		if blob.executable {
 			mode = 0700
 		}
-		for _, root := range []string{"skills", filepath.Join(".agents", "skills")} {
-			dest := filepath.Join(temp, root, name, local)
-			if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
-				return err
-			}
-			if err := os.WriteFile(dest, []byte(data), mode); err != nil {
-				return err
-			}
+		if err := writeBundledSkillFile(temp, name, local, []byte(data), mode); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func writeBundledSkillFile(bundle, name, file string, data []byte, mode os.FileMode) error {
+	for _, root := range []string{"skills", filepath.Join(".agents", "skills")} {
+		dest := filepath.Join(bundle, root, name, file)
+		if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(dest, data, mode); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -205,7 +225,7 @@ func (library *skillsLibrary) removeBundlesOf(repo string) {
 	}
 }
 
-func (s *Server) stageSkillBundle(ctx context.Context, launch store.ChatLaunch) string {
+func (s *Server) stageSkillBundle(ctx context.Context, launch store.ChatLaunch, withBrowser bool) string {
 	if s.skills == nil || !supportsManagedSkills(launch.Agent) ||
 		launch.ChannelInstructions != "" || len(launch.Channel) != 0 && string(launch.Channel) != "null" {
 		return ""
@@ -219,7 +239,7 @@ func (s *Server) stageSkillBundle(ctx context.Context, launch store.ChatLaunch) 
 			return ""
 		}
 	}
-	dir, err := s.skills.bundle(ctx, launch.Agent, selection.Skills)
+	dir, err := s.skills.bundle(ctx, launch.Agent, selection.Skills, withBrowser)
 	if err != nil {
 		log.Printf("Prepare skill bundle for %s: %v", launch.ConversationID, err)
 	}

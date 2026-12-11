@@ -42,25 +42,26 @@ type gitTag struct {
 }
 
 type gitStatus struct {
-	Git            bool        `json:"git"`
-	Directory      string      `json:"directory"`
-	Branch         *string     `json:"branch"`
-	Head           *string     `json:"head"`
-	Upstream       *string     `json:"upstream"`
-	Ahead          int         `json:"ahead"`
-	Behind         int         `json:"behind"`
-	Changes        int         `json:"changes"`
-	Branches       []gitBranch `json:"branches"`
-	Remotes        []string    `json:"remotes"`
-	Blocker        *string     `json:"blocker"`
-	Operation      *string     `json:"operation"`
-	Conflicts      []string    `json:"conflicts"`
-	Rebase         *bool       `json:"rebase,omitempty"`
-	Picking        string      `json:"picking,omitempty"`
-	Tags           []gitTag    `json:"tags,omitzero"`
-	RecentBranches []string    `json:"recentBranches,omitzero"`
-	TaskID         string      `json:"taskId,omitempty"`
-	ReadOnly       *bool       `json:"readOnly,omitempty"`
+	Git            bool             `json:"git"`
+	Directory      string           `json:"directory"`
+	Branch         *string          `json:"branch"`
+	Head           *string          `json:"head"`
+	Upstream       *string          `json:"upstream"`
+	Ahead          int              `json:"ahead"`
+	Behind         int              `json:"behind"`
+	Changes        int              `json:"changes"`
+	Files          []gitWorkingFile `json:"files,omitzero"`
+	Branches       []gitBranch      `json:"branches"`
+	Remotes        []string         `json:"remotes"`
+	Blocker        *string          `json:"blocker"`
+	Operation      *string          `json:"operation"`
+	Conflicts      []string         `json:"conflicts"`
+	Rebase         *bool            `json:"rebase,omitempty"`
+	Picking        string           `json:"picking,omitempty"`
+	Tags           []gitTag         `json:"tags,omitzero"`
+	RecentBranches []string         `json:"recentBranches,omitzero"`
+	TaskID         string           `json:"taskId,omitempty"`
+	ReadOnly       *bool            `json:"readOnly,omitempty"`
 	agentBusy      bool
 }
 
@@ -176,7 +177,7 @@ func (s *Server) readGitStatusFor(ctx context.Context, dir string, paths git.Che
 	})
 	reads.Go(func() error {
 		var err error
-		porcelain, err = git.ReadOutput(readCtx, dir, maxGitChangeOutput, "status", "--porcelain=v2", "--branch")
+		porcelain, err = git.ReadOutput(readCtx, dir, maxGitChangeOutput, "status", "--porcelain=v2", "--branch", "--untracked-files=all", "-z")
 		return err
 	})
 	reads.Go(func() error {
@@ -229,7 +230,7 @@ func (s *Server) readGitStatusFor(ctx context.Context, dir string, paths git.Che
 	readOnly := strings.Contains(filepath.ToSlash(status.Directory)+"/", "/.planning/")
 	status.ReadOnly = &readOnly
 	var head projectHead
-	parseProjectHead(porcelain, &head)
+	status.Files, head = parseGitWorkingStatus(porcelain)
 	if !head.Detached {
 		status.Branch = head.Branch
 	}
@@ -294,6 +295,48 @@ func (s *Server) readGitStatusFor(ctx context.Context, dir string, paths git.Che
 		}
 	}
 	return status, ctx.Err()
+}
+
+type gitWorkingFile struct {
+	Path    string `json:"path"`
+	OldPath string `json:"oldPath,omitempty"`
+	Index   string `json:"index"`
+	Tree    string `json:"tree"`
+}
+
+// Porcelain v2 separates paths with NUL bytes, including the source of a rename.
+func parseGitWorkingStatus(output string) ([]gitWorkingFile, projectHead) {
+	files := []gitWorkingFile{}
+	var headers strings.Builder
+	conflicted := false
+	for output != "" {
+		var record string
+		record, output, _ = strings.Cut(output, "\x00")
+		switch {
+		case strings.HasPrefix(record, "# "):
+			headers.WriteString(record)
+			headers.WriteByte('\n')
+		case strings.HasPrefix(record, "? "):
+			files = append(files, gitWorkingFile{Path: record[2:], Index: ".", Tree: "?"})
+		case strings.HasPrefix(record, "1 "), strings.HasPrefix(record, "2 "), strings.HasPrefix(record, "u "):
+			fields, oldPath := 9, ""
+			switch record[0] {
+			case '2':
+				fields = 10
+				oldPath, output, _ = strings.Cut(output, "\x00")
+			case 'u':
+				fields, conflicted = 11, true
+			}
+			parts := strings.SplitN(record, " ", fields)
+			if len(parts) == fields && len(parts[1]) == 2 {
+				files = append(files, gitWorkingFile{Path: parts[fields-1], OldPath: oldPath, Index: parts[1][:1], Tree: parts[1][1:]})
+			}
+		}
+	}
+	var head projectHead
+	parseProjectHead(headers.String(), &head)
+	head.Changes, head.conflicted = len(files), conflicted
+	return files, head
 }
 
 func branchTrackCounts(track string) (*int, *int) {

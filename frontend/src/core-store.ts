@@ -522,14 +522,16 @@ function panelIsOut(kind: PanelKind): boolean {
 }
 
 // Opens the browser panel on a conversation's tab: the one it has, or the one about to appear.
-export function showBrowserPanel(conversationId: string | null): void {
+export function showBrowserPanel(conversationId: string | null, tabId?: string): void {
   if (panelIsOut('browser')) {
     focusPanelWindow('browser')
-    if (conversationId) sendPanelCommand('browser', { type: 'focus-conversation', conversationId })
+    if (tabId) sendPanelCommand('browser', { type: 'focus-tab', tabId })
+    else if (conversationId) sendPanelCommand('browser', { type: 'focus-conversation', conversationId })
     return
   }
   useCore.setState((s) => shownUtilityPanel(s, 'browser'))
-  if (conversationId) focusBrowserConversation(conversationId)
+  if (tabId) focusBrowserTab(tabId)
+  else if (conversationId) focusBrowserConversation(conversationId)
 }
 
 // Opens the browser panel on one tab, from the page's card in the chat.

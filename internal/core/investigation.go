@@ -14,12 +14,12 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 	"helico/internal/attachments"
 	"helico/internal/privatejson"
 	"helico/internal/protocol"
 	"helico/internal/sources"
 	"helico/internal/store"
+	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 )
 
 type investigationInput struct {

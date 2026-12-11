@@ -1,16 +1,14 @@
 import { t, tr } from '../i18n'
-import { useCallback, useState } from 'react'
-import { checkAddDiscussionMember, MAX_DISCUSSION_MEMBERS, type AgentKind, type Discussion } from '@helico/protocol'
-import { resolveModel, useAgentCatalog } from '../agent-models'
+import { useState } from 'react'
+import { type AgentKind, type ChatPermissionMode, type Discussion } from '@helico/protocol'
+import { DiscussionMemberPermission, useDiscussionMemberOptions } from './DiscussionMemberPermission'
 import { addDiscussionMember, defaultMemberName } from '../discussions'
 import { useInstalledAgents } from '../installed-agents'
 import { agentLabel } from '../labels'
-import { providerFor } from '../model-provider-choice'
 import { useCore, useDiscussionModelProvidersSupported } from '../core-store'
-import { effortLabel } from './ChatOptionsBar'
+import { effortLabel } from '../chat-option-labels'
 import { ChatModelPicker, ChatPicker } from './ChatPicker'
 import { AgentIcon } from './icons'
-import { Popover } from './Popover'
 import { BoundModelPicker } from './BoundModelPicker'
 import { ProviderPicker } from './ProviderPicker'
 
@@ -21,7 +19,7 @@ function freeName(base: string, taken: readonly string[]): string {
   for (let n = 2; ; n++) if (!used.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`
 }
 
-function MemberForm({ discussion, onDone }: { discussion: Discussion; onDone: () => void }) {
+export function DiscussionMemberForm({ discussion, onDone }: { discussion: Discussion; onDone: () => void }) {
   const installed = useInstalledAgents()
   const [agent, setAgent] = useState<AgentKind>(installed[0] ?? 'claude')
   const [modelProvider, setModelProvider] = useState<string | undefined>()
@@ -32,18 +30,19 @@ function MemberForm({ discussion, onDone }: { discussion: Discussion; onDone: ()
   const [busy, setBusy] = useState(false)
   const modelBindings = useCore((s) => s.rpc?.features.includes('agent-model-bindings') ?? false)
   const providersSupported = useDiscussionModelProvidersSupported()
-  const providers = useCore((state) => state.modelProviders)
-  const provider = providersSupported ? providerFor(providers, modelProvider, agent) : null
-  const catalog = useAgentCatalog(agent, true, provider)
-  const resolved = resolveModel(catalog, { model, effort })
+  const permissionsSupported = useCore((s) => s.rpc?.features.includes('discussion-member-permissions') ?? false)
+  const [permissionMode, setPermissionMode] = useState<ChatPermissionMode>()
+  const options = useDiscussionMemberOptions({ agent, model, modelProvider, effort, permissionMode })
+  const { catalog, resolved } = options
   const names = discussion.members.map((member) => member.name)
   const shownName = name ?? freeName(defaultMemberName(agent, model ?? null), names)
   const taken = names.some((each) => each.toLowerCase() === shownName.trim().toLowerCase())
   const add = async () => {
-    if (busy || taken || !shownName.trim()) return
+    if (busy || taken || !shownName.trim() || (permissionsSupported && options.waiting)) return
     setBusy(true)
     const added = await addDiscussionMember(discussion.id, {
       agent, name: shownName.trim(), role: role.trim(),
+      ...(permissionsSupported ? { permissionMode: options.mode } : {}),
       ...(modelProvider ? { modelProvider } : {}),
       ...(model ? { model } : {}), ...(effort ? { effort } : {})
     })
@@ -64,7 +63,7 @@ function MemberForm({ discussion, onDone }: { discussion: Discussion; onDone: ()
           options={installed.map((each) => ({ value: each, label: agentLabel(each), icon: <AgentIcon agent={each} /> }))}
           onChange={(value) => {
             const next = installed.find((each) => each === value)
-            if (next) { setAgent(next); setModelProvider(undefined); setModel(undefined); setEffort(undefined) }
+            if (next) { setAgent(next); setPermissionMode(undefined); setModelProvider(undefined); setModel(undefined); setEffort(undefined) }
           }}
         />
         {providersSupported && !modelBindings && <ProviderPicker
@@ -98,34 +97,15 @@ function MemberForm({ discussion, onDone }: { discussion: Discussion; onDone: ()
         <span>{t('DiscussionDraft.positionOrPerspective')}</span>
         <input className="input" value={role} maxLength={2000} placeholder={t('DiscussionMemberForm.optionalEGCritic')} disabled={busy} onChange={(event) => setRole(event.target.value)} />
       </label>
+      {permissionsSupported && <div className="discussion-member-form-field">
+        <span>{t('ChatHandoff.permissionMode')}</span>
+        <DiscussionMemberPermission agent={agent} options={options} picked={permissionMode} disabled={busy} onChange={setPermissionMode} />
+      </div>}
       {taken && <p className="discussion-draft-error">{tr('DiscussionMemberForm.aMemberNamedAlreadyExistsChooseAnotherName', { value1: shownName.trim() })}</p>}
       <div className="note-form-actions">
         <button type="button" className="button ghost" disabled={busy} onClick={onDone}>{t('ChatCommandSettings.cancel')}</button>
-        <button type="submit" className="button primary" disabled={busy || taken || !shownName.trim()}>{t('DiscussionMemberForm.join')}</button>
+        <button type="submit" className="button primary" disabled={busy || taken || !shownName.trim() || (permissionsSupported && options.waiting)}>{t('DiscussionMemberForm.join')}</button>
       </div>
     </form>
-  )
-}
-
-// The end of the member row: a member joins from here, up to the limit.
-export function AddMemberButton({ discussion }: { discussion: Discussion }) {
-  const [open, setOpen] = useState(false)
-  const close = useCallback(() => setOpen(false), [])
-  const full = checkAddDiscussionMember(discussion) !== null
-  return (
-    <li className="discussion-member discussion-member-add">
-      <span className="menu-anchor">
-        <button
-          type="button"
-          className="discussion-member-open"
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          disabled={full}
-          data-tooltip={full ? t('DiscussionMemberForm.upToMembers', { MAX_DISCUSSION_MEMBERS: MAX_DISCUSSION_MEMBERS }) : t('DiscussionMemberForm.addAMemberToSpeakFromTheNext')}
-          onClick={() => setOpen((current) => !current)}
-        >{t('DiscussionMemberForm.member')}</button>
-        {open && <Popover label={t('DiscussionMemberForm.addAMember')} onClose={close}><MemberForm discussion={discussion} onDone={close} /></Popover>}
-      </span>
-    </li>
   )
 }

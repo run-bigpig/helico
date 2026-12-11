@@ -37,6 +37,7 @@ func discussionFormatTurnPrompt(d store.Discussion, member store.DiscussionMembe
 		userPosts = append(userPosts, "", "## 用户的补充")
 		for _, each := range visible {
 			userPosts = append(userPosts, each.Text)
+			userPosts = append(userPosts, discussionMediaLines(each.Media, "发言资料")...)
 		}
 	}
 	version := 0
@@ -55,7 +56,7 @@ func discussionFormatTurnPrompt(d store.Discussion, member store.DiscussionMembe
 		}
 		lines = append(lines, "", "## 相关项目")
 		lines = append(lines, projectLines...)
-		lines = append(append(lines, ""), discussionRules(d)...)
+		lines = append(append(lines, ""), discussionRules(d, member)...)
 		lines = append(lines, userPosts...)
 		lines = append(lines, "", "## 第 1 版", "请写出完整的第 1 版稿件。只写稿件本身，不要加评论或客套话。")
 	case "review":
@@ -75,7 +76,7 @@ func discussionFormatTurnPrompt(d store.Discussion, member store.DiscussionMembe
 		lines = append(lines, fmt.Sprintf("## 评审第 %d 版", version), instructions+"，以及用户的补充（如果有）。", "")
 		lines = append(lines, discussionPostLines(d, visible)...)
 		lines = append(lines, "", "评审只针对稿件本身：指出具体的问题和改法，不要重写整份稿件。", "")
-		lines = append(lines, discussionRules(d)...)
+		lines = append(lines, discussionRules(d, member)...)
 		lines = append(lines, "", "最后单独一行写「结论：通过」或「结论：需修改」。还有必须修改的问题时写「需修改」。")
 	case "revise":
 		lines = []string{fmt.Sprintf("## 修订第 %d 版", version)}
@@ -83,7 +84,7 @@ func discussionFormatTurnPrompt(d store.Discussion, member store.DiscussionMembe
 		lines = append(lines, fmt.Sprintf("下面是评审对第 %d 版的意见，以及用户的补充（如果有）。", version-1), "")
 		lines = append(lines, discussionPostLines(d, visible)...)
 		lines = append(lines, "", fmt.Sprintf("请逐条考虑，写出完整的第 %d 版稿件。稿件之后用「## 修订说明」列出每条意见怎么处理：采纳了什么，没采纳的说明理由。", version), "")
-		lines = append(lines, discussionRules(d)...)
+		lines = append(lines, discussionRules(d, member)...)
 	case "split":
 		lines = []string{
 			"你正在主持 helico 的一场分工调研：先把问题拆开，分给其他几位 AI 各查一块，他们各自调研、互相看不到；最后由你汇总成报告。",
@@ -94,7 +95,7 @@ func discussionFormatTurnPrompt(d store.Discussion, member store.DiscussionMembe
 		}
 		lines = append(lines, "", "## 相关项目")
 		lines = append(lines, projectLines...)
-		lines = append(append(lines, ""), discussionRules(d)...)
+		lines = append(append(lines, ""), discussionRules(d, member)...)
 		lines = append(lines, userPosts...)
 		lines = append(lines, "", "## 拆题",
 			"先用几句话说明你怎么拆。然后单独写一行「分工：」，下面每位成员一行，格式是「- 名字：要查清的事，以及查到什么程度算完」。每位成员都要分到，名字照上面写。",
@@ -107,7 +108,7 @@ func discussionFormatTurnPrompt(d store.Discussion, member store.DiscussionMembe
 		}
 		lines = append(lines, projectLines...)
 		lines = append(lines, userPosts...)
-		lines = append(append(lines, ""), discussionRules(d)...)
+		lines = append(append(lines, ""), discussionRules(d, member)...)
 		lines = append(lines, "", "只查你负责的部分。写清查到的事实和证据（引用代码时注明文件和行号），区分事实和推测，最后列出没查清的问题。")
 	case "final":
 		lines = []string{"## 汇总"}
@@ -119,7 +120,10 @@ func discussionFormatTurnPrompt(d store.Discussion, member store.DiscussionMembe
 		lines = append(lines, intro+"。", "")
 		lines = append(lines, discussionPostLines(d, visible)...)
 		lines = append(lines, "", "请写成一份给用户的调研报告：先给结论，再按问题组织各部分的发现和证据，标出互相矛盾或没查清的地方，最后给出建议的下一步。只用调研里出现过的内容，具体格式遵循用户的讨论要求。", "")
-		lines = append(lines, discussionRules(d)...)
+		lines = append(lines, discussionRules(d, member)...)
+	}
+	if first {
+		lines = append(lines, discussionMaterialLines(d.Meeting)...)
 	}
 	return strings.Join(lines, "\n")
 }

@@ -22,6 +22,7 @@ func (s *Server) createDiscussion(ctx context.Context, raw json.RawMessage) (sto
 		MaxRounds                  int
 		Anonymous                  bool
 		Format                     string
+		Meeting                    *store.DiscussionMeeting
 	}
 	input.Format, input.MaxRounds, input.Requirements = "roundtable", 3, store.DefaultDiscussionRequirements
 	fields, err := object(raw)
@@ -43,6 +44,14 @@ func (s *Server) createDiscussion(ctx context.Context, raw json.RawMessage) (sto
 	if !slices.Contains([]string{"roundtable", "review", "research"}, input.Format) {
 		return store.Discussion{}, invalid("invalid discussion format")
 	}
+	if err := validateDiscussionMeeting(input.Meeting, input.Format); err != nil {
+		return store.Discussion{}, err
+	}
+	if input.Meeting != nil {
+		if err := s.resolveDiscussionMedia(&input.Meeting.DiscussionMedia); err != nil {
+			return store.Discussion{}, err
+		}
+	}
 	projects, picked, err := s.resolveConversationProjects(input.ProjectPaths, nil)
 	if err != nil {
 		return store.Discussion{}, err
@@ -50,7 +59,7 @@ func (s *Server) createDiscussion(ctx context.Context, raw json.RawMessage) (sto
 	if input.Title == "" {
 		input.Title = discussionTitle(input.Topic)
 	}
-	discussion := store.Discussion{ID: uuid.NewString(), Title: input.Title, Topic: input.Topic,
+	discussion := store.Discussion{ID: uuid.NewString(), Title: input.Title, Topic: input.Topic, Meeting: input.Meeting,
 		Requirements: input.Requirements, Format: input.Format, Anonymous: input.Anonymous, MaxRounds: input.MaxRounds,
 		LastRound: input.MaxRounds, ProjectPaths: encodeJSON(projects), Members: input.Members}
 	if input.Format == "review" {
@@ -61,6 +70,11 @@ func (s *Server) createDiscussion(ctx context.Context, raw json.RawMessage) (sto
 		launch, err := s.prepareDiscussionMember(ctx, discussion.Title, &member, projects)
 		if err != nil {
 			return store.Discussion{}, err
+		}
+		if slices.ContainsFunc(discussion.Members[:index], func(previous store.DiscussionMember) bool {
+			return strings.EqualFold(previous.Name, member.Name)
+		}) {
+			return store.Discussion{}, invalid("discussion member names must be unique")
 		}
 		member.Position = index
 		discussion.Members[index], launches[index] = member, launch
@@ -113,10 +127,17 @@ func (s *Server) prepareDiscussionMember(ctx context.Context, title string, memb
 	if len(projects) != 0 {
 		cwd = projects[0]
 	}
+	legacy := member.PermissionMode == nil
 	mode := chatPermissionModes(member.Agent, false, true, false)[0]
+	if !legacy {
+		mode = *member.PermissionMode
+		if !supportsChatMode(member.Agent, mode) {
+			return store.ChatLaunch{}, invalid("unsupported discussion member permission mode")
+		}
+	}
 	return store.ChatLaunch{ConversationID: member.ConversationID, Agent: member.Agent, Title: title + " · " + member.Name,
-		TitleLocked: true, CWD: cwd, Managed: len(projects) == 0, WorkspaceReadOnly: true,
-		ChatOptions: storedChatOptions(member.Agent, nil, taskChatOptions{PermissionMode: mode, Model: member.Model, Effort: member.Effort}, false)}, nil
+		TitleLocked: true, CWD: cwd, Managed: len(projects) == 0, WorkspaceReadOnly: legacy,
+		ChatOptions: storedChatOptions(member.Agent, nil, taskChatOptions{PermissionMode: mode, Model: member.Model, Effort: member.Effort}, mode == "bypass")}, nil
 }
 
 func removeEmptyDiscussionWorkspaces(launches []store.ChatLaunch) {

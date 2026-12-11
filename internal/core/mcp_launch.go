@@ -58,7 +58,7 @@ func (s *Server) agentMCPServers(ctx context.Context, launch store.ChatLaunch, o
 		if len(launch.Profile) == 0 || string(launch.Profile) == "null" {
 			_ = json.Unmarshal(conversation.Profile, &profile)
 		}
-		readOnly = readOnly || conversation.WorkspaceReadOnly || conversation.DiscussionID != nil
+		readOnly = readOnly || conversation.WorkspaceReadOnly || discussionModeRestrictsTools(conversation)
 		noTodos = conversation.DiscussionID != nil || conversation.ParentConversationID != nil || conversation.SquadRunID != nil
 	}
 

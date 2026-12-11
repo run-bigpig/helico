@@ -56,6 +56,7 @@ type environmentView struct {
 	SearchPath       []string               `json:"searchPath"`
 	CheckedAt        int64                  `json:"checkedAt"`
 	CLIInstallations []agentCLIInstallation `json:"cliInstallations,omitempty"`
+	EnabledAgents    []string               `json:"enabledAgents,omitzero"`
 }
 
 type discoverableAgent struct {
@@ -95,6 +96,33 @@ func (s *Server) environmentCall(ctx context.Context, params json.RawMessage) (e
 		return environmentView{}, invalid("refresh must be a boolean")
 	}
 	return s.checkEnvironment(ctx, input.Refresh)
+}
+
+func (s *Server) remoteEnvironment(ctx context.Context) (environmentView, error) {
+	view, err := s.checkEnvironment(ctx, false)
+	if err != nil {
+		return environmentView{}, err
+	}
+	settings, _, err := loadChatSettings(filepath.Join(s.dataHome, "chat-settings.json"))
+	if err != nil {
+		return environmentView{}, err
+	}
+	view.EnabledAgents = []string{}
+	for _, agent := range agentKinds {
+		if !slices.Contains(settings.DisabledAgents, agent) && slices.ContainsFunc(view.Checks, func(check environmentCheck) bool {
+			return check.Tool == agent && check.Status != "missing"
+		}) {
+			view.EnabledAgents = append(view.EnabledAgents, agent)
+		}
+	}
+	view.SearchPath = []string{}
+	view.CLIInstallations = nil
+	view.Checks = slices.Clone(view.Checks)
+	for index := range view.Checks {
+		view.Checks[index].Path = nil
+	}
+	view.DetectedAgents = []detectedAgent{}
+	return view, nil
 }
 
 func (s *Server) checkEnvironment(ctx context.Context, refresh bool) (environmentView, error) {

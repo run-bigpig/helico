@@ -40,9 +40,10 @@ func (o opening) valid() bool {
 }
 
 type Hello struct {
-	Name     string `json:"name"`
-	Platform string `json:"platform"`
-	App      string `json:"app"`
+	Name             string `json:"name"`
+	Platform         string `json:"platform"`
+	App              string `json:"app"`
+	PairingCodeEntry bool   `json:"pairingCodeEntry,omitempty"`
 }
 
 func PrivateKey(encoded string) (noise.DHKey, error) {
@@ -60,12 +61,6 @@ func PrivateKey(encoded string) (noise.DHKey, error) {
 func DeviceID(key []byte) string {
 	digest := blake2s.Sum256(key)
 	return hex.EncodeToString(digest[:10])
-}
-
-func confirmationCode(binding []byte) string {
-	data := append(append([]byte(nil), binding...), "helico-pair-code"...)
-	digest := blake2s.Sum256(data)
-	return fmt.Sprintf("%06d", binary.BigEndian.Uint32(digest[:4])%1_000_000)
 }
 
 func mobileHandshake(o opening, key noise.DHKey, psk []byte, initiator bool) (*noise.HandshakeState, error) {

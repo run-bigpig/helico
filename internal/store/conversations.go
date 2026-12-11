@@ -188,10 +188,10 @@ func (s *Store) PatchConversationChatOptions(ctx context.Context, id string, ses
 	return protocol.Reject("chat-not-running", "the conversation session changed")
 }
 
-func (s *Store) SetConversationModel(ctx context.Context, c Conversation, provider, model, effort *string) error {
+func (s *Store) SetConversationModel(ctx context.Context, c Conversation, provider, model, effort, account *string) error {
 	patch, err := json.Marshal(map[string]any{
 		"authenticationAgent": c.Agent,
-		c.Agent:               map[string]*string{"account": nil, "model": model, "effort": effort},
+		c.Agent:               map[string]*string{"account": account, "model": model, "effort": effort},
 	})
 	if err != nil {
 		return err

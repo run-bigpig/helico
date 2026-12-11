@@ -1,8 +1,8 @@
 import { t, tr } from '../i18n'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import Markdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
-import rehypeHighlight from 'rehype-highlight'
+import { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
+import { ChatImageButton, ChatMarkdownContent, CodeBlock, type CodeBlockContent } from '@helico/chat-content'
 import { remarkPlugins } from '../markdown-syntax'
 import { remarkChatLinks } from '../markdown-links'
 import { perform, showError, useFindFileSupported } from '../core-store'
@@ -94,9 +94,9 @@ function LocalImageStrip({ images }: { images: readonly LocalImage[] }) {
           <span key={image.src} className="muted chat-image-missing" title={image.path}>{tr('ChatMarkdown.imageIsNoLongerAvailable', { value1: image.path.split(/[\\/]/).at(-1) })}</span>
         ) : (
           <span key={image.src} className="chat-image">
-            <button type="button" className="chat-image-button" data-file-path={image.path} title={image.path} aria-label={t('ChatMarkdown.viewImage', { value1: image.path })} onClick={() => setViewing(index)}>
-              <img src={addresses.get(image.path)} alt="" draggable={false} onError={() => setMissing((current) => new Set(current).add(image.src))} />
-            </button>
+            <ChatImageButton className="chat-image-button" data-file-path={image.path} title={image.path}
+              aria-label={t('ChatMarkdown.viewImage', { value1: image.path })} src={addresses.get(image.path)}
+              onClick={() => setViewing(index)} onImageError={() => setMissing((current) => new Set(current).add(image.src))} />
           </span>
         )
       )}
@@ -142,19 +142,10 @@ function ReplyImage({ src, alt }: { src?: string; alt?: string }) {
 }
 
 type HastElement = NonNullable<ExtraProps['node']>
-type HastChild = HastElement['children'][number]
-
-// Code is coloured by its fence's language; one highlight.js does not know stays plain.
-const rehypePlugins = [rehypeHighlight]
 const chatRemarkPlugins = [...remarkPlugins, remarkChatLinks]
 
 // Whether the text is final: a reply still streaming draws no diagram, it would redraw at every delta.
 const ChatSettled = createContext(true)
-
-function textOf(node: HastElement | HastChild): string {
-  if (node.type === 'text') return node.value
-  return 'children' in node ? node.children.map(textOf).join('') : ''
-}
 
 // Blocks show their own linked images; a paragraph or list item looks only at its inline content.
 const BLOCKS = new Set(['p', 'ul', 'ol', 'pre', 'blockquote', 'table', 'div'])
@@ -184,12 +175,6 @@ function urlTransform(url: string): string {
   return kind === 'file' || kind === 'app' ? url : defaultUrlTransform(url)
 }
 
-function languageOf(code: HastElement | undefined): string | null {
-  const classes = code?.properties.className
-  const fence = Array.isArray(classes) ? classes.map(String).find((name) => name.startsWith('language-')) : undefined
-  return fence ? fence.slice('language-'.length) : null
-}
-
 // Raw HTML in a reply stays text (react-markdown does not render it without rehype-raw). A web link
 // opens a new window, which main hands to the browser for http(s) and refuses otherwise; a file's
 // link and image are helico's to show. A code block carries its language and a copy button above it.
@@ -212,30 +197,20 @@ const components: Components = {
   code: ({ node: _node, className, children, ...props }) => {
     const reference = !className && typeof children === 'string' && !children.includes('\n') ? fileReference(children) : null
     return reference ? <FileLink reference={reference}>{children}</FileLink> : <code className={className} {...props}>{children}</code>
-  },
-  pre: ({ node, ...props }) => {
-    const code = node?.children.find((child): child is HastElement => child.type === 'element' && child.tagName === 'code')
-    const language = languageOf(code)
-    const text = code ? textOf(code) : ''
-    const command = blockCommand(language, text)
-    if (language === 'mermaid') return <SettledDiagram source={text} code={<pre {...props} />} />
-    return (
-      <div className="chat-code">
-        <div className="chat-code-header">
-          <span className="chat-code-language">{language ?? ''}</span>
-          <span className="chat-code-actions">
-            {command && <ChatCodeRun command={command} />}
-            <CopyButton text={text.replace(/\n$/, '')} label={t('ChatContextMenu.copyCode')} />
-          </span>
-        </div>
-        <pre className="code__pre" {...props} />
-      </div>
-    )
   }
 }
 
+function renderCodeBlock({ language, text, pre }: CodeBlockContent) {
+  const command = blockCommand(language, text)
+  if (language === 'mermaid') return <SettledDiagram source={text} code={pre} />
+  return <CodeBlock language={language} actions={<>
+    {command && <ChatCodeRun command={command} />}
+    <CopyButton text={text.replace(/\n$/, '')} label={t('ChatContextMenu.copyCode')} />
+  </>}>{pre}</CodeBlock>
+}
+
 function SettledDiagram({ source, code }: { source: string; code: ReactNode }) {
-  return useContext(ChatSettled) ? <ChatDiagram source={source} code={code} /> : <div className="chat-code"><div className="chat-code-header"><span className="chat-code-language">mermaid</span></div>{code}</div>
+  return useContext(ChatSettled) ? <ChatDiagram source={source} code={code} /> : <CodeBlock language="mermaid">{code}</CodeBlock>
 }
 
 // A reply still streaming is left uncoloured: it would be highlighted again at every delta.
@@ -249,7 +224,8 @@ export function ChatMarkdown({ text, highlight = true, runnable = false, visuali
         <ChatSettled.Provider value={highlight}>
           {(visualization ? codexVisualizations(text, !highlight) : [{ kind: 'markdown' as const, text }]).map((part, index) => part.kind === 'visualization' && visualization
             ? <ChatVisualization key={`${index}:${part.reference.path}`} scope={visualization} reference={part.reference} />
-            : part.kind === 'markdown' ? <Markdown key={index} remarkPlugins={chatRemarkPlugins} rehypePlugins={highlight ? rehypePlugins : []} components={components} urlTransform={urlTransform}>{part.text}</Markdown> : null)}
+            : part.kind === 'markdown' ? <ChatMarkdownContent key={index} text={part.text} highlight={highlight} plugins={chatRemarkPlugins} components={components}
+              urlTransform={urlTransform} renderCodeBlock={renderCodeBlock} /> : null)}
         </ChatSettled.Provider>
       </ChatRunnable.Provider>
     </MarkdownSurface>

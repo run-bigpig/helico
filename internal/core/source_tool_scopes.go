@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 	"helico/internal/protocol"
 	"helico/internal/sources"
+	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 )
 
 func (s *Server) sourceToolScopes(ctx context.Context, method string, raw json.RawMessage) (any, error) {

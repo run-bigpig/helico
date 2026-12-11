@@ -53,10 +53,12 @@ function ImageConfiguration({ rpc, initial }: { rpc: RpcConnection; initial: Ima
   const feedbackId = useId()
 
   const busy = saveState === 'saving'
+  const usesResponses = rpc.features.includes('image-cli-responses')
   const choices = providers.filter((provider) => provider.openai !== null)
   const linked = draft.providerId !== ''
   const provider = choices.find((entry) => entry.id === draft.providerId)
-  const bases = [...new Set([provider?.openai?.chatUrl, provider?.openai?.responsesUrl]
+  const endpoints = provider?.openai
+  const bases = [...new Set((usesResponses ? [endpoints?.responsesUrl ?? endpoints?.chatUrl] : [endpoints?.chatUrl, endpoints?.responsesUrl])
     .filter((address): address is string => Boolean(address)).map(normalizedBase))]
   const model = draft.model.trim()
   const baseUrl = normalizedBase(draft.baseUrl)
@@ -93,11 +95,12 @@ function ImageConfiguration({ rpc, initial }: { rpc: RpcConnection; initial: Ima
   function selectProvider(id: string) {
     const selected = choices.find((entry) => entry.id === id)
     const models = imageModelsOf(selected)
+    const endpoints = selected?.openai
     setAPIKey('')
     setManualModel(false)
     update({
       providerId: id,
-      baseUrl: normalizedBase(selected?.openai?.chatUrl ?? selected?.openai?.responsesUrl ?? ''),
+      baseUrl: normalizedBase((usesResponses ? endpoints?.responsesUrl ?? endpoints?.chatUrl : endpoints?.chatUrl ?? endpoints?.responsesUrl) ?? ''),
       model: models.find((entry) => entry.id === model)?.id ??
         models.find((entry) => entry.id === 'gpt-image-2')?.id ?? ''
     })

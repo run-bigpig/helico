@@ -9,10 +9,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/run-bigpig/helico-plugins/sdk/plugin"
-	pluginv1 "github.com/run-bigpig/helico-plugins/sdk/plugin/v1"
 	"helico/internal/plugins"
 	"helico/internal/store"
+	"github.com/run-bigpig/helico-plugins/sdk/plugin"
+	pluginv1 "github.com/run-bigpig/helico-plugins/sdk/plugin/v1"
 )
 
 type LoginOwner struct {

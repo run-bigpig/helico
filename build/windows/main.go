@@ -109,7 +109,7 @@ func build(payload, output, version, testKey string) (string, error) {
 func validateWindowsPayload(payload string) error {
 	node := "mcp-runtime/node-v" + protocol.MCPNodeVersion
 	required := []string{"helico.exe", "helico-core.exe", "helico-daemon.exe", "helico-helper.exe",
-		"helico-channel-gateway.exe", "helico-mcp.exe", "helico-image.exe", "LICENSE", node + "/node.exe", node + "/LICENSE",
+		"helico-channel-gateway.exe", "helico-gateway.exe", "helico-mcp.exe", "helico-image.exe", "LICENSE", node + "/node.exe", node + "/LICENSE",
 		node + "/.distribution-sha256", node + "/node_modules/npm/bin/npm-cli.js", node + "/node_modules/npm/bin/npx-cli.js"}
 	for _, name := range required {
 		info, err := os.Stat(filepath.Join(payload, filepath.FromSlash(name)))

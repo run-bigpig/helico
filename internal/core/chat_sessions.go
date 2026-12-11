@@ -372,6 +372,7 @@ func (stage *chatSession) ingest(data string, offset int64, flush bool, wire *[]
 // Call with stage.mu held so a daemon replay and a live event cannot update the same offset twice.
 func (s *Server) applyChatRecords(ctx context.Context, stage *chatSession, records []chatRecord) error {
 	var items []chatItem
+	reconnecting := stage.chat.codexReconnecting
 	for _, record := range records {
 		previousTurn := stage.chat.turnRef
 		var watch *cursorTurnWatch
@@ -414,7 +415,7 @@ func (s *Server) applyChatRecords(ctx context.Context, stage *chatSession, recor
 		}
 		items = s.decorateHelperCosts(ctx, items)
 	}
-	s.observeDiscussionTurns(stage, items)
+	s.observeDiscussionTurns(stage, items, reconnecting != stage.chat.codexReconnecting)
 	if err := s.observeConversationTitle(ctx, stage.conversationID, items); err != nil && ctx.Err() == nil {
 		log.Printf("Record conversation title round: %v", err)
 	}

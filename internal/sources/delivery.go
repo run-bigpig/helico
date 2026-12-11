@@ -11,10 +11,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/run-bigpig/helico-plugins/sdk/plugin"
-	pluginv1 "github.com/run-bigpig/helico-plugins/sdk/plugin/v1"
 	"helico/internal/protocol"
 	"helico/internal/store"
+	"github.com/run-bigpig/helico-plugins/sdk/plugin"
+	pluginv1 "github.com/run-bigpig/helico-plugins/sdk/plugin/v1"
 )
 
 func (u *Updates) PrepareInitial(ctx context.Context, target store.SourceTarget, conversationID, text string, included, images []string) (*store.SourceDelivery, error) {

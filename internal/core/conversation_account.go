@@ -25,9 +25,13 @@ func (s *Server) setConversationModel(ctx context.Context, raw json.RawMessage) 
 	var input struct {
 		ID      string
 		Binding *accounts.ModelBinding
+		Account *string
 	}
 	if err != nil || len(fields["binding"]) == 0 || json.Unmarshal(raw, &input) != nil || !scheduleUUID(input.ID) {
 		return store.Conversation{}, invalid("invalid conversation model binding")
+	}
+	if fields["account"] != nil && (input.Account == nil || !agentAccountID.MatchString(*input.Account) || input.Binding == nil) {
+		return store.Conversation{}, invalid("invalid account for this model binding")
 	}
 	s.agentDelegation.mu.Lock()
 	defer s.agentDelegation.mu.Unlock()
@@ -64,12 +68,17 @@ func (s *Server) setConversationModel(ctx context.Context, raw json.RawMessage) 
 	}
 	var provider, model, effort *string
 	if input.Binding != nil {
-		if err := s.validateModelBinding(ctx, conversation.Agent, *input.Binding); err != nil {
+		if input.Account != nil {
+			if err := s.requireConversationAccount(conversation.Agent, *input.Account, input.Binding.ModelProvider); err != nil {
+				return conversation, err
+			}
+		}
+		if err := s.validateModelBinding(ctx, conversation.Agent, *input.Binding, input.Account); err != nil {
 			return conversation, err
 		}
 		provider, model, effort = input.Binding.ModelProvider, &input.Binding.Model, input.Binding.Effort
 	}
-	if sameText(conversation.ModelProvider, provider) && conversation.ChatOptions.Account == nil &&
+	if sameText(conversation.ModelProvider, provider) && sameText(conversation.ChatOptions.Account, input.Account) &&
 		sameText(conversation.ChatOptions.Model, model) && sameText(conversation.ChatOptions.Effort, effort) {
 		return s.conversationView(conversation), nil
 	}
@@ -94,7 +103,7 @@ func (s *Server) setConversationModel(ctx context.Context, raw json.RawMessage) 
 			return conversation, err
 		}
 	}
-	if err := s.db.SetConversationModel(ctx, conversation, provider, model, effort); err != nil {
+	if err := s.db.SetConversationModel(ctx, conversation, provider, model, effort, input.Account); err != nil {
 		return conversation, err
 	}
 	s.releaseScheduledConversation(ctx, input.ID, changedAt)

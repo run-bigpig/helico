@@ -121,29 +121,8 @@ func (s *Server) advanceDiscussion(ctx context.Context, id string) error {
 			}
 			return s.setDiscussionState(ctx, d, "paused", "主持人没能写出总结，讨论已暂停；可以继续以重试，或换个方式追问。")
 		}
-		var answered int
-		holds := true
-		for _, post := range posts {
-			if post.Round != d.Round || post.State != "done" {
-				continue
-			}
-			if post.Kind == "opening" || post.Kind == "rebuttal" {
-				answered++
-				holds = holds && discussionHoldsPosition(post.Text)
-			}
-		}
-		if answered == 0 {
-			return s.setDiscussionState(ctx, d, "paused", "这一轮没有成员成功发言，讨论已暂停；继续时会重试这一轮。")
-		}
-		if d.Round >= d.LastRound || d.Round >= d.TopicStart+2 && answered == len(d.Members) && holds {
-			chair := discussionChair(d)
-			if len(chair) == 0 {
-				return s.setDiscussionState(ctx, d, "paused", "")
-			}
-			if err := s.launchDiscussionPosts(ctx, d, "summary", d.Round, chair, posts); err != nil {
-				return err
-			}
-		} else if err := s.launchDiscussionPosts(ctx, d, "round", d.Round+1, d.Members, posts); err != nil {
+		dispatched, err := s.advanceRoundtable(ctx, d, posts)
+		if err != nil || !dispatched {
 			return err
 		}
 	}
@@ -170,11 +149,27 @@ type discussionDispatch struct {
 	post    store.DiscussionPost
 	text    string
 	visible []store.DiscussionPost
+	images  []string
 }
 
 func (s *Server) launchDiscussionPosts(ctx context.Context, d store.Discussion, step string, round int, members []store.DiscussionMember, history []store.DiscussionPost) error {
 	kind := "rebuttal"
-	if step == "summary" {
+	if step == "round" && (round != d.Round || len(d.RoundRoster) == 0) {
+		d.RoundRoster = make([]string, len(members))
+		for i, member := range members {
+			d.RoundRoster[i] = member.ID
+		}
+		if round != d.Round && (d.State == "done" || derefText(d.Step) == "summary" || d.Step == nil) {
+			d.EndReason = nil
+		}
+		if len(members) != 0 && d.Meeting != nil && d.Meeting.Order == "sequential" && round > d.TopicStart+1 {
+			members = members[:1]
+		}
+	}
+	storeStep := step
+	if step == "recap" {
+		kind, storeStep = "recap", "round"
+	} else if step == "summary" {
 		kind = "summary"
 	} else if round == d.TopicStart+1 {
 		kind = "opening"
@@ -183,9 +178,16 @@ func (s *Server) launchDiscussionPosts(ctx context.Context, d store.Discussion, 
 	for _, member := range members {
 		post := newDiscussionTurn(d.ID, member.ID, kind, round)
 		visible := discussionUnseen(d, member, kind, history)
-		batch = append(batch, discussionDispatch{member, post, discussionRoundtablePrompt(d, member, post, visible, history), visible})
+		text := ""
+		if kind == "recap" {
+			text, visible = discussionRecapPrompt(d, member, round, history), nil
+		} else {
+			text = discussionRoundtablePrompt(d, member, post, visible, history)
+		}
+		first := kind != "recap" && !discussionHasResponded(member, history)
+		batch = append(batch, discussionDispatch{member: member, post: post, text: text, visible: visible, images: discussionImages(d, first, visible)})
 	}
-	return s.dispatchDiscussionPosts(ctx, d, step, round, batch)
+	return s.dispatchDiscussionPosts(ctx, d, storeStep, round, batch)
 }
 
 func newDiscussionTurn(id, member, kind string, round int) store.DiscussionPost {
@@ -207,14 +209,14 @@ func (s *Server) dispatchDiscussionPosts(ctx context.Context, d store.Discussion
 	}
 	var running sync.WaitGroup
 	for _, job := range batch {
-		running.Go(func() { s.deliverDiscussionPost(ctx, job.member, job.post, job.text, job.visible) })
+		running.Go(func() { s.deliverDiscussionPost(ctx, job.member, job.post, job.text, job.visible, job.images) })
 	}
 	running.Wait()
 	return ctx.Err()
 }
 
-func (s *Server) deliverDiscussionPost(ctx context.Context, member store.DiscussionMember, post store.DiscussionPost, text string, visible []store.DiscussionPost) {
-	err := s.sendDiscussionPrompt(ctx, member.ConversationID, post.ID, text)
+func (s *Server) deliverDiscussionPost(ctx context.Context, member store.DiscussionMember, post store.DiscussionPost, text string, visible []store.DiscussionPost, images []string) {
+	err := s.sendDiscussionMaterials(ctx, member.ConversationID, post.ID, text, images)
 	if ctx.Err() != nil {
 		return
 	}
@@ -230,7 +232,7 @@ func (s *Server) deliverDiscussionPost(ctx context.Context, member store.Discuss
 	}
 }
 
-func (s *Server) sendDiscussionPrompt(ctx context.Context, conversationID, postID, text string) error {
+func (s *Server) sendDiscussionPrompt(ctx context.Context, conversationID, postID, text string, images []string) error {
 	conversation, err := s.db.Conversation(ctx, conversationID)
 	if err != nil {
 		return err
@@ -255,7 +257,7 @@ func (s *Server) sendDiscussionPrompt(ctx context.Context, conversationID, postI
 	stage := value.(*chatSession)
 	stage.mu.Lock()
 	defer stage.mu.Unlock()
-	return s.sendChatMessage(ctx, conn, stage, conversation, conversationInput{ID: conversationID, Text: text, Queue: true, Ref: discussionRefPrefix + postID})
+	return s.sendChatMessage(ctx, conn, stage, conversation, conversationInput{ID: conversationID, Text: text, Images: images, Queue: true, Ref: discussionRefPrefix + postID})
 }
 
 func discussionFailure(err error) string {
@@ -269,7 +271,7 @@ func discussionFailure(err error) string {
 	return err.Error()
 }
 
-func (s *Server) observeDiscussionTurns(stage *chatSession, items []chatItem) {
+func (s *Server) observeDiscussionTurns(stage *chatSession, items []chatItem, reconnectChanged bool) {
 	const prefix = "turn:" + discussionRefPrefix
 	for _, item := range items {
 		id, _ := item["id"].(string)
@@ -304,7 +306,7 @@ func (s *Server) observeDiscussionTurns(stage *chatSession, items []chatItem) {
 		return
 	}
 	var plans []string
-	var changed bool
+	changed := reconnectChanged
 	for _, item := range items {
 		if item["kind"] != "approval" && item["kind"] != "question" {
 			continue
@@ -320,15 +322,18 @@ func (s *Server) observeDiscussionTurns(stage *chatSession, items []chatItem) {
 	}
 	if changed {
 		s.runDiscussionWork(func() error {
-			return s.updateDiscussionApproval(stage.conversationID, plans)
+			return s.updateDiscussionActivity(stage.conversationID, plans)
 		})
 	}
 }
 
-func (s *Server) updateDiscussionApproval(conversationID string, plans []string) error {
+func (s *Server) updateDiscussionActivity(conversationID string, plans []string) error {
 	conversation, err := s.db.Conversation(s.ctx, conversationID)
 	if err != nil || conversation.DiscussionID == nil {
 		return err
+	}
+	if !conversation.WorkspaceReadOnly && derefText(conversation.ChatOptions.PermissionMode) != "readOnly" {
+		plans = nil
 	}
 	for _, requestID := range plans {
 		_, _ = s.conversationCallWithInput(s.ctx, nil, "conversations.respond", nil, conversationInput{
@@ -336,15 +341,18 @@ func (s *Server) updateDiscussionApproval(conversationID string, plans []string)
 			Message: "这是只读讨论，不执行计划。请不要提交计划，直接把你的看法作为文字回答写出来。",
 		})
 	}
-	_, err = s.announceDiscussion(s.ctx, *conversation.DiscussionID)
-	return err
+	id := *conversation.DiscussionID
+	return s.forDiscussion(id, func() error {
+		_, err := s.announceDiscussion(s.ctx, id)
+		return err
+	})
 }
 
 func (s *Server) settleDiscussionPost(ctx context.Context, id, conversation, reply string, failure *string) (*store.DiscussionPost, error) {
 	if failure == nil && strings.TrimSpace(reply) == "" {
 		failure = new("no-reply")
 	}
-	post, err := s.db.SettleDiscussionPost(ctx, id, conversation, reply, failure, new(discussionReviewVerdict(reply)))
+	post, err := s.db.SettleDiscussionPost(ctx, id, conversation, reply, failure, new(discussionReviewVerdict(reply)), discussionStance(reply))
 	if post != nil && err == nil {
 		s.announceDiscussionPosts(post.DiscussionID, []store.DiscussionPost{*post})
 	}
@@ -382,6 +390,11 @@ func discussionUnseen(d store.Discussion, member store.DiscussionMember, kind st
 		if post.State != "done" || post.Kind == "notice" || derefText(post.MemberID) == member.ID || slices.Contains(post.Delivered, member.ID) ||
 			kind == "opening" && post.MemberID != nil && post.Round > d.TopicStart {
 			continue
+		}
+		if d.Format == "roundtable" && kind != "opening" && post.Kind == "user" && post.ReplyTo != nil {
+			if index := slices.IndexFunc(history, func(entry store.DiscussionPost) bool { return entry.ID == *post.ReplyTo }); index >= 0 {
+				post.Quoted = &history[index]
+			}
 		}
 		visible = append(visible, post)
 	}

@@ -1,0 +1,92 @@
+version: '3'
+
+tasks:
+  default:
+    cmds:
+      - wails3 task -list
+
+  test:
+    desc: Run the mobile Go host tests without a mobile SDK
+    cmds:
+      - go test ./
+
+  frontend:
+    desc: Build the React frontend for embedding
+    cmds:
+      - corepack pnpm --dir frontend build
+
+  android:prepare:
+    desc: Generate the Android project with Helico native hooks
+    cmds:
+      - bash build/native/prepare.sh android
+
+  android:build:
+    desc: Build the Android native library (ARCH=arm64, arm or amd64)
+    deps: [frontend, 'android:prepare']
+    cmds:
+      - bash build/native/android.sh compile
+    env:
+      ARCH: '{{.ARCH | default "arm64"}}'
+
+  android:package:
+    desc: Build the Android release APK (uses the debug key only if no release key is configured)
+    deps: [frontend, 'android:prepare']
+    cmds:
+      - bash build/native/android.sh release
+    env:
+      ARCH: '{{.ARCH | default "arm64"}}'
+
+  android:package:fat:
+    desc: Build a release APK with ARM64, ARMv7 and x86_64 support
+    deps: [frontend, 'android:prepare']
+    cmds:
+      - bash build/native/android.sh release
+    env:
+      ARCH: fat
+
+  android:bundle:
+    desc: Build the Android App Bundle (ARM64, ARMv7 and x86_64)
+    deps: [frontend, 'android:prepare']
+    cmds:
+      - bash build/native/android.sh bundle
+    env:
+      ARCH: fat
+
+  android:run:device:
+    desc: Build, install, and start Helico on the selected Android device
+    deps: [frontend, 'android:prepare']
+    cmds:
+      - bash build/native/android.sh device
+    env:
+      ARCH: '{{.ARCH | default "arm64"}}'
+      DEVICE_ID: '{{.DEVICE_ID | default ""}}'
+
+  ios:xcode:
+    desc: Generate the Xcode project with Helico permissions and native hooks
+    deps: [frontend]
+    cmds:
+      - bash build/native/prepare.sh ios
+
+  ios:build:
+    desc: Build for an iOS simulator with Xcode
+    deps: ['ios:xcode']
+    cmds:
+      - bash build/native/ios.sh simulator
+
+  ios:run:
+    desc: Build and launch on the currently booted iOS simulator
+    deps: ['ios:xcode']
+    cmds:
+      - bash build/native/ios.sh run
+
+  ios:package:
+    desc: Build a signed release app for iOS devices (requires DEVELOPMENT_TEAM)
+    deps: ['ios:xcode']
+    cmds:
+      - bash build/native/ios.sh device
+
+  ios:package:ipa:
+    desc: Archive and export a signed IPA (requires DEVELOPMENT_TEAM and EXPORT_OPTIONS_PLIST)
+    deps: ['ios:xcode']
+    cmds:
+      - bash build/native/ios.sh ipa

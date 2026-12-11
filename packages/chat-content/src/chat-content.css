@@ -1,0 +1,32 @@
+/* A fenced block of code: its language and a copy button above it, coloured by highlight.js's
+   classes against the theme's own tokens. */
+:is(.chat-markdown, .hrw-markdown) .chat-code {
+  margin: 0.5em 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  overflow: hidden;
+}
+.chat-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 26px;
+  padding: 2px 4px 0 10px;
+  color: var(--text-3, var(--text-muted));
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.chat-code-actions { display: flex; align-items: center; gap: 2px; }
+:is(.chat-markdown, .hrw-markdown) .chat-code pre { margin: 0; padding: 0 12px 12px; border-radius: 0; background: transparent; }
+.hljs-keyword, .hljs-selector-tag, .hljs-doctag { color: var(--code-keyword); }
+.hljs-string, .hljs-regexp, .hljs-selector-attr, .hljs-selector-pseudo, .hljs-addition { color: var(--code-string); }
+.hljs-number, .hljs-literal, .hljs-attr, .hljs-attribute, .hljs-symbol, .hljs-bullet, .hljs-link { color: var(--code-number); }
+.hljs-comment, .hljs-quote { color: var(--code-comment); font-style: italic; }
+.hljs-title, .hljs-section, .hljs-meta { color: var(--code-title); }
+.hljs-built_in, .hljs-type, .hljs-title.class_ { color: var(--code-type); }
+.hljs-variable, .hljs-template-variable, .hljs-name, .hljs-tag, .hljs-selector-id, .hljs-selector-class, .hljs-deletion { color: var(--code-variable); }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 600; }

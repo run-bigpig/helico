@@ -5,6 +5,7 @@ import antigravityMark from '../assets/antigravity.svg'
 import geminiMark from '../assets/gemini-cli.svg'
 import codebuddyMark from '../assets/codebuddy.svg'
 import codeartsMark from '../assets/codearts.svg'
+import { enterIconPath, plusIconPath } from '../../../shared/composer-icons'
 
 // Line icons on a 20px grid; they take the button's text color.
 const stroked = {
@@ -94,11 +95,11 @@ export function CloseIcon() {
 }
 
 export function PlusIcon() {
-  return (
-    <svg {...stroked}>
-      <path d="M10 4.5v11M4.5 10h11" />
-    </svg>
-  )
+  return <svg {...stroked}><path d={plusIconPath} /></svg>
+}
+
+export function MinusIcon() {
+  return <svg {...stroked}><path d="M4.5 10h11" /></svg>
 }
 
 export function MaximizeIcon() {
@@ -554,11 +555,7 @@ export function ArrowUpIcon() {
 
 // The return key: what sends a message.
 export function EnterIcon() {
-  return (
-    <svg {...stroked}>
-      <path d="M15.5 4.5v5a2.5 2.5 0 0 1-2.5 2.5H4.5M8 8.5 4.5 12 8 15.5" />
-    </svg>
-  )
+  return <svg {...stroked}><path d={enterIconPath} /></svg>
 }
 
 export function SearchIcon() {

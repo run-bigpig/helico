@@ -9,11 +9,11 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/run-bigpig/helico-plugins/sdk/plugin"
-	pluginv1 "github.com/run-bigpig/helico-plugins/sdk/plugin/v1"
 	"helico/internal/plugins"
 	"helico/internal/protocol"
 	"helico/internal/store"
+	"github.com/run-bigpig/helico-plugins/sdk/plugin"
+	pluginv1 "github.com/run-bigpig/helico-plugins/sdk/plugin/v1"
 )
 
 const inboxRefreshTimeout = time.Minute

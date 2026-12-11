@@ -9,9 +9,9 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 	"helico/internal/protocol"
 	"helico/internal/store"
+	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 )
 
 type UpdateSummary struct {

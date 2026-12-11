@@ -9,10 +9,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 	"helico/internal/protocol"
 	"helico/internal/sources"
 	"helico/internal/store"
+	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 )
 
 func (s *Server) sourcesChanged() {

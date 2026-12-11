@@ -59,11 +59,15 @@ function withAll(state: Record<string, BrowserTabs>): Record<string, BrowserTabs
   return { ...state, [ALL_TABS]: awaited ? { ...next, selectedId: awaited.id } : next }
 }
 
-// The selection stays where it was while that tab is open; otherwise the one the agent last used,
-// else the newest.
+// Follow a change of active tab within the conversation being watched. Keep a user's independent selection.
 export function selectAfter(current: BrowserTabs | undefined, tabs: readonly BrowserTab[]): BrowserTabs {
-  const kept = current?.selectedId && tabs.some((tab) => tab.id === current.selectedId) ? current.selectedId : null
-  return { tabs: [...tabs], selectedId: kept ?? tabs.find((tab) => tab.active)?.id ?? tabs.at(-1)?.id ?? null }
+  const kept = tabs.find((tab) => tab.id === current?.selectedId)
+  const previous = current?.tabs.find((tab) => tab.id === kept?.id)
+  if (kept && previous?.active && !kept.active && !kept.userDriving && !kept.debugging && kept.conversationId) {
+    const active = tabs.find((tab) => tab.conversationId === kept.conversationId && tab.active)
+    if (active) return { tabs: [...tabs], selectedId: active.id }
+  }
+  return { tabs: [...tabs], selectedId: kept?.id ?? tabs.find((tab) => tab.active)?.id ?? tabs.at(-1)?.id ?? null }
 }
 
 export function receiveBrowserTabs(conversationId: string | null, tabs: readonly BrowserTab[]): void {

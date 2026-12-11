@@ -1,5 +1,6 @@
 import { t } from '../i18n'
 import { switchDraftMode, useDiscussionsSupported, type DraftCarry, type DraftMode } from '../core-store'
+import './conversation-draft.css'
 
 // The top of the new page: one agent, or several discussing. Switching takes along what was
 // written and the projects. `blocked` says why the page cannot become a group chat now.

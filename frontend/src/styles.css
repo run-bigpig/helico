@@ -1,3 +1,6 @@
+@import '../../shared/helico-theme.css';
+@import '@helico/chat-content/styles.css';
+
 /* Tokens. One block per palette, every colour given for light and dark at once with light-dark();
    which half shows follows color-scheme, set further down from the system or a pinned theme. The
    default palette is also the fallback for a name the stylesheet no longer knows. A palette
@@ -11,24 +14,9 @@
   --motion-state: 240ms;
   --motion-flow: 320ms;
   --ease-settle: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --bg: light-dark(#f8f8f8, #000000);
-  --surface: light-dark(#ffffff, #0d0d0d);
-  /* Fills are translucent so they layer on any surface: a wash for hover and quiet boxes, a
-     second step for pressed and selected. */
   --surface-muted: light-dark(rgb(0 0 0 / 4%), rgb(255 255 255 / 6%));
-  --fill: light-dark(rgb(0 0 0 / 3%), rgb(255 255 255 / 6%));
-  --fill-2: light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 10%));
-  --border: light-dark(#eeeeee, #1a1a1a);
-  --border-2: light-dark(#e3e3e3, #202020);
-  --text: light-dark(#080808, #ffffff);
-  --text-muted: light-dark(#666666, #aaaaaa);
   --text-3: light-dark(#999999, #6f6f6f);
-  --accent: light-dark(#c2542d, #e0754c);
-  --accent-text: light-dark(#ffffff, #1a0f0a);
-  --accent-bg: light-dark(rgb(194 84 45 / 9%), rgb(224 117 76 / 14%));
   --info: light-dark(#0072f5, #60b1ff);
-  --danger: light-dark(#b3261e, #ef6b62);
-  --focus: light-dark(#c2542d55, #e0754c55);
   --mark-mono: light-dark(#000000, #ffffff);
   --project-blue: light-dark(#2878d4, #4098f7);
   --project-green: light-dark(#208654, #38c984);
@@ -39,34 +27,17 @@
   --project-pink: light-dark(#c13994, #db4fb0);
   --project-purple: light-dark(#8650d7, #985bf5);
 
-  /* Code in replies, coloured by kind of token: One Light and One Dark. */
-  --code-keyword: light-dark(#a626a4, #c678dd);
-  --code-string: light-dark(#50a14f, #98c379);
-  --code-number: light-dark(#986801, #d19a66);
-  --code-comment: light-dark(#a0a1a7, #7f848e);
-  --code-title: light-dark(#4078f2, #61afef);
-  --code-type: light-dark(#c18401, #e5c07b);
-  --code-variable: light-dark(#e45649, #e06c75);
-
-  --warning: #c79a1c;
-
   --status-pending: #8a8578;
   --status-abandoned: #b5b0a3;
   --status-running: #2f6fdb;
-  --status-done: #3b8a4f;
   --status-review: var(--warning);
 
-  --radius: 8px;
   --radius-sm: 6px;
   --radius-xs: 4px;
-  --radius-lg: 12px;
   /* Dark has no shadows: a transparent one reads as none. */
   --shadow: 0 1px 2px light-dark(rgb(0 0 0 / 6%), transparent);
   /* Something floating over other apps' windows (the card of waiting requests). */
   --shadow-float: 0 6px 20px light-dark(rgb(0 0 0 / 16%), transparent);
-  /* Latin fonts before Chinese ones: Microsoft YaHei has Latin letters of its own, and ahead of
-     Segoe UI it would set Windows' English in them. */
-  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-reading-serif: Georgia, 'Times New Roman', 'Songti SC', SimSun, serif;
   /* Document accents are independent; paper and body text keep the workspace's palette. */
   --md-newsprint-accent: light-dark(#8b4b31, #e2a17e);
@@ -78,8 +49,6 @@
   --md-ocean-secondary: light-dark(#9c4c13, #ffc578);
   --md-neon-accent: light-dark(#a32180, #ff81d5);
   --md-neon-secondary: light-dark(#4c42c9, #65ede0);
-  /* Kept in step with code-font.ts, which overrides it when the user picks a font. */
-  --mono: 'Geist Mono Variable', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace;
   /* Page widths on a wide window, by what a page is for (DESIGN.md, 页面宽度): what is read keeps
      to a measure, a form a little wider, the sidebar's pages wider still and all alike. Only the
      board and true multi-column tables take the whole pane. */
@@ -7157,28 +7126,6 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-reply-images .chat-image-button img { width: auto; height: auto; max-width: 100%; max-height: 160px; object-fit: contain; }
 .chat-image-missing { font-size: 12px; }
 
-/* A fenced block of code: its language and a copy button above it, coloured by highlight.js's
-   classes against the theme's own tokens. */
-.chat-markdown .chat-code {
-  margin: 0.5em 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg);
-  overflow: hidden;
-}
-.chat-code-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 26px;
-  padding: 2px 4px 0 10px;
-  color: var(--text-3);
-  font-family: var(--mono);
-  font-size: 12px;
-}
-
-.chat-code-actions { display: flex; align-items: center; gap: 2px; }
 /* A mermaid block, drawn: the figure fits the column, and scrolls where it cannot shrink enough. */
 .chat-diagram-figure { padding: 8px 12px 12px; overflow-x: auto; text-align: center; }
 .chat-diagram-figure svg { max-width: 100%; height: auto; }
@@ -7211,16 +7158,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-code-run-button:hover,
 .chat-code-run-more:hover,
 .chat-code-run-more[aria-expanded='true'] { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
-.chat-markdown .chat-code pre { margin: 0; padding: 0 12px 12px; border-radius: 0; background: transparent; }
-.hljs-keyword, .hljs-selector-tag, .hljs-doctag { color: var(--code-keyword); }
-.hljs-string, .hljs-regexp, .hljs-selector-attr, .hljs-selector-pseudo, .hljs-addition { color: var(--code-string); }
-.hljs-number, .hljs-literal, .hljs-attr, .hljs-attribute, .hljs-symbol, .hljs-bullet, .hljs-link { color: var(--code-number); }
-.hljs-comment, .hljs-quote { color: var(--code-comment); font-style: italic; }
-.hljs-title, .hljs-section, .hljs-meta { color: var(--code-title); }
-.hljs-built_in, .hljs-type, .hljs-title.class_ { color: var(--code-type); }
-.hljs-variable, .hljs-template-variable, .hljs-name, .hljs-tag, .hljs-selector-id, .hljs-selector-class, .hljs-deletion { color: var(--code-variable); }
-.hljs-emphasis { font-style: italic; }
-.hljs-strong { font-weight: 600; }
+
 
 /* Copy, with a check for a moment once done. */
 .copy-button {
@@ -10351,16 +10289,25 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-user-footer .fork-button, .chat-message-actions .fork-button { margin-left: 2px; }
 
 /* Git shares the dock's controls and the inspector's repository view. */
-.git-panel { overflow: hidden; }
-.git-panel-title { display: flex; align-items: center; flex: 1; gap: 6px; padding-inline: 6px; font-size: 12px; color: var(--text-muted); }
-.git-panel-title svg { width: 15px; height: 15px; }
+.git-panel { container: git-panel / inline-size; overflow: hidden; }
+.git-panel-header { gap: 4px; }
+.git-panel-title { display: flex; align-items: center; flex: 1; min-width: 0; gap: 8px; padding-inline: 6px; font-size: 13px; font-weight: 600; color: var(--text); }
+.git-panel-title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-panel-title svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--accent); }
 .git-project-bar.git-page-projects { flex-wrap: wrap; }
-/* Project / workspace sit side by side at their own width; the actions keep to the right. */
 .git-project-bar.git-page-projects > .chat-picker { flex: 0 1 auto; min-width: 0; max-width: 360px; }
 .git-page-separator { color: var(--text-3); }
-.git-page-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.git-page-actions { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; margin-left: auto; }
+.git-page-actions > .tool-button { flex-shrink: 0; }
+.git-open-project svg { width: 15px; height: 15px; flex-shrink: 0; }
 .git-path-form { display: flex; flex: 1; gap: 8px; min-width: 0; }
 .git-path-form .input { flex: 1; min-width: 0; }
+@container git-panel (max-width: 520px) {
+  .git-project-bar.git-page-projects { padding-inline: 8px; gap: 4px; }
+  .git-project-bar.git-page-projects > .chat-picker { flex: 1 1 0; }
+  .git-page-projects[data-project-open] .git-open-project { width: 30px; padding-inline: 0; }
+  .git-page-projects[data-project-open] .git-open-project > span { display: none; }
+}
 .git-page-empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; color: var(--text-muted); text-align: center; }
 .git-page-empty > svg { width: 32px; height: 32px; }
 .git-page-empty p { max-width: 400px; margin: 0; }
@@ -10379,7 +10326,6 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .git-group-chevron { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex-shrink: 0; }
 .git-group-chevron[data-open] { transform: rotate(90deg); }
 .git-history-columns { display: flex; position: sticky; top: 0; z-index: 1; gap: 8px; padding: 4px 8px; color: var(--text-3); background: var(--surface); border-bottom: 1px solid var(--border); font-size: var(--chat-font-small, 12px); }
-.git-summary > .mono { font-weight: 600; }
 .git-details .git-commit-message { line-height: 1.7; }
 
 /* Git keeps each pane's scrolling independent, including in the narrow inspector. */
@@ -10392,16 +10338,92 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .git-project-bar { border-bottom: 1px solid var(--border); flex-wrap: nowrap; }
 .git-project-bar :is(.chat-picker, .button) { font-size: var(--chat-font-small, 12px); }
 .git-project-bar .chat-picker { flex: 1; max-width: none; }
-.git-summary { gap: 4px 8px; font-size: var(--chat-font-small, 12px); }
-.git-summary > .mono { overflow: hidden; text-overflow: ellipsis; }
-.git-summary svg { width: 16px; height: 16px; }
+.git-repository-header { flex-shrink: 0; }
+.git-summary { gap: 4px 8px; flex-wrap: nowrap; padding: 5px 8px; font-size: var(--chat-font-small, 12px); }
+.git-summary .git-current-branch { display: flex; justify-content: flex-start; gap: 6px; min-width: 0; width: auto; padding-inline: 6px; color: var(--text); font: inherit; font-weight: 600; }
+.git-current-branch .mono, .git-upstream { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-current-branch svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--accent); }
+.git-upstream { flex: 0 1 auto; }
+.git-repository-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; margin-left: auto; }
+.git-repository-notes { max-height: 22%; overflow: hidden auto; padding-block: 4px 8px; }
+@container git (max-width: 440px) {
+  .git-upstream { display: none; }
+}
+@container git (min-width: 840px) {
+  .git-repository-header:has(> .git-page-projects + .git-summary) { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
+  .git-repository-header:has(> .git-page-projects + .git-summary) > .git-page-projects { flex-wrap: nowrap; min-width: 0; max-width: 58%; border-bottom: 0; }
+  .git-repository-header > .git-page-projects > .chat-picker { max-width: 160px; }
+  .git-repository-header > .git-page-projects .button { flex-shrink: 0; }
+  .git-repository-header > .git-page-projects + .git-summary { flex: 1; min-width: 0; border-left: 1px solid var(--border); }
+}
 .git-toolbar .button { padding: 4px 8px; font-size: var(--chat-font-small, 12px); }
 .git-toolbar .button svg { width: 14px; height: 14px; flex-shrink: 0; }
 /* Why the buttons are off, beside them; wraps under them once the row runs out of room. */
 .git-toolbar-note { min-width: 0; overflow-wrap: anywhere; font-size: var(--chat-font-small, 12px); }
 .git-message { margin: 0; padding: 8px 12px; overflow-wrap: anywhere; font-size: var(--chat-font-small, 12px); }
 .git-manager > .git-message { overflow: auto; }
+.git-view-switch { display: flex; align-items: stretch; gap: 12px; flex-shrink: 0; padding: 0 12px; border-bottom: 1px solid var(--border); }
+.git-view-switch button { display: flex; align-items: center; gap: 6px; min-height: 34px; margin-bottom: -1px; padding: 0 4px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-muted); font: inherit; font-size: var(--chat-font-small, 12px); cursor: pointer; }
+.git-view-switch button:hover { color: var(--text); }
+.git-view-switch button[aria-pressed='true'] { border-bottom-color: var(--accent); color: var(--text); font-weight: 600; }
+.git-view-switch button > span, .git-group-count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+.git-working-layout { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.git-working-layout[hidden] { display: none; }
+.git-working-navigation, .git-working-preview { flex: 1; min-width: 0; min-height: 0; overflow: hidden auto; }
+.git-commit-composer { display: grid; gap: 8px; padding: 12px; border-bottom: 1px solid var(--border); }
+.git-commit-composer textarea { min-width: 0; min-height: 66px; max-height: 160px; padding: 8px 10px; resize: vertical; line-height: 1.5; background: var(--fill); font-size: var(--chat-font-small, 12px); }
+.git-commit-composer .button { justify-content: center; min-height: 30px; font-size: var(--chat-font-small, 12px); }
+.git-commit-composer .button.primary:disabled { background: var(--fill); border-color: var(--border); color: var(--text-muted); opacity: 0.8; }
+.git-commit-composer .button svg { width: 14px; height: 14px; flex-shrink: 0; }
+.git-working-groups { padding: 4px 6px 8px; }
+.git-working-group > summary { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; border-radius: var(--radius-sm); color: var(--text-muted); font-size: var(--chat-font-small, 12px); font-weight: 600; list-style: none; cursor: pointer; }
+.git-working-group > summary::-webkit-details-marker { display: none; }
+.git-working-group > summary:hover { background: var(--fill); color: var(--text); }
+.git-working-group > summary svg { width: 13px; height: 13px; flex-shrink: 0; }
+.git-working-group[open] > summary svg { transform: rotate(90deg); }
+.git-group-count { margin-left: auto; font-weight: 400; }
+.git-working-group + .git-working-group { margin-top: 4px; }
+.git-working-files { margin: 0; padding: 0; list-style: none; }
+.git-working-file { display: flex; align-items: center; min-height: 30px; padding-right: 4px; border-radius: var(--radius-xs); }
+.git-working-file:hover { background: var(--fill); }
+.git-working-file[data-selected] { background: var(--accent-bg); box-shadow: inset 2px 0 var(--accent); }
+.git-working-file-pick { display: flex; align-items: center; flex: 1; gap: 6px; min-width: 0; min-height: 30px; padding: 0 5px 0 12px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--chat-font-small, 12px); text-align: left; cursor: pointer; }
+.git-working-file-name, .git-working-folder { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-working-file-name { flex: 0 1 auto; }
+.git-working-folder { flex: 1 3 0; color: var(--text-muted); }
+.git-file-status { flex-shrink: 0; width: 16px; margin-left: auto; color: var(--info); font: 600 11px var(--mono); text-align: center; }
+.git-file-status:is([data-code='A'], [data-code='?']) { color: var(--status-done); }
+.git-file-status[data-code='D'] { color: var(--danger); }
+.git-working-file .git-index-action { flex-shrink: 0; width: 24px; height: 24px; }
+.git-index-action svg { width: 14px; height: 14px; }
+.git-working-clean, .git-working-placeholder { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text-muted); font-size: var(--chat-font-small, 12px); }
+.git-working-clean { padding: 14px 8px; }
+.git-working-clean svg { width: 15px; height: 15px; color: var(--status-done); }
+.git-working-placeholder { min-height: 100%; justify-content: center; flex-direction: column; padding: 16px; text-align: center; }
+.git-working-placeholder svg { width: 24px; height: 24px; }
+.git-working-preview .file-diff { min-width: 0; min-height: 100%; }
+.git-working-preview .file-diff-header { flex-wrap: wrap; margin: 0; padding: 6px 8px; border-bottom: 1px solid var(--border); background: var(--git-diff-surface, var(--surface)); }
+.git-working-preview .file-diff-context { display: grid; flex: 1 1 90px; min-width: 0; font-size: var(--chat-font-small, 12px); }
+.git-working-preview .file-diff-scope { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.git-working-preview .file-diff-close { display: none; }
+.git-working-preview .file-diff-sides { background: var(--fill); border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: var(--chat-font-small, 12px); }
+.file-diff-sides > span { min-width: 0; padding: 5px 10px; overflow-wrap: anywhere; }
+.file-diff-sides > span + span { border-left: 1px solid var(--border); }
+.git-working-preview .diff-view { max-width: 100%; border: 0; border-radius: 0; }
+:root[data-backdrop='photo'] .git-working-preview:has(> .file-diff) { --git-diff-surface: color-mix(in srgb, var(--root-surface) 94%, transparent); background: var(--git-diff-surface); }
+@container git (width < 640px) {
+  .git-working-layout:not([data-file-open]) > .git-working-preview,
+  .git-working-layout[data-file-open] > .git-working-navigation { display: none; }
+}
+@container git (min-width: 640px) {
+  .git-working-layout > .git-working-navigation { display: block; flex: 0 0 clamp(250px, 32cqi, 340px); border-right: 1px solid var(--border); }
+  .git-working-layout > .git-working-preview { display: block; }
+  .git-working-preview .file-diff-back { display: none; }
+  .git-working-preview .file-diff-close { display: inline-flex; }
+}
 .git-layout { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; border-top: 1px solid var(--border); }
+.git-view-switch + .git-working-layout + .git-layout { border-top: 0; }
 .git-branches { max-height: 35%; min-height: 100px; overflow: auto; border-bottom: 1px solid var(--border); padding: 8px; }
 .git-branch-search { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
 .git-branch-search > .input, .git-history-tools > .input { height: 28px; padding: 0 8px; border-radius: var(--radius-sm); font-size: var(--chat-font-small, 12px); }
@@ -10562,6 +10584,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .git-conflicts .git-toolbar { padding: 8px 0 0; }
 .git-dialog label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .git-dialog label > .input { flex: 1; min-width: 0; }
+.git-commit-scope { display: flex; flex-wrap: wrap; gap: 6px 18px; min-width: 0; margin: 0; border: 0; padding: 0; }
+.git-commit-scope legend { padding: 0; margin-bottom: 6px; color: var(--text-muted); }
 .git-dialog p { overflow-wrap: anywhere; }
 @container git (min-width: 960px) {
   .git-layout, .git-layout[data-detail] { display: grid; grid-template-columns: minmax(160px, min(var(--git-branch-width), 28%)) 4px minmax(260px, 1fr) 4px minmax(240px, min(var(--git-detail-width), 36%)); }
@@ -10894,8 +10918,6 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
 
 .discussion-view .toolbar { flex-wrap: wrap; justify-content: flex-end; }
 .discussion-progress { font-size: 12px; color: var(--text-muted); }
-.discussion-view .toolbar .discussion-action { display: inline-flex; align-items: center; gap: 4px; }
-.discussion-view .toolbar .discussion-action svg { width: 14px; height: 14px; }
 
 .discussion-members {
   display: flex;
@@ -10936,16 +10958,6 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
 .discussion-member-leave { width: 20px; height: 20px; margin-right: 4px; display: grid; place-items: center; color: var(--text-3); }
 .discussion-member-leave svg { width: 10px; height: 10px; }
 .discussion-member-leave[aria-disabled='true'] { opacity: 0.45; cursor: help; }
-/* Where a member joins: a chip of its own, outlined like a place still free. */
-.discussion-member-add { border-style: dashed; }
-.discussion-member-add .discussion-member-open { color: var(--text-muted); }
-.discussion-member-add .discussion-member-open:disabled { cursor: default; opacity: 0.6; }
-.discussion-projects { display: flex; align-items: center; margin-left: auto; font-size: 12px; }
-.discussion-projects .chip-field { gap: 6px; }
-.discussion-projects .chip-main { padding: 2px 8px; }
-.discussion-projects .chip-main:has(+ .chip-remove) { padding-right: 2px; }
-.discussion-projects .chip-remove { padding: 0 8px 0 2px; font-size: 13px; }
-.discussion-projects .chip-add-button { padding: 2px 10px; }
 .discussion-member-form { width: 360px; }
 .discussion-member-form[data-provider] { width: 460px; }
 .discussion-member-form-pickers { display: flex; align-items: center; gap: 4px; }
@@ -11097,34 +11109,12 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
   gap: 8px;
   min-width: 0;
   container: discussion-roster / inline-size;
-  --member-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr) 102px;
 }
-.discussion-draft-roster[data-provider] {
-  --member-columns: minmax(0, 1.1fr) minmax(0, 1.15fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.2fr) 102px;
-}
-.discussion-draft-members-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-.discussion-draft-members-header h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.discussion-draft-members-header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .discussion-draft-add { display: inline-flex; align-items: center; gap: 6px; }
 .discussion-draft-add svg, .discussion-draft-member-actions svg { width: 14px; height: 14px; flex-shrink: 0; }
 .discussion-draft-members { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.discussion-draft-member, .discussion-draft-member-head {
-  display: grid;
-  grid-template-columns: var(--member-columns);
-  align-items: center;
-  gap: 8px;
-  padding-inline: 12px;
-  border: 1px solid transparent;
-}
-.discussion-draft-member-head { font-size: 12px; line-height: 1.35; color: var(--text-muted); }
-.discussion-draft-member-head > span { padding-inline-start: 8px; }
-.discussion-draft-member {
-  grid-template-areas: 'agent model name role actions';
-  padding-block: 8px;
-  border-color: var(--border);
-  border-radius: var(--radius);
-}
-.discussion-draft-roster[data-provider] .discussion-draft-member { grid-template-areas: 'agent provider model name role actions'; }
-.discussion-draft-member > * { min-width: 0; }
+.discussion-draft-member { border: 1px solid var(--border); border-radius: var(--radius); }
 .discussion-draft-agent-field { grid-area: agent; }
 .discussion-draft-agent-control { display: flex; align-items: center; gap: 6px; }
 .discussion-draft-member .chat-picker { min-width: 0; }
@@ -11136,40 +11126,11 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
 .discussion-draft-member-actions .icon-button { display: grid; place-items: center; padding: 0; }
 .discussion-draft-field-label { display: none; color: var(--text-muted); font-size: 12px; line-height: 1.35; }
 .discussion-draft-field-value { display: block; padding-inline: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 12px; }
-.discussion-draft-index { display: inline-grid; place-items: center; flex: 0 0 20px; height: 20px; border-radius: var(--radius-sm); background: var(--fill-2); color: var(--text-muted); font-size: 12px; font-weight: 600; }
 .discussion-draft-name, .discussion-draft-role { width: 100%; min-width: 0; height: 32px; padding: 4px 8px; font-size: 13px; }
 .discussion-draft-name[aria-invalid='true'] { border-color: var(--danger); }
 .discussion-draft-chair { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: var(--radius-sm); font-size: 12px; color: var(--text-muted); white-space: nowrap; }
 .discussion-draft-chair[data-selected] { color: var(--accent); background: var(--accent-bg); }
 .discussion-draft-chair input { margin: 0; }
-@container discussion-roster (max-width: 680px) {
-  .discussion-draft-member-head { display: none; }
-  .discussion-draft-member, .discussion-draft-roster[data-provider] .discussion-draft-member {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-areas: 'agent actions' 'model name' 'role role';
-    align-items: end;
-    gap: 10px 12px;
-    padding-block: 10px;
-  }
-  .discussion-draft-roster[data-provider] .discussion-draft-member { grid-template-areas: 'agent actions' 'provider model' 'name role'; }
-  .discussion-draft-field-label { display: block; margin-bottom: 4px; }
-  .discussion-draft-field-value { line-height: 32px; }
-  .discussion-draft-member-actions { min-height: 32px; }
-}
-@container discussion-roster (460px < width <= 680px) {
-  .discussion-draft-member, .discussion-draft-roster[data-provider] .discussion-draft-member {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-areas: 'agent model actions' 'name role role';
-  }
-  .discussion-draft-roster[data-provider] .discussion-draft-member { grid-template-areas: 'agent provider actions' 'model name role'; }
-}
-@container discussion-roster (max-width: 260px) {
-  .discussion-draft-member, .discussion-draft-roster[data-provider] .discussion-draft-member {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'agent actions' 'model model' 'name name' 'role role';
-  }
-  .discussion-draft-roster[data-provider] .discussion-draft-member { grid-template-areas: 'agent actions' 'provider provider' 'model model' 'name name' 'role role'; }
-}
 .discussion-draft-error { margin: 0; color: var(--danger); font-size: 12px; }
 /* The composer's choice of what a send is: the composer's small type, a new topic in the accent. */
 .segmented.discussion-send-mode button { height: 22px; padding: 0 10px; font-size: 12px; }

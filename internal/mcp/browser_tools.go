@@ -5,10 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
-	"sync"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"helico/internal/attachments"
@@ -30,8 +29,6 @@ type coreBrowserPage struct {
 
 type browserTools struct {
 	options BuiltinOptions
-	mu      sync.Mutex
-	current string
 }
 
 func registerBrowserTools(server *sdk.Server, options BuiltinOptions) {
@@ -47,7 +44,7 @@ func registerBrowserTools(server *sdk.Server, options BuiltinOptions) {
 		fields                   map[string]any
 		required                 []string
 	}{
-		{"navigate", "打开页面", "打开 URL，或在标签页中后退、前进、刷新。首次访问外部站点可能需要用户确认。", false,
+		{"navigate", "打开页面", "在本会话当前标签页打开 URL，没有标签页时自动新建。连续搜索或打开下一个网址优先复用当前页。支持后退、前进、刷新。首次访问外部站点可能需要用户确认。", false,
 			map[string]any{"url": text, "history": map[string]any{"type": "string", "enum": []string{"back", "forward", "reload"}}, "viewport": viewport}, nil},
 		{"snapshot", "读取页面快照", "读当前页面的无障碍树和元素引用。", true, map[string]any{}, nil},
 		{"screenshot", "截图", "截取标签页、整页或指定元素并返回图片。", true, map[string]any{"fullPage": boolean, "ref": text}, nil},
@@ -58,7 +55,7 @@ func registerBrowserTools(server *sdk.Server, options BuiltinOptions) {
 		{"scroll", "滚动", "沿指定方向滚动页面或可滚动元素。", true, map[string]any{"direction": text, "amount": integer, "ref": text}, []string{"direction"}},
 		{"select", "选择下拉项", "按值或显示文字选择下拉项。", false, map[string]any{"ref": text, "values": stringsSchema}, []string{"ref", "values"}},
 		{"wait", "等待", "等文字出现、消失，或等指定秒数。", true, map[string]any{"text": text, "textGone": text, "seconds": map[string]string{"type": "number"}}, nil},
-		{"tabs", "标签页", "列出、新开、切换或关闭本会话的标签页。", false,
+		{"tabs", "标签页", "列出、切换或关闭本会话的标签页。需要保留原页作对照或用户要求另开时使用 new。", false,
 			map[string]any{"action": map[string]any{"type": "string", "enum": []string{"list", "new", "switch", "close"}}, "url": text, "viewport": viewport}, nil},
 		{"console", "读取诊断", "读取控制台、页面错误和网络诊断。", true, map[string]any{"sinceNavigation": boolean, "requestId": text}, nil},
 		{"upload", "上传文件", "将本后台可读的绝对路径文件上传到指定的文件输入元素。", false, map[string]any{"ref": text, "files": stringsSchema}, []string{"ref", "files"}},
@@ -128,12 +125,20 @@ func (tools *browserTools) call(ctx context.Context, kind string, args message) 
 		return nil, err
 	}
 	if kind == "screenshot" {
-		result := toolText("截图已保存。\n"+formatBrowserPage(page), false)
-		if attachments.ID.MatchString(page.Image.ID) && page.Image.Size <= attachments.MaxBytes {
-			if data, err := os.ReadFile(filepath.Join(tools.options.Home, "attachments", page.Image.ID)); err == nil && len(data) <= attachments.MaxBytes {
-				result.Content = append([]sdk.Content{&sdk.ImageContent{Data: data, MIMEType: page.Image.MIME}}, result.Content...)
-			}
+		path, err := attachments.New(tools.options.Home).StoredPath(page.Image.ID)
+		if err != nil {
+			return nil, err
 		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		if len(data) > attachments.MaxBytes {
+			return nil, errors.New("截图过大")
+		}
+		result := toolText("截图已保存。\n"+formatBrowserPage(page), false)
+		result.Content = append([]sdk.Content{&sdk.ImageContent{Data: data, MIMEType: http.DetectContentType(data)}}, result.Content...)
+		result.StructuredContent = map[string]any{"image": map[string]any{"id": page.Image.ID, "width": page.Image.Width, "height": page.Image.Height}}
 		return result, nil
 	}
 	return toolText(formatBrowserPage(page), false), nil
@@ -149,18 +154,6 @@ func (tools *browserTools) tabList(ctx context.Context, args message) ([]coreBro
 	return tabs, err
 }
 
-func (tools *browserTools) selectTab(id string) {
-	tools.mu.Lock()
-	tools.current = id
-	tools.mu.Unlock()
-}
-
-func (tools *browserTools) currentTab() string {
-	tools.mu.Lock()
-	defer tools.mu.Unlock()
-	return tools.current
-}
-
 func (tools *browserTools) tabParams(ctx context.Context, args message) error {
 	id := args.text("tabId")
 	if id == "" {
@@ -168,30 +161,25 @@ func (tools *browserTools) tabParams(ctx context.Context, args message) error {
 		if err != nil {
 			return err
 		}
-		id = chooseBrowserTab(tabs, tools.currentTab())
+		id = chooseBrowserTab(tabs)
 	}
 	if id == "" {
 		return errors.New("没有打开的标签页，先用 browser_navigate 打开一个页面")
 	}
-	tools.selectTab(id)
 	args["tabId"], _ = json.Marshal(id)
 	return nil
 }
 
-func chooseBrowserTab(tabs []coreBrowserTab, current string) string {
+func chooseBrowserTab(tabs []coreBrowserTab) string {
+	for _, tab := range tabs {
+		if tab.Active {
+			return tab.ID
+		}
+	}
 	if len(tabs) == 0 {
 		return ""
 	}
-	active := tabs[len(tabs)-1].ID
-	for _, tab := range tabs {
-		if tab.ID == current {
-			return current
-		}
-		if tab.Active {
-			active = tab.ID
-		}
-	}
-	return active
+	return tabs[len(tabs)-1].ID
 }
 
 func (tools *browserTools) navigate(ctx context.Context, args message) (*sdk.CallToolResult, error) {
@@ -204,9 +192,11 @@ func (tools *browserTools) navigate(ctx context.Context, args message) (*sdk.Cal
 		if err != nil {
 			return nil, err
 		}
-		if len(tabs) == 0 {
+		id := chooseBrowserTab(tabs)
+		if id == "" {
 			return tools.openTab(ctx, args)
 		}
+		args["tabId"], _ = json.Marshal(id)
 	}
 	if err := tools.tabParams(ctx, args); err != nil {
 		return nil, err
@@ -228,7 +218,6 @@ func (tools *browserTools) openTab(ctx context.Context, args message) (*sdk.Call
 	if err := tools.rpc(ctx, "open", args, &page); err != nil {
 		return nil, err
 	}
-	tools.selectTab(page.Tab.ID)
 	return navigationResult(page), nil
 }
 
@@ -237,35 +226,32 @@ func (tools *browserTools) tabs(ctx context.Context, args message) (*sdk.CallToo
 	if action == "new" {
 		return tools.openTab(ctx, args)
 	}
-	tabs, err := tools.tabList(ctx, args)
-	if err != nil {
-		return nil, err
-	}
 	id := args.text("tabId")
-	current := tools.currentTab()
 	if action == "switch" || action == "close" {
-		for _, tab := range tabs {
-			if tab.ID != id {
-				continue
-			}
-			if action == "switch" {
-				tools.selectTab(id)
-				return toolText("当前标签页："+formatBrowserPage(coreBrowserPage{Tab: tab}), false), nil
-			}
-			var result json.RawMessage
-			if err := tools.rpc(ctx, "close", args, &result); err != nil {
+		if id == "" {
+			return nil, errors.New("切换或关闭标签页需要 tabId")
+		}
+		if action == "switch" {
+			var selected coreBrowserTab
+			if err := tools.rpc(ctx, "switchTab", args, &selected); err != nil {
 				return nil, err
 			}
-			if id == current {
-				tools.selectTab("")
-			}
-			return toolText("已关闭标签页 "+id, false), nil
+			return toolText("当前标签页："+formatBrowserPage(coreBrowserPage{Tab: selected}), false), nil
 		}
-		return nil, errors.New("标签页不存在，先用 browser_tabs 看一下有哪些")
+		var result json.RawMessage
+		if err := tools.rpc(ctx, "close", args, &result); err != nil {
+			return nil, err
+		}
+		return toolText("已关闭标签页 "+id, false), nil
 	}
 	if action != "" && action != "list" {
 		return nil, errors.New("不支持的标签页操作")
 	}
+	tabs, err := tools.tabList(ctx, args)
+	if err != nil {
+		return nil, err
+	}
+	current := chooseBrowserTab(tabs)
 	if len(tabs) == 0 {
 		return toolText("这个会话还没有打开标签页。", false), nil
 	}

@@ -19,8 +19,8 @@ import (
 
 	"github.com/Masterminds/semver/v3"
 
-	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 	"helico/internal/protocol"
+	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 )
 
 const (

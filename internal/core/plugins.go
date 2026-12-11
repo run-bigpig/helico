@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 	"helico/internal/browser"
 	"helico/internal/plugins"
 	"helico/internal/protocol"
+	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 )
 
 func (s *Server) pluginChanged(id string) {

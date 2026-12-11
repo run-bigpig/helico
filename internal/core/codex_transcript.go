@@ -54,7 +54,7 @@ type codexHistoryItem struct {
 }
 
 func codexHistoryText(raw json.RawMessage) string {
-	var blocks []piHistoryBlock
+	var blocks []struct{ Type, Text string }
 	_ = json.Unmarshal(raw, &blocks)
 	texts := make([]string, 0, len(blocks))
 	for _, block := range blocks {
@@ -338,6 +338,45 @@ func (s *Server) putCodexHistoryUser(ctx context.Context, b *transcriptBuilder, 
 	b.message("user", prompt, at)
 }
 
+func codexMCPTool(server, name string, arguments, content json.RawMessage, status string) chatItem {
+	tool := chatItem{"kind": "tool", "status": status, "input": nil, "diffs": []chatDiff{}}
+	if server == "" {
+		server = "mcp"
+	}
+	if name == "" {
+		name = "tool"
+	}
+	tool["name"], tool["title"] = server+"."+name, ""
+	tool["display"] = map[string]string{"server": server, "name": name}
+	var args map[string]json.RawMessage
+	if json.Unmarshal(arguments, &args) == nil && len(args) != 0 {
+		var formatted bytes.Buffer
+		if json.Indent(&formatted, arguments, "", "  ") == nil {
+			tool["input"] = protocol.ClipText(formatted.String(), 4000)
+		}
+		decoder := json.NewDecoder(bytes.NewReader(arguments))
+		_, _ = decoder.Token()
+		for decoder.More() {
+			_, err := decoder.Token()
+			if err != nil {
+				break
+			}
+			var value json.RawMessage
+			if decoder.Decode(&value) != nil {
+				break
+			}
+			var text string
+			if json.Unmarshal(value, &text) == nil && string(value) != "null" {
+				title, _, _ := strings.Cut(text, "\n")
+				tool["title"] = protocol.ClipText(title, 500)
+				break
+			}
+		}
+	}
+	tool["output"] = optionalText(protocol.ClipText(codexHistoryText(content), 20_000))
+	return tool
+}
+
 func projectCodexHistoryItem(b *transcriptBuilder, id string, item codexHistoryItem, at int64) string {
 	status := "done"
 	switch {
@@ -401,39 +440,7 @@ func projectCodexHistoryItem(b *transcriptBuilder, id string, item codexHistoryI
 		}
 		tool["name"], tool["title"], tool["diffs"] = "fileChange", strings.Join(paths, ", "), diffs
 	case "McpToolCall":
-		server, name := item.Server, item.Tool
-		if server == "" {
-			server = "mcp"
-		}
-		if name == "" {
-			name = "tool"
-		}
-		tool["name"], tool["title"] = server+"."+name, ""
-		var args map[string]json.RawMessage
-		if json.Unmarshal(item.Arguments, &args) == nil && len(args) != 0 {
-			var formatted bytes.Buffer
-			if json.Indent(&formatted, item.Arguments, "", "  ") == nil {
-				tool["input"] = protocol.ClipText(formatted.String(), 4000)
-			}
-			decoder := json.NewDecoder(bytes.NewReader(item.Arguments))
-			_, _ = decoder.Token()
-			for decoder.More() {
-				_, err := decoder.Token()
-				if err != nil {
-					break
-				}
-				var value json.RawMessage
-				if decoder.Decode(&value) != nil {
-					break
-				}
-				var text string
-				if json.Unmarshal(value, &text) == nil && string(value) != "null" {
-					tool["title"], _, _ = strings.Cut(text, "\n")
-					break
-				}
-			}
-		}
-		tool["output"] = optionalText(protocol.ClipText(codexHistoryText(item.Result.Content), 20_000))
+		tool = codexMCPTool(item.Server, item.Tool, item.Arguments, item.Result.Content, status)
 	case "Extension", "WebSearch":
 		switch {
 		case item.Kind == "image_gen.generation":

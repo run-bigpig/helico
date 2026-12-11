@@ -161,6 +161,11 @@ func (s *Server) setDiscussionProjects(ctx context.Context, d store.Discussion, 
 	return nil
 }
 
+// Some native modes (notably Claude's ask) also backed the locked workspace of older groups.
+func discussionModeRestrictsTools(conversation store.Conversation) bool {
+	return conversation.DiscussionID != nil && agentCallCallerReadOnly(conversation)
+}
+
 func discussionNotice(d store.Discussion, text string) store.DiscussionPost {
 	return store.DiscussionPost{ID: uuid.NewString(), DiscussionID: d.ID, Round: d.Round, Kind: "notice", Text: text, State: "done", Mentions: json.RawMessage("[]")}
 }

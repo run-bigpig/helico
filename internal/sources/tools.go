@@ -9,11 +9,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/run-bigpig/helico-plugins/sdk/plugin"
-	pluginv1 "github.com/run-bigpig/helico-plugins/sdk/plugin/v1"
 	"helico/internal/plugins"
 	"helico/internal/protocol"
 	"helico/internal/store"
+	"github.com/run-bigpig/helico-plugins/sdk/plugin"
+	pluginv1 "github.com/run-bigpig/helico-plugins/sdk/plugin/v1"
 )
 
 type toolGrant struct {

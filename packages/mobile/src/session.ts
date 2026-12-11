@@ -12,6 +12,7 @@ import {
   appendChatText,
   base64Url,
   decodePairingCode,
+  isMobileRelayURL,
   mergeChatItems,
   prependChatItems,
   replaceChatStage,
@@ -97,9 +98,8 @@ function hello(): MobileHello {
   }
 }
 
-// The hosts first, which win when near; a bridge, which reaches the computer from anywhere, after.
-function urls(computer: Pick<Computer, 'hosts' | 'port' | 'bridges'>): string[] {
-  return [...computer.hosts.map((host) => `ws://${host.includes(':') && !host.startsWith('[') ? `[${host}]` : host}:${computer.port}/`), ...computer.bridges]
+function urls(computer: Pick<Computer, 'bridges'>): string[] {
+  return computer.bridges.filter(isMobileRelayURL)
 }
 
 export function computerOf(state: State = useSession.getState()): Computer | null {
@@ -228,11 +228,9 @@ async function connected(link: MobileConnection, computer: Computer): Promise<vo
   connection = link
   attempt = 0
   const { welcome } = link
-  const hosts = [...new Set([...(welcome.hosts ?? []), ...computer.hosts])].slice(0, 16)
-  // A computer that says which bridges it has is believed: one it left would only fail.
-  const bridges = welcome.bridges ?? computer.bridges
+  const bridges = (welcome.bridges ?? computer.bridges).filter(isMobileRelayURL)
   await updateComputers((computers) => computers.map((each) => each.key === computer.key
-    ? { ...each, name: welcome.computer, deviceId: welcome.deviceId, access: welcome.access, hosts, bridges, lastOnlineAt: Date.now() }
+    ? { ...each, name: welcome.computer, deviceId: welcome.deviceId, access: welcome.access, bridges, lastOnlineAt: Date.now() }
     : each))
   useSession.setState({ status: 'online', welcome })
   link.on('conversations.changed', ({ conversation }) => {
@@ -575,11 +573,11 @@ export async function pair(text: string, onCode: (code: string) => void): Promis
   disconnect()
   try {
     const link = await connectMobile({
-      urls: urls({ hosts: code.hosts, port: code.port, bridges: code.bridges ?? [] }), mode: 'pair', staticKey: key, computerKey: base64Url.decode(code.key),
+      urls: urls(code), mode: 'pair', staticKey: key, computerKey: base64Url.decode(code.key),
       pairing: { id: code.pairing, psk: base64Url.decode(code.psk) }, hello: hello(), onPairingCode: onCode, unsupportedItemText: t('unsupported')
     })
     const computer: Computer = {
-      key: code.key, name: link.welcome.computer, port: code.port, hosts: code.hosts, bridges: code.bridges ?? [], deviceId: link.welcome.deviceId,
+      key: code.key, name: link.welcome.computer, bridges: urls(code), deviceId: link.welcome.deviceId,
       access: link.welcome.access, pairedAt: Date.now(), lastOnlineAt: Date.now()
     }
     await updateComputers((computers) => [computer, ...computers.filter((each) => each.key !== code.key)])

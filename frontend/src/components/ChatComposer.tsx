@@ -14,7 +14,7 @@ import { messageReferences, shiftMentions, readMentionedText, writeMentionedText
 import { isConversationWorking, saidText, usePlans } from '../chat-state'
 import { QuoteCards } from './ChatQuoteCards'
 import { agentLabel } from '../labels'
-import { currentShortcutLabel, isShortcut, recordingShortcut, useShortcutLabel } from '../keyboard-shortcuts'
+import { currentShortcutLabel, isShortcut, recordingShortcut, sendsMessage, useShortcutLabel } from '../keyboard-shortcuts'
 import { usePreferences } from '../preferences'
 import { workingPlaceholder } from '../composer-placeholder'
 import { useChatSurface } from './chat-surface'
@@ -23,8 +23,10 @@ import { useChatCommandMenu } from './ChatCommandMenu'
 import { useChatMentionMenu } from './ChatMentionMenu'
 import { MentionField, useMentionedText } from './ChatMentionField'
 import { ChatOptionsBar } from './ChatOptionsBar'
+import { ChatProjects } from './ChatProjects'
+import { ContextUsage } from './ContextUsage'
 import { HandoffAgentPicker, HandoffModePicker, HandoffModelPicker, useComposerHandoff } from './ChatHandoff'
-import { ChevronDownIcon, ClockIcon, CloseIcon, EnterIcon, PencilIcon, StopIcon } from './icons'
+import { ChevronDownIcon, ClockIcon, CloseIcon, EnterIcon, LinkIcon, PencilIcon, StopIcon } from './icons'
 import { SchedulePicker } from './SchedulePicker'
 import { createSchedule } from '../schedules'
 import { ChatMessageRelay } from './chat-message-relay'
@@ -36,10 +38,9 @@ import { useInitialMessages } from '../initial-messages'
 import { keepChatDelivery, useChatDeliveries } from '../chat-deliveries'
 import { sendChatDelivery } from '../chat-delivery-send'
 import './chat-runtime.css'
+import './conversation-draft.css'
 
-export function sendsMessage(event: KeyboardEvent<HTMLElement>): boolean {
-  return !event.repeat && isShortcut('send-message', event.nativeEvent)
-}
+export { sendsMessage } from '../keyboard-shortcuts'
 
 export function sendsToNewConversation(event: KeyboardEvent<HTMLElement>): boolean {
   return !event.repeat && isShortcut('send-new-conversation', event.nativeEvent)
@@ -263,7 +264,7 @@ function SendCardRows({ rows, note }: { rows: readonly SendRow[]; note: string |
 // running, it starts one on the same session first. The corner button sends, or stops the turn.
 // Images pasted, dropped or picked from the ＋ below sit above the text until it goes. `state` is
 // the running stage's, for the options row.
-export function ChatComposer({ conversation, state, compact = false }: { conversation: Conversation; state: StateItem | null; compact?: boolean }) {
+export function ChatComposer({ conversation, state, compact = false, stageAccount }: { conversation: Conversation; state: StateItem | null; compact?: boolean; stageAccount?: string | null }) {
   const shortcuts = usePreferences((state) => state.panelShortcuts)
   const suggestionKey = useShortcutLabel('accept-suggestion')
   const steerKey = currentShortcutLabel('steer-message', shortcuts)
@@ -338,6 +339,7 @@ export function ChatComposer({ conversation, state, compact = false }: { convers
   // Another agent picked in the agent switch: the next send hands the chat to it instead.
   const handoff = useComposerHandoff(conversation, attached.images)
   const handingOff = handoff.target?.agent ?? null
+  const sourceLayout = !compact && surface.inspector === 'conversation'
   const suggestion = !handingOff && offered && offered !== dismissed && text === '' && attached.images.length === 0 && quotes.length === 0 && !surface.sendBlocker ? offered : null
   const canSteer = !handingOff && queueable && steerable && canSend
   // Not held by this conversation's turn: the new one runs beside it.
@@ -495,6 +497,29 @@ export function ChatComposer({ conversation, state, compact = false }: { convers
     newConversation: { label: t('ChatComposer.sendToNewConversation'), disabled: !canSendNew, run: () => void sendNew() }
   }
   const sendRows = sendWays({ working, queueable, steerable, reusable }).map((way) => ({ way, ...sendRow[way] }))
+  const attachment = (imagesSupported || files.picksFiles) && <ChatAddMenu labelled={sourceLayout} disabled={starting} onAdd={attached.add} onFiles={files.picksFiles ? files.addPicked : undefined} onPickFiles={files.pickLocalFiles} />
+  const handoffPicker = !compact && handoff.targets.length > 0 && <HandoffAgentPicker conversationId={id} handoff={handoff} disabled={busy || starting} />
+  const context = !conversation.authenticationPending && state?.context ? <ContextUsage context={state.context} /> : null
+  const sendTools = <>
+    {suggestion && suggestionKey && (
+      <span className="chat-suggestion-hint" aria-hidden="true">{tr('ChatComposer.useSuggestion', { value1: <kbd>{suggestionKey}</kbd> })}</span>
+    )}
+    {!handingOff && schedulesSupported && agentDescriptor(conversation.agent).capabilities.unattended && !conversation.routineId && !conversation.helperOf && (
+      <ScheduleSendButton conversationId={id} text={written} references={writtenMessage.references} quotes={quotes}
+        images={attached.images.map((image) => image.id)}
+        disabledReason={attached.uploading > 0 ? t('ChatComposer.imagesAreStillUploading')
+          : attached.images.length > 0 && !scheduleImagesSupported ? t('ChatComposer.thisCoreCannotScheduleMessagesWithImagesYet')
+            : surface.sendBlocker ?? null}
+        onScheduled={() => {
+          setText('')
+          setQuotes(id, [])
+          attached.setImages([])
+        }} />
+    )}
+    {canSteer && (
+      <button type="button" className="button ghost chat-steer-button" data-tooltip-side="top-end" data-tooltip={t('ChatComposer.sendToAgentNow', { keys: steerKey ? `（${steerKey}）` : '' })} onClick={() => void send(true)}>{t('ChatComposer.insertNow')}</button>
+    )}
+  </>
   return (
     <>
     {queue.length > 0 && (
@@ -511,6 +536,8 @@ export function ChatComposer({ conversation, state, compact = false }: { convers
     <div
       className="chat-input-card"
       {...files.dropProps}
+      data-conversation-composer={sourceLayout && !handingOff || undefined}
+      data-conversation-tools={sourceLayout || undefined}
       data-working={working || undefined}
       data-awaiting={turn === 'awaiting' || undefined}
       onDragOver={files.onDragOver}
@@ -519,6 +546,15 @@ export function ChatComposer({ conversation, state, compact = false }: { convers
       {working && <svg className="chat-input-flow" aria-hidden="true" focusable="false">
         <rect x="0.75" y="0.75" width="calc(100% - 1.5px)" height="calc(100% - 1.5px)" rx="11" pathLength="100" />
       </svg>}
+      {sourceLayout && <div className="chat-dock-header chat-composer-tools">
+        <ChatProjects conversation={conversation} />
+        {attachment}
+        {mentionMenu.openReference && <button type="button" className="chat-draft-tool" disabled={starting} onClick={mentionMenu.openReference}><LinkIcon />{t('ConversationDraft.referenceContext')}</button>}
+        {handoffPicker}
+        <span className="chat-dock-spacer" />
+        {context}
+        {sendTools}
+      </div>}
       {commandMenu.menu}
       {mentionMenu.menu}
       {quotes.length > 0 && <QuoteCards conversationId={id} quotes={quotes} onDone={() => mentionMenu.inputProps.input.current?.focus()} />}
@@ -568,42 +604,15 @@ export function ChatComposer({ conversation, state, compact = false }: { convers
       />
       {/* Under the input, inside its box: what goes with the message, how the agent runs, and send. */}
       <div className="chat-options">
-        {(imagesSupported || files.picksFiles) && <ChatAddMenu disabled={starting} onAdd={attached.add} onFiles={files.picksFiles ? files.addPicked : undefined} onPickFiles={files.pickLocalFiles} />}
-        {!compact && handoff.targets.length > 0 && <HandoffAgentPicker conversationId={id} handoff={handoff} disabled={busy || starting} />}
+        {!sourceLayout && <>{attachment}{handoffPicker}</>}
         {handingOff ? (
           <>
             <HandoffModePicker conversationId={id} handoff={handoff} />
             <span className="chat-dock-spacer" />
             <HandoffModelPicker conversationId={id} agent={handingOff} />
           </>
-        ) : optionsSupported && (state || !compact) ? <ChatOptionsBar compact={compact} conversation={conversation} state={state} /> : compact ? <HelperStartOptions conversation={conversation} /> : null}
-        {suggestion && suggestionKey && (
-          <span className="chat-suggestion-hint" aria-hidden="true">{tr('ChatComposer.useSuggestion', { value1: <kbd>{suggestionKey}</kbd> })}</span>
-        )}
-        {/* A routine's chat is out of the list and its follow-ups light nothing: a run scheduled
-            here would finish unseen. Running again belongs to the routine's own schedule. */}
-        {!handingOff && schedulesSupported && agentDescriptor(conversation.agent).capabilities.unattended && !conversation.routineId && !conversation.helperOf && (
-          <ScheduleSendButton
-            conversationId={id}
-            text={written}
-            references={writtenMessage.references}
-            quotes={quotes}
-            images={attached.images.map((image) => image.id)}
-            disabledReason={
-              attached.uploading > 0 ? t('ChatComposer.imagesAreStillUploading')
-                : attached.images.length > 0 && !scheduleImagesSupported ? t('ChatComposer.thisCoreCannotScheduleMessagesWithImagesYet')
-                  : surface.sendBlocker ?? null
-            }
-            onScheduled={() => {
-              setText('')
-              setQuotes(id, [])
-              attached.setImages([])
-            }}
-          />
-        )}
-        {canSteer && (
-          <button type="button" className="button ghost chat-steer-button" data-tooltip-side="top-end" data-tooltip={t('ChatComposer.sendToAgentNow', { keys: steerKey ? `（${steerKey}）` : '' })} onClick={() => void send(true)}>{t('ChatComposer.insertNow')}</button>
-        )}
+        ) : optionsSupported && (state || !compact) ? <ChatOptionsBar compact={compact} sourceLayout={sourceLayout} stageAccount={stageAccount} conversation={conversation} state={state} /> : compact ? <HelperStartOptions conversation={conversation} /> : null}
+        {!sourceLayout && sendTools}
         {handingOff ? (
           <button
             type="button"

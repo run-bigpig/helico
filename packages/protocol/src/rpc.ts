@@ -1,3 +1,4 @@
+import { AGENT_KINDS } from './agent'
 import { z } from 'zod'
 import { AutoInvestigationConfig, AutoInvestigationInfo, AutoInvestigationPage, AutoInvestigationRun } from './source'
 import { SourceCommentOptions, SourceCommentPage, SourceDeliveryInfo, SourceUpdateTarget, SourceUpdateSummary, SourceUpdates } from './source-comments'
@@ -33,7 +34,7 @@ import { Environment } from './environment'
 import { RequestedTarget, ScheduledRun, ScheduledRunList } from './schedule'
 import { Routine, RoutineFields, RoutineList } from './routine'
 import { WireEntry, WirePage, WireUsage } from './wire'
-import { Discussion, DiscussionAction, DiscussionCreate, DiscussionFormat, DiscussionFormatAsk, DiscussionList, DiscussionMemberFields, DiscussionPost } from './discussion'
+import { Discussion, DiscussionAction, DiscussionCreate, DiscussionMedia, DiscussionFormat, DiscussionFormatAsk, DiscussionRosterSuggestion, DiscussionList, DiscussionMemberFields, DiscussionPost } from './discussion'
 
 import { SquadCall, SquadCallTarget } from './squad-call'
 import { Squad, SquadFields, SquadRun, SquadWork, SquadPlanRef } from './squad'
@@ -50,7 +51,7 @@ import { AgentPullRequestRun, PullRequestDraft, PullRequestEligibility, PullRequ
 import { Bookmark, BookmarkFields, BookmarkImport, MAX_BOOKMARKS } from './bookmarks'
 import { BrowserHistoryEntry, BrowserHistorySearch } from './browser-history'
 import { BrowserSite } from './browser-sites'
-import { MOBILE_EXTRA_HOSTS_MAX, MobileAccess, MobileBridgeAddress, MobileExtraHost, MobilePairing, MobilePort, MobilePushUrl, MobileRelayServer, MobileRelaySetup, MobileStatus } from './mobile'
+import { MobileAccess, MobilePairing, MobilePushUrl, MobileStatus } from './mobile'
 import { Channel, ChannelInput, ChannelReadiness, ChannelRequest, ChannelToolCall } from './channel'
 
 // Bump only for breaking changes; additive optional fields keep the version.
@@ -119,6 +120,8 @@ const UsageParams = z.object({ windowKinds: z.array(z.string()).optional() })
 // git.execute takes track.
 // git-favorites: git.favorite saves branch favorites, included in git.status, across a repository's worktrees.
 // git-projects: git.openProject lists checkouts; git.* also accepts a project target without a chat.
+// git-working-changes: git.status includes index and working-tree file states, git.workingDiff reads their diffs,
+// and git.execute accepts stage, unstage and the stagedOnly commit option.
 // git-branch-browser: status includes commit tags, recent checkouts and task bindings.
 // git-rebase: execute rebases the current ordinary branch onto a selected ref.
 // git-cherry-pick: execute takes cherryPick and revert, and status says when one of them can be carried on.
@@ -136,7 +139,7 @@ const UsageParams = z.object({ windowKinds: z.array(z.string()).optional() })
 //   agent reads without asking (attachments.commitText).
 // pull-request-base-branches: lists the remote branches a task's PR can target.
 // plugin-pages: a plugin may ship pages the desktop frames (PluginInfo.pages, plugins.pageFiles, plugins.pageCall; docs/PLUGINS.md).
-export const CORE_FEATURES = ['squad-calls', 'mobile', 'source-auto-investigation', 'chat-references', 'conversation-references', 'agent-profiles', 'pets', 'plugins', 'plugin-recommendations', 'plugin-packages', 'chat-options', 'chat-images', 'task-start', 'worktrees', 'conversation-branches', 'conversation-commit-push', 'find-file', 'conversation-projects', 'browser', 'browser-collaboration', 'browser-file-transfers', 'keep-awake', 'terminal-commands', 'bookmarks', 'browser-history', 'usage-limit', 'agent-stats', 'conversation-stats', 'prompt-suggestions', 'environment', 'conversation-pin', 'schedules', 'chat-commands', 'file-mentions', 'plan-modes', 'agent-terminals', 'schedule-images', 'dashboard', 'task-conversation-summaries', 'routines', 'ports', 'conversation-fork', 'conversation-configuration', 'conversation-commit-steps', 'conversation-worktrees', 'conversation-start-branch', 'wire-log', 'file-preview', 'deferred-conversation-start', 'agent-cli-installation', 'agent-cli-maintenance', 'task-launch-options', 'git-management', 'git-commit-branches', 'task-handoff', 'handoff-model', 'handoff-mode', 'task-launch', 'discussions', 'discussion-members', 'discussion-projects', 'discussion-topics', 'discussion-requirements', 'discussion-model-providers', 'task-cancel', 'task-redo-in-place', 'conversation-archive', 'discussion-archive', 'translate', 'commit-message', 'squads', 'squad-leader-planning', 'conversation-todos', 'knowledge-base', 'knowledge-base-kind', 'skills-library', 'skills-search', 'skills-activation', 'mcp-servers', 'source-investigate', 'source-investigate-images', 'source-issue-preview', 'todo-overview', 'conversation-helper', 'small-model-stats', 'terminal-color-prompt', 'git-commit-actions', 'file-editor', 'project-config', 'project-config-edit', 'model-providers', 'git-update', 'git-push-target', 'git-cherry-pick', 'git-amend', 'git-force-push', 'task-auto-run', 'session-import', 'agent-accounts', 'usage-analytics', 'task-references', 'release-idle-chats', 'project-star', 'git-favorites', 'project-files', 'git-projects', 'git-branch-browser', 'git-rebase', 'direct-agent-calls', 'discussion-formats', 'discussion-format-suggest', 'agent-call-resume', 'delegation-worktree', 'pasted-text', 'task-conversation-rows', 'inline-visualizations', 'archived-worktrees', 'model-provider-models', 'skills-local', 'model-provider-headers', 'provider-model-images', 'source-comments-v1', 'pull-requests', 'pull-request-base-branches', 'browser-sites', 'chat-command-pins', 'agent-profile-delegation-mode', 'attachment-sweep', 'mobile-handoff', 'channels', 'chat-catalog-problem', 'channel-readiness', 'channel-tasks', 'plugin-pages', 'plugin-browser-sessions', 'account-keys', 'agent-model-bindings', 'handoff-images', 'image-cli'] as const
+export const CORE_FEATURES = ['squad-calls', 'mobile', 'source-auto-investigation', 'chat-references', 'conversation-references', 'agent-profiles', 'pets', 'plugins', 'plugin-recommendations', 'plugin-packages', 'chat-options', 'chat-images', 'task-start', 'worktrees', 'conversation-branches', 'conversation-commit-push', 'find-file', 'conversation-projects', 'browser', 'browser-skill', 'browser-collaboration', 'browser-file-transfers', 'keep-awake', 'terminal-commands', 'bookmarks', 'browser-history', 'usage-limit', 'agent-stats', 'conversation-stats', 'prompt-suggestions', 'environment', 'conversation-pin', 'schedules', 'chat-commands', 'file-mentions', 'plan-modes', 'agent-terminals', 'schedule-images', 'dashboard', 'task-conversation-summaries', 'routines', 'ports', 'conversation-fork', 'conversation-configuration', 'conversation-commit-steps', 'conversation-worktrees', 'conversation-start-branch', 'wire-log', 'file-preview', 'deferred-conversation-start', 'agent-cli-installation', 'agent-cli-maintenance', 'task-launch-options', 'git-management', 'git-commit-branches', 'task-handoff', 'handoff-model', 'handoff-mode', 'task-launch', 'discussions', 'discussion-members', 'discussion-projects', 'discussion-topics', 'discussion-requirements', 'discussion-model-providers', 'task-cancel', 'task-redo-in-place', 'conversation-archive', 'discussion-archive', 'translate', 'commit-message', 'git-staged-commit-message', 'squads', 'squad-leader-planning', 'conversation-todos', 'knowledge-base', 'knowledge-base-kind', 'skills-library', 'skills-search', 'skills-activation', 'mcp-servers', 'source-investigate', 'source-investigate-images', 'source-issue-preview', 'todo-overview', 'conversation-helper', 'small-model-stats', 'terminal-color-prompt', 'git-commit-actions', 'file-editor', 'project-config', 'project-config-edit', 'model-providers', 'git-update', 'git-push-target', 'git-cherry-pick', 'git-amend', 'git-force-push', 'task-auto-run', 'session-import', 'agent-accounts', 'usage-analytics', 'task-references', 'release-idle-chats', 'project-star', 'git-favorites', 'project-files', 'git-projects', 'git-working-changes', 'git-branch-browser', 'git-rebase', 'direct-agent-calls', 'discussion-formats', 'discussion-format-suggest', 'discussion-roster-suggest', 'discussion-meeting', 'discussion-media', 'discussion-member-permissions', 'agent-call-resume', 'delegation-worktree', 'pasted-text', 'task-conversation-rows', 'inline-visualizations', 'archived-worktrees', 'model-provider-models', 'skills-local', 'model-provider-headers', 'provider-model-images', 'source-comments-v1', 'pull-requests', 'pull-request-base-branches', 'browser-sites', 'chat-command-pins', 'agent-profile-delegation-mode', 'attachment-sweep', 'mobile-handoff', 'channels', 'chat-catalog-problem', 'channel-readiness', 'channel-tasks', 'plugin-pages', 'plugin-browser-sessions', 'account-keys', 'agent-model-bindings', 'handoff-images', 'image-cli'] as const
 // session-import: core lists the sessions agents ran outside helico and imports them as conversations (sessionImports.*).
 // agent-accounts: Claude and Codex sign in to several accounts, one active each, and a usage limit
 // moves the agent to the next with quota (accounts.*); usage readings name their account.
@@ -154,6 +157,7 @@ export const CORE_FEATURES = ['squad-calls', 'mobile', 'source-auto-investigatio
 // discussion-requirements: discussions.create accepts shared requirements, applied to every turn.
 // discussion-model-providers: each discussion member may run on one of the user's model providers.
 // translate: conversations.translate; commit-message: git.commitMessage.
+// git-staged-commit-message: git.commitMessage can limit its input to the staged patch.
 // conversation-archive: conversations.setArchived, Conversation.archivedAt; discussion-archive: discussions.setArchived, Discussion.archivedAt.
 // task-cancel: tasks.cancel and tasks.reopen; task-redo-in-place: tasks.redo keeps the task, its earlier goes in Task.attempts.
 // deferred-conversation-start: create can return before launching; send takes a ref for safe retries.
@@ -164,6 +168,10 @@ export const CORE_FEATURES = ['squad-calls', 'mobile', 'source-auto-investigatio
 // discussions: core runs group chats, agents discussing a topic in rounds (discussions.*).
 // discussion-formats: discussions.create takes a format other than the round table (Discussion.format, DiscussionPost.stage).
 // discussion-format-suggest: discussions.suggestFormat.
+// discussion-media: shared file references and images for discussions.create, post and newTopic.
+// discussion-meeting: persisted roundtable settings, shared text materials and related posts.
+// discussion-roster-suggest: discussions.suggestMembers previews seats for a topic.
+// discussion-member-permissions: discussions.create and discussions.addMember accept per-seat permissionMode.
 // agent-call-resume: agentCalls.resume and agentCalls.resumeCheck, AgentCall.attempt and resumedFrom, the helico_agent_resume tool.
 // delegation-worktree: agentCalls.dispatch takes workspace; a developing member may work in a worktree of its own (AgentCall.workspace, AgentCall.worktree, ManagedWorktree.agentCall).
 // agent-profile-delegation-mode: a developing profile may name the mode it works in when delegated to (AgentProfile.delegationMode).
@@ -246,6 +254,7 @@ export const rpcMethods = {
   // walking every branch takes a moment the detail need not wait for.
   'git.containing': { params: gitParams({ sha: z.string() }), result: z.array(z.object({ name: z.string(), remote: z.boolean() })) },
   'git.diff': { params: gitParams({ base: z.string().nullable(), sha: z.string(), file: z.string() }), result: FileDiff },
+  'git.workingDiff': { params: gitParams({ file: z.string().min(1), staged: z.boolean() }), result: FileDiff },
   'git.compare': { params: gitParams({ ref: z.string(), direct: z.boolean().default(false) }), result: GitComparison },
   'git.execute': { params: gitParams({ action: GitAction }), result: GitResult },
   // Needs git-push-target.
@@ -253,7 +262,7 @@ export const rpcMethods = {
   // A message for committing everything the repo holds, written by the target's agent from the diff,
   // the project's commit rules and its last commits, as a quick request on the model picked (else
   // its cheapest). Needs commit-message.
-  'git.commitMessage': { params: gitParams({ model: z.string().trim().min(1).max(200).optional() }), result: z.object({ message: z.string(), model: z.string().nullable() }) },
+  'git.commitMessage': { params: gitParams({ model: z.string().trim().min(1).max(200).optional(), stagedOnly: z.boolean().optional() }), result: z.object({ message: z.string(), model: z.string().nullable() }) },
   'system.hello': {
     params: z.object({
       protocolVersion: z.number().int(),
@@ -458,7 +467,7 @@ export const rpcMethods = {
   // What the agent offers a new chat: the models its latest chat stage listed, or, when it never
   // ran one, what it lists when asked; on a model provider, that provider's. null when it cannot
   // be asked.
-  'conversations.chatCatalog': { params: z.object({ agent: AgentKind, modelProvider: ModelProviderId.optional() }), result: ChatCatalog.nullable() },
+  'conversations.chatCatalog': { params: z.object({ agent: AgentKind, modelProvider: ModelProviderId.optional(), account: AgentAccountId.optional() }), result: ChatCatalog.nullable() },
   // Why the agent's last chatCatalog came back null, when it said: reason is a Rejection's, message
   // its own words. null when it listed models or failed without saying. Needs chat-catalog-problem.
   'conversations.chatCatalogProblem': { params: z.object({ agent: AgentKind }), result: z.object({ reason: z.string(), message: z.string() }).nullable() },
@@ -545,7 +554,7 @@ export const rpcMethods = {
   // Switches one of the stage's options to a value its state item offers. The
   // conversation remembers it for its next start.
   'conversations.setOption': { params: ConversationRef.extend({ option: ChatOption, value: z.string().trim().min(1).max(200) }), result: Ok },
-  'conversations.setModel': { params: ConversationRef.extend({ binding: AgentModelBinding.nullable() }), result: Conversation },
+  'conversations.setModel': { params: ConversationRef.extend({ binding: AgentModelBinding.nullable(), account: AgentAccountId.optional() }), result: Conversation },
   // Ends the running turn. Cursor's process goes with it; the next message starts another.
   'conversations.interrupt': { params: ConversationRef, result: Ok },
   // Stops one piece of background work, apart from the turn: a tool item marked stoppable.
@@ -573,6 +582,9 @@ export const rpcMethods = {
   'conversations.watchChat': { params: ConversationRef.extend({ limit: ChatPageLimit.optional() }), result: ChatPage },
   'conversations.unwatchChat': { params: ConversationRef, result: Ok },
   'conversations.chatItems': { params: ConversationRef.extend({ before: z.string().uuid(), limit: ChatPageLimit.optional() }), result: ChatPage },
+  'conversations.chatImage': { params: ConversationRef.extend({
+    stageId: z.string().uuid(), itemId: z.string().min(1).max(512), path: z.string().min(1).max(4096)
+  }), result: AttachmentInfo },
   'conversations.stop': { params: ConversationRef, result: Conversation },
   // Lets every chat agent with nothing to do go now rather than after its idle wait, as before an
   // app update; the next message starts each again on the same session.
@@ -635,6 +647,7 @@ export const rpcMethods = {
   'browser.upload': { params: BrowserTabRef.extend(BrowserUploadOptions.shape), result: BrowserAction },
   'browser.downloads': { params: z.object({ conversationId: z.string().uuid().optional(), tabId: BrowserTabId.optional() }), result: z.array(BrowserDownload) },
   'browser.downloadAction': { params: z.object({ id: z.string().uuid(), action: BrowserDownloadAction }), result: Ok },
+  'browser.switchTab': { params: BrowserTabRef, result: BrowserTab },
   'browser.close': { params: BrowserTabRef, result: Ok },
   // The user's side, from the app. status answers from the app's host, connecting when it is not.
   'browser.status': { params: z.object({}), result: BrowserStatus },
@@ -741,20 +754,10 @@ export const rpcMethods = {
   // a channel-tools connection may call, and only for its own conversation.
   'channelTools.call': { params: z.object({ conversationId: z.string().uuid(), tool: z.string().min(1).max(100), arguments: z.unknown().optional() }), result: z.object({ text: z.string(), isError: z.boolean() }) },
   'mobile.status': { params: z.object({}), result: MobileStatus },
+  'mobile.setFeishu': { params: z.object({ url: z.string().min(1).max(500), enrollmentToken: z.string().max(500).optional() }), result: MobileStatus },
+  'mobile.removeFeishu': { params: z.object({}), result: MobileStatus },
   'mobile.setEnabled': { params: z.object({ enabled: z.boolean() }), result: MobileStatus },
-  'mobile.setPort': { params: z.object({ port: MobilePort }), result: MobileStatus },
   'mobile.setPushUrl': { params: z.object({ url: MobilePushUrl.nullable() }), result: MobileStatus },
-  // Replaces the user's own addresses; phones learn them on their next connection.
-  'mobile.setExtraHosts': { params: z.object({ hosts: z.array(MobileExtraHost).max(MOBILE_EXTRA_HOSTS_MAX) }), result: MobileStatus },
-  // The relay through the user's own server: keys are made the first time and kept when the
-  // server changes; removing it forgets them.
-  'mobile.setRelay': { params: MobileRelayServer, result: MobileStatus },
-  'mobile.removeRelay': { params: z.object({}), result: MobileStatus },
-  'mobile.relaySetup': { params: z.object({}), result: MobileRelaySetup },
-  // The bridge on the user's own server: its address, and the script that installs it there.
-  'mobile.setBridge': { params: z.object({ address: MobileBridgeAddress }), result: MobileStatus },
-  'mobile.removeBridge': { params: z.object({}), result: MobileStatus },
-  'mobile.bridgeInstallScript': { params: z.object({}), result: z.object({ script: z.string() }) },
   // A new one-time code, replacing any open pairing. The gateway must be running.
   'mobile.beginPairing': { params: z.object({}), result: MobilePairing },
   'mobile.cancelPairing': { params: z.object({}), result: MobileStatus },
@@ -881,17 +884,28 @@ export const rpcMethods = {
   // The format a new group chat suits, judged from what was written by a member agent's small model
   // in one quick request. The page shows its own guess meanwhile. Needs discussion-format-suggest.
   'discussions.suggestFormat': { params: DiscussionFormatAsk, result: z.object({ format: DiscussionFormat, model: z.string().nullable() }) },
+  'discussions.suggestMembers': {
+    params: z.object({
+      topic: DiscussionCreate.shape.topic, format: DiscussionFormat, agent: AgentKind,
+      model: DiscussionMemberFields.shape.model, modelProvider: DiscussionMemberFields.shape.modelProvider,
+      availableAgents: z.array(AgentKind).min(1).max(AGENT_KINDS.length)
+    }),
+    result: DiscussionRosterSuggestion
+  },
   // Every post, oldest first.
   'discussions.posts': { params: DiscussionRef, result: z.array(DiscussionPost) },
   // The user's word. Naming members (mentions) asks only them, and they must be idle; otherwise it
   // goes to every member in the next round, and starts one when the discussion is not running.
   'discussions.post': {
-    params: DiscussionRef.extend({ text: z.string().trim().min(1).max(20000), mentions: z.array(z.string().uuid()).max(5).default([]) }),
+    params: DiscussionRef.extend({
+      text: z.string().trim().max(20000), mentions: z.array(z.string().uuid()).max(5).default([]),
+      replyTo: z.string().uuid().optional(), media: DiscussionMedia.optional()
+    }).refine(({ text, media }) => Boolean(text || media?.materials?.length || media?.images?.length)),
     result: DiscussionPost
   },
   // A new topic, once nothing is out (checkNewDiscussionTopic): every member answers it alone first,
   // with what was said before as background, then the rounds and the summary go as for the first.
-  'discussions.newTopic': { params: DiscussionRef.extend({ text: z.string().trim().min(1).max(20000) }), result: DiscussionPost },
+  'discussions.newTopic': { params: DiscussionRef.extend({ text: z.string().trim().min(1).max(20000), media: DiscussionMedia.optional() }), result: DiscussionPost },
   // See checkDiscussionAction.
   'discussions.control': { params: DiscussionRef.extend({ action: DiscussionAction }), result: Discussion },
   'discussions.rename': { params: DiscussionRef.extend({ title: z.string().trim().min(1).max(200) }), result: Discussion },
@@ -969,7 +983,8 @@ export const rpcMethods = {
       permissionMode: ChatPermissionMode.optional(),
       model: z.string().trim().min(1).max(200).optional(),
       effort: z.string().trim().min(1).max(200).optional(),
-      modelProvider: ModelProviderId.optional()
+      modelProvider: ModelProviderId.optional(),
+      account: AgentAccountId.optional()
     }),
     result: Conversation
   },
@@ -1073,6 +1088,7 @@ export const rpcNotifications = {
   // The hosted browser: its status to every connection; a conversation's tabs to the connections
   // watching them (browser.watch).
   'browser.changed': z.object({ status: BrowserStatus }),
+  'browser.agentActivity': z.object({ conversationId: z.string().uuid(), tabId: BrowserTabId }),
   'browser.showTab': z.object({ tabId: z.string() }),
   'browser.tabsChanged': z.object({ conversationId: z.string().nullable(), tabs: z.array(BrowserTab) }),
   'browser.downloadsChanged': z.object({ downloads: z.array(BrowserDownload) }),

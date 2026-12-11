@@ -8,7 +8,7 @@ type gitQueryParams struct {
 	Offset                              int64
 	Tips                                []string
 	Parent, Base                        *string
-	Direct                              bool
+	Direct, Staged                      bool
 }
 
 type unionParamIssue struct {
@@ -85,6 +85,9 @@ func parseGitQueryParams(method string, raw json.RawMessage) (gitQueryParams, er
 		}
 		input.SHA = text("sha", 0, 0)
 		input.File = text("file", 0, 0)
+	case "git.workingDiff":
+		input.File = text("file", 1, 0)
+		input.Staged = isTrue(issues.boolean(fields["staged"], []any{"staged"}))
 	case "git.compare":
 		input.Ref = text("ref", 0, 0)
 		if value, ok := fields["direct"]; ok {

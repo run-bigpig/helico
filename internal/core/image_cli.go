@@ -84,12 +84,15 @@ func imageProviderAddress(provider modelProviderView, selected string) string {
 	if provider.OpenAI == nil {
 		return ""
 	}
-	for _, raw := range []*string{provider.OpenAI.ChatURL, provider.OpenAI.ResponsesURL} {
-		if base := imageProviderBase(derefText(raw)); base != "" && (selected == "" || selected == base) {
-			return base
-		}
+	responsesBase := imageProviderBase(derefText(provider.OpenAI.ResponsesURL))
+	chatBase := imageProviderBase(derefText(provider.OpenAI.ChatURL))
+	if selected != "" && selected != responsesBase && selected != chatBase {
+		return ""
 	}
-	return ""
+	if responsesBase != "" {
+		return responsesBase
+	}
+	return chatBase
 }
 
 func (s *Server) imageProvider(config savedImageSettings) (imagegen.Provider, error) {
@@ -121,7 +124,10 @@ func (s *Server) imageSettingsCall(method string, raw json.RawMessage) (any, err
 		return nil, err
 	}
 	view := func(value savedImageSettings) imageSettingsView {
-		_, err := s.imageProvider(value)
+		provider, err := s.imageProvider(value)
+		if err == nil {
+			value.BaseURL = provider.Base
+		}
 		return imageSettingsView{imageSettings: value.imageSettings, HasKey: err == nil}
 	}
 	if method == "imageSettings.get" {
@@ -140,7 +146,8 @@ func (s *Server) imageSettingsCall(method string, raw json.RawMessage) (any, err
 	}
 	input.Model = strings.TrimSpace(input.Model)
 	input.BaseURL = imageProviderBase(input.BaseURL)
-	if textLength(input.Model) > 200 || strings.ContainsAny(input.Model, "\r\n\x00") || len(input.BaseURL) > 2048 ||
+	if textLength(input.Model) > 200 || strings.ContainsAny(input.Model, "\r\n\x00") ||
+		len(input.BaseURL) > 2048 ||
 		input.ProviderID != "" && !catalogProviderID.MatchString(input.ProviderID) {
 		return nil, invalid("invalid image provider settings")
 	}
@@ -291,7 +298,7 @@ func (s *Server) prepareImageCLI(launch store.ChatLaunch, env map[string]string)
 func (s *Server) imageSessionAllowed(ctx context.Context, id, stageID string) bool {
 	conversation, err := s.db.Conversation(ctx, id)
 	if err != nil || conversation.SessionID == nil || conversation.PlanOnly || conversation.WorkspaceReadOnly ||
-		conversation.DiscussionID != nil || conversation.ArchivedAt != nil || len(conversation.Channel) != 0 && string(conversation.Channel) != "null" {
+		discussionModeRestrictsTools(conversation) || conversation.ArchivedAt != nil || len(conversation.Channel) != 0 && string(conversation.Channel) != "null" {
 		return false
 	}
 	value, found := s.chatSessions.Load(*conversation.SessionID)
@@ -391,19 +398,19 @@ func (s *Server) serveImageCLI(w http.ResponseWriter, r *http.Request) {
 		prompt = body.Prompt
 	}
 	prompt = strings.TrimSpace(prompt)
-	if prompt == "" {
+	if prompt == "" || len(prompt) > imagegen.MaxPrompt {
 		fail(http.StatusBadRequest, "invalid-prompt", "provide a nonempty prompt within the image prompt limit")
 		return
 	}
 	switch {
 	case operation == "generate" && len(inputs) > 0:
 		prompt = "Generate a new image using the supplied images as references.\n\n" + prompt
+	case operation == "generate":
+		prompt = "Generate a new image.\n\n" + prompt
 	case operation == "edit" && len(inputs) > 1:
 		prompt = "Edit image 1 as the base image. Use the remaining images as references.\n\n" + prompt
-	}
-	if len(prompt) > imagegen.MaxPrompt {
-		fail(http.StatusBadRequest, "invalid-prompt", "provide a nonempty prompt within the image prompt limit")
-		return
+	case operation == "edit":
+		prompt = "Edit the supplied base image.\n\n" + prompt
 	}
 	_ = controller.SetReadDeadline(time.Time{})
 	if conversation != "" && !s.imageSessionAllowed(ctx, conversation, stageID) {

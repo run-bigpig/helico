@@ -119,7 +119,7 @@ func archivePayload(payload, archive string) error {
 func validatePayload(payload string) error {
 	root := "mcp-runtime/node-v" + protocol.MCPNodeVersion + "/"
 	required := []string{
-		"helico", "helico-core", "helico-daemon", "helico-helper", "helico-channel-gateway", "helico-mcp", "helico-image",
+		"helico", "helico-core", "helico-daemon", "helico-helper", "helico-channel-gateway", "helico-gateway", "helico-mcp", "helico-image",
 		root + "bin/node", root + "bin/npm", root + "bin/npx",
 	}
 	if err := remotebundle.ValidateArchive(filepath.Join(payload, "remote", "linux-arm64.tar.gz")); err != nil {

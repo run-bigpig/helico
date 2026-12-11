@@ -68,39 +68,49 @@ export function GitPanel({ windowed = false }: { windowed?: boolean }) {
   const active = current && !current.missing ? current.path : undefined
   const owner = current?.taskId ? tasks[current.taskId] : undefined
   const chat = current?.conversationIds.map((id) => conversations[id]).find(Boolean)
-  return <aside className="side-panel git-panel" aria-label="Git" data-maximized={maximized || undefined}>
+  const directory = rpc?.features.includes('git-projects') && !error ? active : undefined
+  const projectBar = (
+    <div className="git-project-bar git-page-projects" data-project-open={selected ? '' : undefined}>
+      {entries.length > 0 && <ChatPicker label={t('GitPage.project')} value={selected} placeholder={t('GitPage.project')} placement="below"
+        options={entries.map((path) => ({ value: path, label: projectName(path), description: path, icon: <ProjectIcon path={path} /> }))} onChange={choose} />}
+      {project && <>
+        <span className="git-page-separator" aria-hidden="true">/</span>
+        <ChatPicker label={t('GitPage.workspace')} value={active ?? ''} placeholder={t('GitPage.workspace')} placement="below"
+          options={project.workspaces.map((entry) => ({
+            value: entry.path,
+            label: entry.path === project.project ? t('GitPage.mainWorkingTree') : projectName(entry.path),
+            description: [entry.branch ?? t('GitInspector.detachedHead'), entry.path,
+              entry.taskId && (tasks[entry.taskId]?.title ?? t('GitInspector.task')),
+              entry.missing && t('GitPage.missing'), entry.planning && t('GitPage.readOnly'), entry.locked && t('GitPage.locked')].filter(Boolean).join(' · '),
+            disabled: entry.missing,
+          }))}
+          onChange={(path) => setGitLocation(selected, path)} />
+        {owner && <button className="button ghost" onClick={() => { selectTask(owner.id); if (windowed) dockThisPanel() }}>{t('SourceInboxView.openTask')}</button>}
+        {!owner && chat && <button className="button ghost" onClick={() => { selectConversation(chat.id); if (windowed) dockThisPanel() }}>{t('WorktreeManager.openConversation')}</button>}
+      </>}
+      <span className="git-page-actions">
+        {canPickFolder() ? <button className="button git-open-project" aria-label={t('GitPage.openProject')} data-tooltip={t('GitPage.openProject')} onClick={() => void browse()}><FolderIcon /><span>{t('GitPage.openProject')}</span></button>
+          : <form className="git-path-form" onSubmit={submit}><input className="input mono" aria-label={t('ProjectPicker.projectPath')} placeholder={t('ProjectPicker.absoluteProjectPathEGIdeaprojectsApp')} value={path} onChange={(event) => setPath(event.target.value)} /><button className="button" disabled={!path.trim()}>{t('GitPage.openProject')}</button></form>}
+        <button className="tool-button" aria-label={t('GitPage.refresh')} data-tooltip={t('GitPage.refresh')} disabled={!selected} onClick={() => setRetry((value) => value + 1)}><RefreshIcon /></button>
+      </span>
+    </div>
+  )
+  return <aside className="side-panel git-panel" aria-label={t('GitPage.sourceControl')} data-maximized={maximized || undefined}>
     <header className="terminal-panel-header git-panel-header">
-      <span className="git-panel-title"><GitIcon /> Git</span>
+      <span className="git-panel-title"><GitIcon /><span>{t('GitPage.sourceControl')}</span></span>
       <div className="panel-window-actions">
         <PanelWindowButton kind="git" windowed={windowed} />
         {!windowed && <button type="button" className="tool-button" aria-label={maximized ? t('BrowserSidePanel.restore') : t('BrowserSidePanel.maximize')} data-tooltip={maximized ? t('BrowserSidePanel.restore') : t('BrowserSidePanel.maximize')} onClick={() => setGitMaximized(!maximized)}>{maximized ? <RestoreIcon /> : <MaximizeIcon />}</button>}
         <button type="button" className="tool-button" aria-label={t('GitPage.close')} data-tooltip={t('GitPage.close')} onClick={windowed ? hideThisPanel : toggleGitPanel}><CloseIcon /></button>
       </div>
     </header>
-    {/* Project and workspace on one line, read as a path: helico / dev. */}
-    <div className="git-project-bar git-page-projects">
-      {entries.length > 0 && <ChatPicker label={t('GitPage.project')} value={selected} placeholder={t('GitPage.project')} placement="below"
-        options={entries.map((path) => ({ value: path, label: projectName(path), description: path, icon: <ProjectIcon path={path} /> }))} onChange={choose} />}
-      {project && <>
-        <span className="git-page-separator" aria-hidden="true">/</span>
-        <ChatPicker label={t('GitPage.workspace')} value={active ?? ''} placeholder={t('GitPage.workspace')} placement="below"
-          options={project.workspaces.map((entry) => ({ value: entry.path, label: `${entry.branch ?? t('GitInspector.detachedHead')}${entry.taskId ? ` · ${tasks[entry.taskId]?.title ?? t('GitInspector.task')}` : ''}`, description: `${entry.path}${entry.missing ? ` · ${t('GitPage.missing')}` : ''}${entry.planning ? ` · ${t('GitPage.readOnly')}` : ''}${entry.locked ? ` · ${t('GitPage.locked')}` : ''}`, disabled: entry.missing }))}
-          onChange={(path) => setGitLocation(selected, path)} />
-        {owner && <button className="button ghost" onClick={() => { selectTask(owner.id); if (windowed) dockThisPanel() }}>{t('SourceInboxView.openTask')}</button>}
-        {!owner && chat && <button className="button ghost" onClick={() => { selectConversation(chat.id); if (windowed) dockThisPanel() }}>{t('WorktreeManager.openConversation')}</button>}
-      </>}
-      <span className="git-page-actions">
-        {canPickFolder() ? <button className="button" onClick={() => void browse()}><FolderIcon />{t('GitPage.openProject')}</button>
-          : <form className="git-path-form" onSubmit={submit}><input className="input mono" aria-label={t('ProjectPicker.projectPath')} placeholder={t('ProjectPicker.absoluteProjectPathEGIdeaprojectsApp')} value={path} onChange={(event) => setPath(event.target.value)} /><button className="button" disabled={!path.trim()}>{t('GitPage.openProject')}</button></form>}
-        <button className="tool-button" aria-label={t('GitPage.refresh')} disabled={!selected} onClick={() => setRetry((value) => value + 1)}><RefreshIcon /></button>
-      </span>
-    </div>
+    {!directory && projectBar}
     {project && !active && <p className="git-message" role="alert">{t('GitPage.workspaceGone')}</p>}
     {error && <p className="git-message" role="alert">{error} <button className="button" onClick={() => setRetry((value) => value + 1)}>{t('ChatContextMenu.retry')}</button></p>}
     {!rpc ? <p className="inspector-empty muted" role="status">{t(connection === 'waiting-for-core' ? 'SettingsPage.waitingForCoreToStart' : 'SettingsPage.connecting')}</p>
       : !rpc.features.includes('git-projects') ? <p className="inspector-empty muted">{t('GitPage.unsupported')}</p>
       : !selected ? <div className="git-page-empty"><GitIcon /><strong>{t('GitPage.emptyTitle')}</strong><p>{t('GitPage.emptyDescription')}</p></div>
         : !project && !error ? <p className="git-message muted">{t('GitInspector.loadingProject')}</p>
-          : active && !error && <div className="git-manager"><GitRepository key={active} target={{ kind: 'project', project: active }} refresh={retry} /></div>}
+          : directory && <div className="git-manager"><GitRepository key={directory} target={{ kind: 'project', project: directory }} refresh={retry} projectBar={projectBar} /></div>}
   </aside>
 }

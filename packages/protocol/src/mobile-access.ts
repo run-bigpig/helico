@@ -11,6 +11,7 @@ export const MOBILE_METHODS: Partial<Record<RpcMethod, MobileAccess>> = {
   'conversations.watchChat': 'view',
   'conversations.unwatchChat': 'view',
   'conversations.chatItems': 'view',
+  'conversations.chatImage': 'view',
   'conversations.messages': 'view',
   'conversations.search': 'view',
   'conversations.chatCatalog': 'view',

@@ -18,6 +18,8 @@ func (s *Server) discussionWriteCall(ctx context.Context, method string, raw jso
 		Pinned, Archived        *bool
 		Mentions                []string
 		MemberID                string
+		ReplyTo                 *string
+		Media                   *store.DiscussionMedia
 		Member                  *store.DiscussionMember
 		ProjectPaths            []string
 	}
@@ -70,7 +72,7 @@ func (s *Server) discussionWriteCall(ctx context.Context, method string, raw jso
 			case "discussions.control":
 				err = s.controlDiscussion(ctx, d, input.Action)
 			case "discussions.post", "discussions.newTopic":
-				result, err = s.writeDiscussionMessage(ctx, d, method, input.Text, input.Mentions)
+				result, err = s.writeDiscussionMessage(ctx, d, method, input.Text, input.Mentions, input.ReplyTo, input.Media)
 				return err
 			}
 		}
@@ -185,21 +187,22 @@ func (s *Server) controlDiscussion(ctx context.Context, d store.Discussion, acti
 		return err
 	}
 	if action == "nextRound" {
-		d.State, d.LastRound = "running", d.Round+1
+		d.State, d.LastRound, d.EndReason = "running", d.Round+1, nil
 		if err := s.launchDiscussionPosts(ctx, d, "round", d.Round+1, d.Members, posts); err != nil {
 			return err
 		}
 		s.wakeDiscussion(d.ID)
 		return nil
 	}
-	last := d.LastRound
 	if action == "conclude" {
-		last = d.Round
-	}
-	if err := s.db.UpdateDiscussionProgress(ctx, d.ID, "running", d.Step, d.Round, last); err != nil {
+		if err := s.db.RequestDiscussionConclusion(ctx, d.ID, d.Round); err != nil {
+			return err
+		}
+		d.LastRound, d.EndReason = d.Round, new("manual")
+	} else if err := s.db.UpdateDiscussionProgress(ctx, d.ID, "running", d.Step, d.Round, d.LastRound); err != nil {
 		return err
 	}
-	d.State, d.LastRound = "running", last
+	d.State = "running"
 	pending := slices.ContainsFunc(posts, func(post store.DiscussionPost) bool { return post.State == "pending" })
 	if !pending {
 		step := derefText(d.Step)
@@ -213,10 +216,13 @@ func (s *Server) controlDiscussion(ctx context.Context, d store.Discussion, acti
 					return err
 				}
 			}
-		case action == "resume" && d.Round > 0 && !slices.ContainsFunc(posts, func(post store.DiscussionPost) bool {
-			return post.Round == d.Round && post.State == "done" && (post.Kind == "opening" || post.Kind == "rebuttal")
-		}):
-			if err := s.launchDiscussionPosts(ctx, d, "round", d.Round, d.Members, posts); err != nil {
+		case action == "resume" && d.Round > 0 && discussionRoundNeedsRetry(d, posts):
+			members := discussionCurrentRoundMembers(d)
+			if d.Meeting != nil && d.Meeting.Order == "sequential" && d.Round > d.TopicStart+1 && len(members) > 1 {
+				// Retry the round with its saved seat order from the first speaker.
+				d.RoundRoster = nil
+			}
+			if err := s.launchDiscussionPosts(ctx, d, "round", d.Round, members, posts); err != nil {
 				return err
 			}
 		}
@@ -234,12 +240,16 @@ func discussionChair(d store.Discussion) []store.DiscussionMember {
 	return d.Members[:min(1, len(d.Members))]
 }
 
-func (s *Server) writeDiscussionMessage(ctx context.Context, d store.Discussion, method, text string, mentions []string) (store.DiscussionPost, error) {
+func (s *Server) writeDiscussionMessage(ctx context.Context, d store.Discussion, method, text string, mentions []string, replyTo *string, media *store.DiscussionMedia) (store.DiscussionPost, error) {
 	text = strings.TrimSpace(text)
-	if text == "" || textLength(text) > 20_000 || len(mentions) > 5 {
+	hasMedia := media != nil && (len(media.Materials) != 0 || len(media.Images) != 0)
+	if text == "" && (!hasMedia || method == "discussions.newTopic") || textLength(text) > 20_000 || len(mentions) > 5 {
 		return store.DiscussionPost{}, invalid("invalid discussion message")
 	}
-	post := store.DiscussionPost{ID: uuid.NewString(), DiscussionID: d.ID, Round: d.Round, Kind: "user", Text: text, State: "done",
+	if err := s.resolveDiscussionMedia(media); err != nil {
+		return store.DiscussionPost{}, err
+	}
+	post := store.DiscussionPost{ID: uuid.NewString(), DiscussionID: d.ID, Round: d.Round, Kind: "user", Text: text, State: "done", Media: media,
 		Mentions: json.RawMessage("[]")}
 	if method == "discussions.newTopic" {
 		if d.Format != "roundtable" {
@@ -252,13 +262,7 @@ func (s *Server) writeDiscussionMessage(ctx context.Context, d store.Discussion,
 		if err != nil {
 			return store.DiscussionPost{}, err
 		}
-		topic := d.Topic
-		for _, prior := range slices.Backward(history) {
-			if prior.Topic {
-				topic = prior.Text
-				break
-			}
-		}
+		topic, _ := discussionTopic(d, history)
 		if d.Title == discussionTitle(topic) {
 			d.Title = discussionTitle(text)
 		}
@@ -297,6 +301,18 @@ func (s *Server) writeDiscussionMessage(ctx context.Context, d store.Discussion,
 		return store.DiscussionPost{}, protocol.Reject("discussion-busy", "members are named once the review is not running")
 	}
 	post.Mentions = encodeJSON(named)
+	if replyTo != nil {
+		posts, err := s.db.DiscussionPosts(ctx, d.ID)
+		if err != nil {
+			return store.DiscussionPost{}, err
+		}
+		if !slices.ContainsFunc(posts, func(entry store.DiscussionPost) bool {
+			return entry.ID == *replyTo && entry.State == "done" && entry.Kind != "notice"
+		}) {
+			return store.DiscussionPost{}, invalid("invalid quoted discussion post")
+		}
+		post.ReplyTo = replyTo
+	}
 	if len(members) != 0 {
 		if err := s.postDiscussionReplies(ctx, d, &post, members); err != nil {
 			return store.DiscussionPost{}, err
@@ -343,7 +359,7 @@ func (s *Server) postDiscussionReplies(ctx context.Context, d store.Discussion, 
 	added := []store.DiscussionPost{*post}
 	for _, member := range members {
 		added = append(added, store.DiscussionPost{ID: uuid.NewString(), DiscussionID: d.ID, Round: d.Round,
-			Kind: "reply", State: "pending", MemberID: new(member.ID), Mentions: json.RawMessage("[]")})
+			Kind: "reply", State: "pending", ReplyTo: new(post.ID), MemberID: new(member.ID), Mentions: json.RawMessage("[]")})
 	}
 	if err := s.db.AddDiscussionReplies(ctx, added); err != nil {
 		return err
@@ -359,18 +375,16 @@ func (s *Server) postDiscussionReplies(ctx context.Context, d store.Discussion, 
 			_ = json.Unmarshal(d.ProjectPaths, &paths)
 			for index, member := range members {
 				visible := discussionUnseen(d, member, "reply", history)
-				lines := []string{"## 用户点名问你"}
-				if len(paths) != 0 {
-					lines = append(lines, "相关项目："+strings.Join(paths, "、"), "")
+				text := discussionReplyPrompt(d, member, *post, paths, visible, history)
+				question := *post
+				if question.ReplyTo != nil {
+					if index := slices.IndexFunc(history, func(entry store.DiscussionPost) bool { return entry.ID == *question.ReplyTo }); index >= 0 {
+						question.Quoted = &history[index]
+					}
 				}
-				lines = append(lines, post.Text)
-				if len(visible) != 0 {
-					lines = append(lines, "", "你上次发言以来的其他新内容：", "")
-					lines = append(lines, discussionPostLines(d, visible)...)
-				}
-				lines = append(lines, "", "请直接回答用户。", "")
-				lines = append(lines, discussionRules(d)...)
-				s.deliverDiscussionPost(s.ctx, member, added[index+1], strings.Join(lines, "\n"), append(visible, *post))
+				delivered := append(visible, question)
+				images := discussionImages(d, !discussionHasResponded(member, history), delivered)
+				s.deliverDiscussionPost(s.ctx, member, added[index+1], text, delivered, images)
 			}
 			return s.advanceDiscussion(s.ctx, d.ID)
 		})

@@ -29,13 +29,13 @@ func (s *Server) readKimiCatalog(ctx context.Context) *chatCatalog {
 	return s.readACPModelCatalog(ctx, "kimi", program, append(args, "acp"), nil)
 }
 
-func (s *Server) readCodeBuddyCatalog(ctx context.Context) *chatCatalog {
+func (s *Server) readCodeBuddyCatalog(ctx context.Context, account *string) *chatCatalog {
 	program, args, err := requireCodeBuddy()
 	if err != nil {
 		return nil
 	}
-	_, env, err := s.prepareAgentAccount("codebuddy", nil)
-	if err != nil {
+	id, env, err := s.prepareAgentAccount("codebuddy", account)
+	if err != nil || account != nil && id != *account {
 		return nil
 	}
 	return s.readACPModelCatalog(ctx, "codebuddy", program, append(args, "--acp"), env)

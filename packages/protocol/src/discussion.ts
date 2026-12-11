@@ -1,11 +1,13 @@
 import { z } from 'zod'
 import { AgentKind } from './agent'
+import { ChatImage, ChatPermissionMode } from './chat'
+import { MAX_CHAT_IMAGES } from './attachments'
 import { ModelProviderId } from './model-provider-id'
 import { MAX_TASK_REPOS } from './task'
 
-// A group chat: several agents, each in a conversation of its own that the list does not show,
-// discuss a topic in rounds. The first round they answer alone; in each after it every member reads
-// what the others said since and answers it; then the chair sums up. They read and never change.
+// Each member has a separate conversation with its own permissions. Member conversations are
+// hidden from the personal conversation list. In a roundtable, members answer independently
+// in the first round and read the others' answers in later rounds. The chair writes the summary.
 
 export const MIN_DISCUSSION_MEMBERS = 2
 export const MAX_DISCUSSION_MEMBERS = 5
@@ -37,6 +39,7 @@ export const DEFAULT_DISCUSSION_REQUIREMENTS = [
 
 export const DiscussionMemberFields = z.object({
   agent: AgentKind,
+  permissionMode: ChatPermissionMode.optional(),
   // Where this member's conversation runs; absent uses the agent's own account.
   modelProvider: ModelProviderId.optional(),
   model: z.string().trim().min(1).max(200).optional(),
@@ -60,6 +63,7 @@ export const DiscussionMember = DiscussionMemberFields.extend({
   effort: z.string().nullable(),
   role: z.string(),
   status: DiscussionMemberStatus.catch('idle'),
+  reconnectingPostId: z.string().uuid().optional(),
   // Its place in the order members joined, never given again, so its letter (A, B…) stays when one
   // before it leaves. Older cores leave it out: the place in the list stands in.
   position: z.number().int().nonnegative().optional()
@@ -79,10 +83,41 @@ export function memberLetter(discussion: Pick<Discussion, 'members' | 'formerMem
 export const DiscussionState = z.enum(['running', 'pausing', 'paused', 'done'])
 export type DiscussionState = z.infer<typeof DiscussionState>
 
+export const MAX_DISCUSSION_MATERIALS = 5
+export const MAX_DISCUSSION_MATERIAL_TEXT = 40000
+export const MAX_DISCUSSION_BACKGROUND = 8000
+
+const DiscussionMaterial = z.object({
+  name: z.string().trim().min(1).max(200),
+  path: z.string().min(1).max(4096).optional(),
+  text: z.string().min(1).max(MAX_DISCUSSION_MATERIAL_TEXT).optional()
+})
+const DiscussionMediaFields = z.object({
+  materials: z.array(DiscussionMaterial.pick({ name: true, path: true })).max(MAX_DISCUSSION_MATERIALS).optional(),
+  images: z.array(ChatImage).max(MAX_CHAT_IMAGES).optional()
+})
+export const DiscussionMedia = DiscussionMediaFields.extend({
+  materials: z.array(DiscussionMaterial.refine(({ path, text }) => Boolean(path) !== Boolean(text))).max(MAX_DISCUSSION_MATERIALS).optional()
+})
+export type DiscussionMedia = z.input<typeof DiscussionMedia>
+
+const DiscussionMeeting = DiscussionMedia.extend({
+  background: z.string().trim().max(MAX_DISCUSSION_BACKGROUND).optional(),
+  order: z.literal('sequential').optional(),
+  roundRecap: z.boolean().optional(),
+  consensus: z.object({ proposal: z.string().trim().min(1).max(2000), threshold: z.number().int().min(51).max(100) }).optional()
+})
+export type DiscussionMeetingInput = z.input<typeof DiscussionMeeting>
+export const DiscussionEndReason = z.enum(['manual', 'round-limit', 'positions-held', 'consensus', 'review-passed', 'revision-limit', 'report-complete'])
+export type DiscussionEndReason = z.infer<typeof DiscussionEndReason>
+
 export const Discussion = z.object({
   id: z.string().uuid(),
   title: z.string(),
   topic: z.string(),
+  meeting: DiscussionMeeting.extend({ materials: DiscussionMediaFields.shape.materials }).optional(),
+  roundRoster: z.array(z.string().uuid()).optional(),
+  endReason: DiscussionEndReason.optional().catch(undefined),
   format: DiscussionFormat.default('roundtable'),
   // Shared instructions for every turn; omitted by older cores, empty for no extra requirements.
   requirements: z.string().optional(),
@@ -114,7 +149,7 @@ export type Discussion = z.infer<typeof Discussion>
 
 // opening: a member's first, independent answer; rebuttal: its answer in a later round; reply: to
 // the user who named it; notice: helico's own line, as when a member's turn failed.
-export const DiscussionPostKind = z.enum(['opening', 'rebuttal', 'reply', 'summary', 'user', 'notice'])
+export const DiscussionPostKind = z.enum(['opening', 'rebuttal', 'reply', 'recap', 'summary', 'user', 'notice'])
 export type DiscussionPostKind = z.infer<typeof DiscussionPostKind>
 
 export const DiscussionPost = z.object({
@@ -128,6 +163,9 @@ export const DiscussionPost = z.object({
   text: z.string(),
   // The members a user's post names, who alone answer it.
   mentions: z.array(z.string().uuid()),
+  replyTo: z.string().uuid().optional(),
+  media: DiscussionMediaFields.optional(),
+  stance: z.enum(['agree', 'disagree', 'abstain']).optional(),
   // A user's post that moves the group on to a new topic, discussed from its own first round.
   topic: z.boolean().default(false),
   // A member's post is pending while its turn runs, failed when the turn did not complete.
@@ -147,6 +185,7 @@ export type DiscussionPost = z.infer<typeof DiscussionPost>
 
 export const DiscussionCreate = z.object({
   title: z.string().trim().max(200).optional(),
+  meeting: DiscussionMeeting.optional(),
   topic: z.string().trim().min(1).max(20000),
   requirements: z.string().trim().max(MAX_DISCUSSION_REQUIREMENTS).default(DEFAULT_DISCUSSION_REQUIREMENTS),
   projectPaths: z.array(z.string().trim().min(1)).max(MAX_TASK_REPOS),
@@ -229,6 +268,16 @@ export const DiscussionFormatAsk = z.object({
   agents: z.array(z.object({ agent: AgentKind, model: z.string().trim().min(1).max(200).optional() })).min(1).max(MAX_DISCUSSION_MEMBERS)
 })
 export type DiscussionFormatAsk = z.input<typeof DiscussionFormatAsk>
+
+// Recommendations describe seats only. Model, account and permission choices belong to the user.
+export const DiscussionRosterSuggestion = z.object({
+  members: z.array(DiscussionMemberFields.pick({ agent: true, name: true }).extend({
+    role: z.string().trim().min(1).max(2000)
+  })).min(MIN_DISCUSSION_MEMBERS).max(MAX_DISCUSSION_MEMBERS),
+  chair: z.number().int().nonnegative()
+}).refine(({ chair, members }) => chair < members.length)
+  .refine(({ members }) => new Set(members.map((seat) => seat.name.toLowerCase())).size === members.length)
+export type DiscussionRosterSuggestion = z.infer<typeof DiscussionRosterSuggestion>
 
 // Whether the user may name members to answer now. A reviewer or researcher answering midway would
 // see what the others wrote on their own, so names wait until nothing is out.

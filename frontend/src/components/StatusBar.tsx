@@ -1,5 +1,5 @@
 import { localized, t, tr } from '../i18n'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { projectGitHubURL } from '../desktop-bridge'
 import { openGuide, setAwakeMode, setSchedulesOpen, setSettingsOpen, setWorktreesOpen, toggleBrowserPanel, toggleGitPanel, toggleFilesPanel, togglePortsPanel, toggleTerminalPanel, useAwakeSupported, useFilesScope, useBrowserSupported, useCore, useSchedulesOpen, useSchedulesSupported, useWorktreesSupported, type ConnectionState } from '../core-store'
 import { ALL_TABS, useBrowserTabs } from '../browser-state'
@@ -9,7 +9,7 @@ import { useShortcutLabel } from '../keyboard-shortcuts'
 import { usePanelShortcut } from '../panel-shortcuts'
 import { BoltIcon, BookIcon, WorktreeIcon, ChatIcon, CheckIcon, ClockIcon, CoffeeIcon, FilesIcon, GearIcon, GitIcon, GlobeIcon, HelpIcon, MegaphoneIcon, PortsIcon, PulseIcon, TerminalIcon } from './icons'
 import { usePorts } from '../port-state'
-import { useFolderChanges } from './ConversationInspector'
+import { useGitChanges } from '../git-changes'
 import { openRuns } from '../schedules'
 import { Popover } from './Popover'
 import { UpdateButton } from './UpdateNotice'
@@ -147,20 +147,12 @@ function BrowserButton({ side }: { side?: TooltipSide }) {
   )
 }
 
-// A turn records many messages, each touching the conversation: counting waits for them to settle.
-const CHANGES_SETTLE_MS = 2000
-
 // The files the conversation the panel follows has changed and not committed, as its inspector
 // lists them; 0 without one. What the panel is most often opened to look at.
 function useUncommittedFiles(): number {
   const conversationId = useFilesScope()?.conversationId ?? null
   const updatedAt = useCore((s) => conversationId ? s.conversations[conversationId]?.updatedAt ?? 0 : 0)
-  const [settled, setSettled] = useState(updatedAt)
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(updatedAt), CHANGES_SETTLE_MS)
-    return () => clearTimeout(timer)
-  }, [updatedAt])
-  const changes = useFolderChanges(conversationId, settled, 0)
+  const changes = useGitChanges('conversation', conversationId, updatedAt)
   return changes?.reduce((sum, folder) => sum + folder.files.length, 0) ?? 0
 }
 

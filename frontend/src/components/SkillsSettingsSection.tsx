@@ -1,7 +1,7 @@
 import { t, tr } from '../i18n'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { AGENT_KINDS, agentDescriptor, knowledgeBaseSkillRefs, skillRepositoryUrl, type RecommendedSkillRepo, type SkillRepo, type SkillSearchResult } from '@helico/protocol'
-import { perform, useCore } from '../core-store'
+import { perform, setSettingsOpen, useCore } from '../core-store'
 import { agentLabel } from '../labels'
 import { Segmented, SettingsGroup } from './SettingsControls'
 import { SkillActivationDialog } from './SkillActivationDialog'
@@ -116,6 +116,8 @@ export function SkillsSettingsSection() {
   const searchSupported = useCore((s) => s.rpc?.features.includes('skills-search') ?? false)
   const managed = useCore((s) => s.rpc?.features.includes('skills-activation') ?? false)
   const localSupported = useCore((s) => s.rpc?.features.includes('skills-local') ?? false)
+  const imageSkill = useCore((s) => s.rpc?.features.includes('image-cli') ?? false)
+  const browserSkill = useCore((s) => s.rpc?.features.includes('browser-skill') ?? false)
   const base = useCore((s) => s.chatSettings?.knowledgeBase ?? null)
   const repos = useCore((s) => s.skillRepos)
   const [recommended, setRecommended] = useState<RecommendedSkillRepo[] | null>(null)
@@ -160,8 +162,18 @@ export function SkillsSettingsSection() {
   const discovery = activeSkillAddTab(tabs, addTab)
   const current = repos.find((repo) => repo.id === managing)
   const fallback = knowledgeBaseSkillRefs(base)
-  const installedLabel = repos.length > 0 ? t('SkillsSettingsSection.installed', { value1: repos.length }) : t('InstalledAgentsSettings.installed')
-  const visible = repos.filter((repo) => [repo.plugin?.name, repo.id, repo.url, ...repo.skills.flatMap((skill) => [skill.name, skill.description])].some((value) => value?.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase())))
+  const systemSkills = [
+    { name: 'helico-browser', title: t('BrowserSidePanel.browser'), available: browserSkill, description: t('SkillsSettingsSection.browserSkillDescription'), settings: 'browser' as const, action: t('SkillsSettingsSection.configureBrowserSkill') },
+    { name: 'helico-image', title: t('ImageGeneration.title'), available: imageSkill, description: t('SkillsSettingsSection.imageSkillDescription'), settings: 'image-generation' as const, action: t('SkillsSettingsSection.configureImageSkill') }
+  ].filter((skill) => skill.available)
+  const installedCount = repos.length + systemSkills.length
+  const installedLabel = installedCount > 0 ? t('SkillsSettingsSection.installed', { value1: installedCount }) : t('InstalledAgentsSettings.installed')
+  const needle = filter.trim().toLocaleLowerCase()
+  const matches = (value?: string) => value?.toLocaleLowerCase().includes(needle)
+  const systemSkillLabel = t('SkillsSettingsSection.systemSkill')
+  const visibleSystemSkills = systemSkills.filter((skill) => [skill.name, skill.title, skill.description, systemSkillLabel].some(matches))
+  const visible = repos.filter((repo) => [repo.plugin?.name, repo.id, repo.url, ...repo.skills.flatMap((skill) => [skill.name, skill.description])].some(matches))
+  const visibleCount = visible.length + visibleSystemSkills.length
   const tabOptions = tabs.map((value) => ({
     value,
     label: value === 'recommended' ? t('AgentPicker.recommended') : value === 'search' ? t('SkillsSettingsSection.searchTheSkillMarket') : t('SkillsSettingsSection.installFromAnotherRepository')
@@ -175,16 +187,25 @@ export function SkillsSettingsSection() {
       </div>
       <div hidden={active !== 'installed'}>
       <SettingsGroup>
-        {repos.length === 0 ? <SettingsEmptyState icon={<BoltIcon />} title={t('SkillsSettingsSection.emptyTitle')} actions={<button type="button" className="button primary" onClick={() => setTab('discover')}>{discoveryLabel}</button>}>
+        {installedCount === 0 ? <SettingsEmptyState icon={<BoltIcon />} title={t('SkillsSettingsSection.emptyTitle')} actions={<button type="button" className="button primary" onClick={() => setTab('discover')}>{discoveryLabel}</button>}>
           {t('SkillsSettingsSection.emptyHint')}
         </SettingsEmptyState> : (
           <>
           <div className="settings-list-toolbar"><input className="input" type="search" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t('SkillsSettingsSection.filterInstalled')} aria-label={t('SkillsSettingsSection.filterInstalled')} /></div>
-          {filter.trim() && <p className="settings-list-count" role="status">{t('SkillsSettingsSection.filteredCount', { count: visible.length, total: repos.length })}</p>}
+          {needle && <p className="settings-list-count" role="status">{t('SkillsSettingsSection.filteredCount', { count: visibleCount, total: installedCount })}</p>}
           <ul className="settings-project-list">
+            {visibleSystemSkills.map((skill) => <li key={skill.name} className="settings-skill-repo">
+              <div className="skill-library-overview">
+                <div className="settings-row-text">
+                  <div className="settings-entry-title"><strong>{skill.name}</strong><span className="settings-state-pill">{systemSkillLabel}</span></div>
+                  <p className="settings-row-description">{skill.description}</p>
+                </div>
+                <button type="button" className="button" onClick={() => setSettingsOpen(true, skill.settings)}>{skill.action}</button>
+              </div>
+            </li>)}
             {visible.map((repo) => <SkillRepoSettings key={repo.id} repo={repo} managed={managed} fallback={fallback} onConfigure={() => onManage(repo.id)} />)}
           </ul>
-          {visible.length === 0 && <div className="settings-filter-empty"><p>{t('SkillsSettingsSection.noMatchingSkillsFound')}</p><button type="button" className="button ghost" onClick={() => setFilter('')}>{t('SidebarSearch.clear')}</button></div>}
+          {visibleCount === 0 && <div className="settings-filter-empty"><p>{t('SkillsSettingsSection.noMatchingSkillsFound')}</p><button type="button" className="button ghost" onClick={() => setFilter('')}>{t('SidebarSearch.clear')}</button></div>}
           </>
         )}
       </SettingsGroup>

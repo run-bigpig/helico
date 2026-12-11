@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 	"helico/internal/protocol"
 	"helico/internal/store"
+	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 )
 
 const updatePollInterval = 15 * time.Minute

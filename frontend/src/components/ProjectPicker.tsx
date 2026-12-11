@@ -5,7 +5,7 @@ import { perform, useCore } from '../core-store'
 import { canPickFolder, pickFolder } from '../desktop-bridge'
 import { ContextMenu, MenuItem, menuPoint, type MenuPoint } from './ContextMenu'
 import { Popover } from './Popover'
-import { FolderIcon } from './icons'
+import { FolderIcon, PlusIcon } from './icons'
 import { ProjectIcon } from './ProjectIcon'
 import { projectName } from '../project-names'
 
@@ -128,7 +128,8 @@ export function ProjectPicker({
   locked = false,
   primaryLocked = false,
   maxProjects = MAX_TASK_REPOS,
-  compact = false
+  compact = false,
+  addLabel
 }: {
   projects: readonly ProjectEntry[]
   onChange: (paths: string[]) => void
@@ -136,6 +137,7 @@ export function ProjectPicker({
   primaryLocked?: boolean
   maxProjects?: number
   compact?: boolean
+  addLabel?: string
 }) {
   // Open menu → the recent projects it offers; null while closed.
   const [menu, setMenu] = useState<string[] | null>(null)
@@ -232,7 +234,7 @@ export function ProjectPicker({
             aria-expanded={menu !== null}
             onClick={() => (menu ? setMenu(null) : void open())}
           >
-            {compact && paths.length === 0 ? (
+            {addLabel ? <><PlusIcon />{addLabel}</> : compact && paths.length === 0 ? (
               <>{tr('ProjectPicker.noProject_1431', { value1: <FolderIcon /> })}</>
             ) : t('ProjectPicker.addProject_1432')}
           </button>

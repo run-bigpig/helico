@@ -9,10 +9,10 @@ import (
 	"log"
 	"time"
 
-	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 	"helico/internal/protocol"
 	"helico/internal/sources"
 	"helico/internal/store"
+	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 )
 
 type agentPluginTool struct {

@@ -92,6 +92,7 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
   menu: ReactNode
   inputProps: InputProps
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => boolean
+  openReference?: () => void
 } {
   const listId = useId()
   const { text } = value
@@ -325,5 +326,21 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
       ...(shown.length ? { 'aria-activedescendant': optionId(active) } : {})
     } : {})
   }
-  return { menu, inputProps, onKeyDown }
+  const openReference = () => {
+    const editor = input.current
+    if (!editor) return
+    const head = editor.state.selection.main.head
+    const queryAtCaret = mentionQuery(text, head)
+    setClosedAt(null)
+    if (queryAtCaret) {
+      setCaret(head)
+    } else {
+      // Add a fresh token at the end without replacing any existing message or reference.
+      const next = `${text}${text && !/\s$/.test(text) ? ' ' : ''}@`
+      placed.current = next.length
+      setText(next, next.length)
+    }
+    editor.focus()
+  }
+  return { menu, inputProps, onKeyDown, openReference: supported ? openReference : undefined }
 }

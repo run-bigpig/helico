@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 	"helico/internal/protocol"
 	"helico/internal/sources"
 	"helico/internal/store"
+	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 )
 
 func (s *Server) includeTaskSource(ctx context.Context, task protocol.Task, conversationID, prompt string) (string, []string, *store.SourceDelivery) {

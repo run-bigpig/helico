@@ -4,10 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
-	"net"
-	"net/http"
 	"sync"
 	"time"
 )
@@ -56,17 +53,6 @@ func Run(ctx context.Context, input io.Reader, output io.Writer) error {
 	if err != nil {
 		return err
 	}
-	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", config.Port))
-	if err != nil {
-		reason := "error"
-		if portInUse(err) {
-			reason = "port-in-use"
-		}
-		_ = emit(Event{Type: "failed", Reason: reason, Message: err.Error()})
-		return err
-	}
-	server := &http.Server{Handler: gateway, ReadHeaderTimeout: 5 * time.Second}
-	defer server.Close()
 	defer func() {
 		cancel()
 		// Serialize with admissions so no handler can add work after Wait starts.
@@ -79,20 +65,16 @@ func Run(ctx context.Context, input io.Reader, output io.Writer) error {
 		case <-time.After(2 * time.Second):
 		}
 	}()
-	if err := emit(Event{Type: "listening", Port: listener.Addr().(*net.TCPAddr).Port}); err != nil {
-		_ = listener.Close()
+	if err := emit(Event{Type: "started"}); err != nil {
 		return err
 	}
-	done := make(chan error, 1)
-	go func() { done <- server.Serve(listener) }()
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
-		case err := <-done:
-			return err
 		case command, open := <-commands:
 			if !open {
+				gateway.drainFeishuCommands()
 				return nil
 			}
 			gateway.Apply(command)

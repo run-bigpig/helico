@@ -51,9 +51,9 @@ func (s *Server) askQuick(ctx context.Context, agent, prompt string, picked *str
 	var catalog *chatCatalog
 	switch agent {
 	case "codex":
-		catalog = s.readCodexCatalog(ctx)
+		catalog = s.readCodexCatalog(ctx, nil)
 	case "claude":
-		catalog = s.readClaudeCatalog(ctx)
+		catalog = s.readClaudeCatalog(ctx, nil)
 	case "cursor":
 		catalog = s.readCursorCatalog(ctx)
 	default:

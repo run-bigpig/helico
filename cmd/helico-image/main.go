@@ -247,7 +247,7 @@ func saveImage(ctx context.Context, operation, prompt string, inputs []string, d
 			remaining -= int64(len(data))
 			images = append(images, data)
 		}
-		body, contentType, err = imagegen.EditBody(prompt, images, "", "")
+		body, contentType, err = imagegen.EditBody(prompt, images)
 		if err != nil {
 			return result{}, err
 		}

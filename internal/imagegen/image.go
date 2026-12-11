@@ -12,9 +12,7 @@ import (
 	_ "image/png"
 	"io"
 	"mime/multipart"
-	"net"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -46,14 +44,20 @@ type Info struct {
 }
 
 func Inspect(data []byte) (Info, error) {
+	_, info, err := decodeImage(data)
+	return info, err
+}
+
+func decodeImage(data []byte) (image.Image, Info, error) {
 	config, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || config.Width <= 0 || config.Height <= 0 || config.Height > MaxPixels || config.Width > MaxPixels/config.Height {
-		return Info{}, &Problem{"invalid-image", "expected a PNG, JPEG or WebP within the image pixel limit"}
+		return nil, Info{}, &Problem{"invalid-image", "expected a PNG, JPEG or WebP within the image pixel limit"}
 	}
-	if _, _, err := image.Decode(bytes.NewReader(data)); err != nil {
-		return Info{}, &Problem{"invalid-image", "the image is incomplete or invalid"}
+	pixels, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, Info{}, &Problem{"invalid-image", "the image is incomplete or invalid"}
 	}
-	return Info{"image/" + format, config.Width, config.Height}, nil
+	return pixels, Info{"image/" + format, config.Width, config.Height}, nil
 }
 
 func ReadLimit(r io.Reader, limit int64) ([]byte, error) {
@@ -116,24 +120,9 @@ func ReadEdit(r *http.Request) (string, [][]byte, error) {
 	return prompt, inputs, nil
 }
 
-func EditBody(prompt string, inputs [][]byte, model, format string) (io.Reader, string, error) {
+func EditBody(prompt string, inputs [][]byte) (io.Reader, string, error) {
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
-	field := "image"
-	if model != "" {
-		field = "image[]"
-		if err := writer.WriteField("model", model); err != nil {
-			return nil, "", err
-		}
-		if err := writer.WriteField("n", "1"); err != nil {
-			return nil, "", err
-		}
-	}
-	if format != "" {
-		if err := writer.WriteField("output_format", format); err != nil {
-			return nil, "", err
-		}
-	}
 	if err := writer.WriteField("prompt", prompt); err != nil {
 		return nil, "", err
 	}
@@ -147,7 +136,7 @@ func EditBody(prompt string, inputs [][]byte, model, format string) (io.Reader, 
 		if len(inputs) > 1 {
 			name = fmt.Sprintf("input-%d.%s", index+1, extension)
 		}
-		part, err := writer.CreateFormFile(field, name)
+		part, err := writer.CreateFormFile("image", name)
 		if err != nil {
 			return nil, "", err
 		}
@@ -166,35 +155,37 @@ type Provider struct {
 	Headers          map[string]string
 }
 
-var providerHTTP = &http.Client{CheckRedirect: rejectRedirect}
-var publicImageTransport = &http.Transport{DialContext: dialPublicImage}
-var publicImageHTTP = &http.Client{Transport: publicImageTransport, CheckRedirect: rejectRedirect}
+var providerHTTP = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+	return http.ErrUseLastResponse
+}}
 
-func rejectRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+type responseInput struct {
+	Type     string `json:"type"`
+	Text     string `json:"text,omitempty"`
+	ImageURL string `json:"image_url,omitempty"`
+}
 
 func (p Provider) Run(ctx context.Context, prompt string, inputs [][]byte, format string) ([]byte, Info, error) {
-	var body io.Reader
-	contentType := "application/json"
-	operation := "generations"
-	if len(inputs) == 0 {
-		fields := map[string]any{"model": p.Model, "prompt": prompt, "n": 1}
-		if format != "" {
-			fields["output_format"] = format
-		}
-		bodyJSON, err := json.Marshal(fields)
+	content := make([]responseInput, 1, len(inputs)+1)
+	content[0] = responseInput{Type: "input_text", Text: prompt}
+	for index, input := range inputs {
+		info, err := Inspect(input)
 		if err != nil {
-			return nil, Info{}, err
+			return nil, Info{}, &Problem{"invalid-image", fmt.Sprintf("input image %d: %s", index+1, err)}
 		}
-		body = bytes.NewReader(bodyJSON)
-	} else {
-		operation = "edits"
-		var err error
-		body, contentType, err = EditBody(prompt, inputs, p.Model, format)
-		if err != nil {
-			return nil, Info{}, err
-		}
+		content = append(content, responseInput{Type: "input_image", ImageURL: "data:" + info.MIME + ";base64," + base64.StdEncoding.EncodeToString(input)})
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(p.Base, "/")+"/images/"+operation, body)
+	body, err := json.Marshal(map[string]any{
+		"model": p.Model, "input": []map[string]any{{"role": "user", "content": content}}, "store": false,
+	})
+	if err != nil {
+		return nil, Info{}, err
+	}
+	address := strings.TrimRight(p.Base, "/")
+	if !strings.HasSuffix(address, "/responses") {
+		address += "/responses"
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, address, bytes.NewReader(body))
 	if err != nil {
 		return nil, Info{}, &Problem{"invalid-provider", "invalid image API address"}
 	}
@@ -202,7 +193,7 @@ func (p Provider) Run(ctx context.Context, prompt string, inputs [][]byte, forma
 		request.Header.Set(name, value)
 	}
 	request.Header.Set("Authorization", "Bearer "+p.Key)
-	request.Header.Set("Content-Type", contentType)
+	request.Header.Set("Content-Type", "application/json")
 	response, err := providerHTTP.Do(request)
 	if err != nil {
 		return nil, Info{}, &Problem{"upstream-outcome-unknown", "the image API did not confirm the result; check the provider before trying again"}
@@ -219,35 +210,49 @@ func (p Provider) Run(ctx context.Context, prompt string, inputs [][]byte, forma
 		return nil, Info{}, &Problem{"upstream-outcome-unknown", "the image API response was interrupted"}
 	}
 	var result struct {
-		Data []struct {
-			Base64 string `json:"b64_json"`
-			URL    string `json:"url"`
-		} `json:"data"`
-	}
-	if json.Unmarshal(raw, &result) != nil || len(result.Data) == 0 {
-		return nil, Info{}, &Problem{"invalid-response", "the image API did not return an image"}
-	}
-	entry := result.Data[0]
-	var data []byte
-	if entry.Base64 != "" {
-		if len(entry.Base64) > base64.StdEncoding.EncodedLen(MaxBytes) {
-			return nil, Info{}, &Problem{"image-too-large", "the provider image exceeds the byte limit"}
+		Status string
+		Output []struct {
+			Type, Status, Result string
+			Content              []struct {
+				Type, Text string
+				ImageURL   string `json:"image_url"`
+			}
 		}
-		data, err = base64.StdEncoding.DecodeString(entry.Base64)
-		if err != nil {
-			return nil, Info{}, &Problem{"invalid-response", "the image API returned invalid base64"}
+		Error *struct{ Message string }
+	}
+	if json.Unmarshal(raw, &result) != nil {
+		return nil, Info{}, &Problem{"upstream-outcome-unknown", "the image API did not return a valid Responses result"}
+	}
+	if result.Error != nil {
+		return nil, Info{}, &Problem{"upstream-rejected", "image API request failed" + providerErrorDetail(result.Error.Message, p.Key)}
+	}
+	if result.Status != "" && result.Status != "completed" {
+		return nil, Info{}, &Problem{"upstream-outcome-unknown", "the image API did not return a completed response"}
+	}
+	for _, item := range result.Output {
+		if item.Status != "" && item.Status != "completed" {
+			continue
 		}
-	} else {
-		data, err = fetchImage(ctx, request.URL, entry.URL)
-		if err != nil {
-			return nil, Info{}, err
+		if item.Type == "image_generation_call" && item.Result != "" {
+			return outputImage(item.Result, format)
+		}
+		if item.Type != "message" {
+			continue
+		}
+		for _, part := range item.Content {
+			var encoded string
+			switch part.Type {
+			case "output_text":
+				encoded = inlineImage(part.Text)
+			case "output_image":
+				encoded = inlineImage(part.ImageURL)
+			}
+			if encoded != "" {
+				return outputImage(encoded, format)
+			}
 		}
 	}
-	if len(data) > MaxBytes {
-		return nil, Info{}, &Problem{"image-too-large", "the provider image exceeds the byte limit"}
-	}
-	info, err := Inspect(data)
-	return data, info, err
+	return nil, Info{}, &Problem{"invalid-response", "the Responses API did not return a generated image"}
 }
 
 func providerProblem(response *http.Response, key string) *Problem {
@@ -265,71 +270,19 @@ func providerProblem(response *http.Response, key string) *Problem {
 	body, _ := ReadLimit(response.Body, 16<<10)
 	var reply struct{ Error struct{ Message string } }
 	_ = json.Unmarshal(body, &reply)
-	message := strings.Join(strings.Fields(strings.ReplaceAll(reply.Error.Message, key, "[redacted]")), " ")
+	return &Problem{code, fmt.Sprintf("image API HTTP %d%s", response.StatusCode, providerErrorDetail(reply.Error.Message, key))}
+}
+
+func providerErrorDetail(message, key string) string {
+	if key != "" {
+		message = strings.ReplaceAll(message, key, "[redacted]")
+	}
+	message = strings.Join(strings.Fields(message), " ")
 	if chars := []rune(message); len(chars) > 240 {
 		message = string(chars[:240]) + "…"
 	}
-	if message != "" {
-		message = " — " + message
+	if message == "" {
+		return ""
 	}
-	return &Problem{code, fmt.Sprintf("image API HTTP %d%s", response.StatusCode, message)}
-}
-
-func fetchImage(ctx context.Context, origin *url.URL, address string) ([]byte, error) {
-	failed := &Problem{"image-download-failed", "the provider returned an unavailable or invalid image download URL"}
-	link, err := url.Parse(address)
-	if err != nil || address == "" || link.User != nil {
-		return nil, failed
-	}
-	link = origin.ResolveReference(link)
-	sameOrigin := strings.EqualFold(origin.Host, link.Host) && origin.Scheme == link.Scheme
-	client := publicImageHTTP
-	switch {
-	case sameOrigin:
-		client = providerHTTP
-	case link.Scheme != "https":
-		return nil, failed
-	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, link.String(), nil)
-	if err != nil {
-		return nil, failed
-	}
-	response, err := client.Do(request)
-	if err != nil {
-		return nil, failed
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return nil, failed
-	}
-	data, err := ReadLimit(response.Body, MaxBytes)
-	if _, ok := errors.AsType[*Problem](err); ok {
-		return nil, err
-	}
-	if err != nil {
-		return nil, failed
-	}
-	return data, nil
-}
-
-func dialPublicImage(ctx context.Context, network, address string) (net.Conn, error) {
-	host, port, err := net.SplitHostPort(address)
-	if err != nil {
-		return nil, err
-	}
-	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-	if err != nil {
-		return nil, err
-	}
-	dialer := net.Dialer{}
-	for _, ip := range ips {
-		if !ip.IP.IsGlobalUnicast() || ip.IP.IsPrivate() || ip.IP.IsLoopback() ||
-			(ip.IP.To4() != nil && ip.IP.To4()[0] == 100 && ip.IP.To4()[1]&0xc0 == 64) {
-			continue
-		}
-		if connection, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port)); err == nil {
-			return connection, nil
-		}
-	}
-	return nil, errors.New("no reachable public image download address")
+	return " — " + message
 }

@@ -1,6 +1,6 @@
 import { ChatItem } from '../chat'
 import { createRpcClient, type RpcClient } from '../client'
-import { MOBILE_PROTOCOL_VERSION, MobileControl, mobilePrologue, type MobileHello, type MobileOpening } from '../mobile'
+import { MOBILE_PROTOCOL_VERSION, MobileControl, mobilePrologue, type MobileHello, type MobileOpening, type MobilePairingProgress } from '../mobile'
 import { MobileLink, pairingConfirmationCode } from './link'
 import { NoiseError, NoiseHandshake, type NoiseKeyPair } from './noise'
 
@@ -25,14 +25,16 @@ export type MobileConnectOptions = {
   computerKey: Uint8Array
   pairing?: { id: string; psk: Uint8Array }
   hello: MobileHello
-  // Pairing only: the code to show while the user confirms on the computer.
+  // Older clients display the handshake code on both screens.
   onPairingCode?: (code: string) => void
+  onPairingProgress?: (progress: MobilePairingProgress, submit?: (code: string) => void) => void
   // What a chat item this app cannot read becomes, rather than vanishing from the conversation.
   unsupportedItemText?: string
   connectTimeoutMs?: number
   // How long a pairing waits for the user's answer on the computer.
   confirmTimeoutMs?: number
   WebSocketImpl?: typeof WebSocket
+  signal?: AbortSignal
 }
 
 export class MobileConnectError extends Error {
@@ -140,6 +142,7 @@ function firstOpen(urls: readonly string[], options: MobileConnectOptions): Prom
     let done = false
     const finish = (winner: Opened | null) => {
       done = true
+      options.signal?.removeEventListener('abort', abort)
       timers.forEach(clearTimeout)
       for (const socket of trying) {
         if (socket === winner?.socket) continue
@@ -148,6 +151,7 @@ function firstOpen(urls: readonly string[], options: MobileConnectOptions): Prom
       }
       resolve(winner)
     }
+    const abort = () => finish(null)
     const start = () => {
       if (done) return
       const url = urls[next++]
@@ -172,7 +176,11 @@ function firstOpen(urls: readonly string[], options: MobileConnectOptions): Prom
       }
       timers.add(setTimeout(start, HEAD_START_MS))
     }
-    start()
+    if (options.signal?.aborted) abort()
+    else {
+      options.signal?.addEventListener('abort', abort, { once: true })
+      start()
+    }
   })
 }
 
@@ -214,7 +222,10 @@ async function secure({ url, socket }: Opened, options: MobileConnectOptions): P
   }
   const timeout = options.connectTimeoutMs ?? 5000
 
+  const abort = () => socket.close()
+  options.signal?.addEventListener('abort', abort, { once: true })
   try {
+    options.signal?.throwIfAborted()
     // Gone again while the others were being closed.
     if (socket.readyState !== OPEN) throw new MobileConnectError(`cannot reach ${url}`, 'unreachable')
     const opening: MobileOpening = { helico: 'mobile', v: MOBILE_PROTOCOL_VERSION, mode: options.mode, ...(options.pairing ? { pairing: options.pairing.id } : {}) }
@@ -229,21 +240,47 @@ async function secure({ url, socket }: Opened, options: MobileConnectOptions): P
     socket.send(new Uint8Array(handshake.writeMessage()))
     handshake.readMessage(binary(await incoming.next(timeout)))
     if (!sameKey(handshake.remoteStatic, options.computerKey)) throw new MobileConnectError('this is not the paired computer', 'wrong-computer')
-    socket.send(new Uint8Array(handshake.writeMessage(new TextEncoder().encode(JSON.stringify(options.hello)))))
+    const codeEntry = options.mode === 'pair' && options.onPairingProgress
+    const hello = codeEntry ? { ...options.hello, pairingCodeEntry: true } : options.hello
+    socket.send(new Uint8Array(handshake.writeMessage(new TextEncoder().encode(JSON.stringify(hello)))))
     const secured = new MobileLink({ send: (data) => socket.send(new Uint8Array(data)), close: () => socket.close() }, handshake.split())
     link = secured
-    if (options.mode === 'pair') options.onPairingCode?.(pairingConfirmationCode(handshake.handshakeHash))
+    if (options.mode === 'pair' && !codeEntry) options.onPairingCode?.(pairingConfirmationCode(handshake.handshakeHash))
 
     const waitFor = options.mode === 'pair' ? options.confirmTimeoutMs ?? 180_000 : timeout
     let welcome: MobileWelcome | null = null
+    let submitted = false
+    let verified = false
     while (!welcome) {
       const text = secured.receive(binary(await incoming.next(waitFor)))
       if (text === null) continue
       const control = MobileControl.safeParse(JSON.parse(text).mobile)
       if (!control.success) throw new MobileConnectError('unexpected message before welcome', 'protocol')
-      if (control.data.type === 'welcome') welcome = control.data
-      else if (control.data.type === 'pairing' && control.data.state === 'rejected') throw new MobileConnectError(control.data.reason, 'rejected')
-      else if (control.data.type === 'closing') throw new MobileConnectError(control.data.reason, control.data.reason === 'revoked' ? 'rejected' : 'unreachable')
+      const message = control.data
+      if (message.type === 'welcome') {
+        if (codeEntry && !verified) throw new MobileConnectError('desktop-update-required', 'rejected')
+        welcome = message
+      } else if (message.type === 'pairing') {
+        if (message.state === 'rejected') throw new MobileConnectError(message.reason, 'rejected')
+        if (!codeEntry) continue
+        if (message.state === 'confirming') throw new MobileConnectError('desktop-update-required', 'rejected')
+        if (message.state === 'verified') {
+          if (!submitted) throw new MobileConnectError('unexpected pairing verification', 'protocol')
+          verified = true
+          codeEntry(message)
+        } else {
+          submitted = false
+          codeEntry(message, (code) => {
+            if (submitted || !/^\d{6}$/.test(code) || socket.readyState !== OPEN || options.signal?.aborted) {
+              throw new MobileConnectError('pairing-code-unavailable', 'protocol')
+            }
+            secured.send(JSON.stringify({ mobile: { type: 'pairing-code', code } }))
+            submitted = true
+          })
+        }
+      } else if (message.type === 'closing') {
+        throw new MobileConnectError(message.reason, message.reason === 'revoked' ? 'rejected' : 'unreachable')
+      }
     }
 
     const placeholder = options.unsupportedItemText ?? 'Open this on the computer to see it.'
@@ -273,6 +310,8 @@ async function secure({ url, socket }: Opened, options: MobileConnectOptions): P
     if (error instanceof MobileConnectError) throw error
     if (error instanceof NoiseError) throw new MobileConnectError(error.message, 'protocol')
     throw error
+  } finally {
+    options.signal?.removeEventListener('abort', abort)
   }
 }
 
@@ -283,6 +322,7 @@ export async function connectMobile(options: MobileConnectOptions): Promise<Mobi
   let last: unknown = new MobileConnectError('no address to try', 'unreachable')
   while (left.length > 0) {
     const opened = await firstOpen(left, options)
+    if (!opened) options.signal?.throwIfAborted()
     if (!opened) {
       last = new MobileConnectError(`cannot reach ${left.join(', ')}`, 'unreachable')
       break
@@ -291,6 +331,7 @@ export async function connectMobile(options: MobileConnectOptions): Promise<Mobi
     try {
       return await secure(opened, options)
     } catch (error) {
+      options.signal?.throwIfAborted()
       last = error
       if (error instanceof MobileConnectError && (error.reason === 'rejected' || error.reason === 'wrong-computer')) throw error
     }

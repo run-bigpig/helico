@@ -120,9 +120,9 @@ func (s *Server) handoffOptions(ctx context.Context, conversation store.Conversa
 		if provider != nil {
 			catalog = &chatCatalog{Models: provider.route.catalog(input.Agent)}
 		} else if input.Agent == "claude" {
-			catalog = s.readClaudeCatalog(ctx)
+			catalog = s.readClaudeCatalog(ctx, nil)
 		} else {
-			catalog = s.readCodexCatalog(ctx)
+			catalog = s.readCodexCatalog(ctx, nil)
 		}
 		var choices []chatModel
 		if catalog != nil {

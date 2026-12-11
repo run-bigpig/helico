@@ -7,7 +7,6 @@ import { z } from 'zod'
 // Between the phone and the gateway, apart from PROTOCOL_VERSION: a phone app lags behind the
 // core it talks to, so this only changes for what an older phone cannot read.
 export const MOBILE_PROTOCOL_VERSION = 1
-export const MOBILE_DEFAULT_PORT = 7820
 
 // view reads; operate drives conversations as the desktop does, widening permissions included.
 export const MobileAccess = z.enum(['view', 'operate'])
@@ -24,109 +23,58 @@ export const MobileDevice = z.object({
   access: MobileAccess,
   pairedAt: z.number(),
   lastSeenAt: z.number().nullable(),
-  online: z.boolean()
+  online: z.boolean(),
+  source: z.literal('feishu').optional()
 })
 export type MobileDevice = z.infer<typeof MobileDevice>
 
 // A pairing the desktop opened: its QR code until a phone completes the handshake, then the
-// phone's name and the code both sides show, until the user answers.
+// phone's name and the code the user enters on the phone before desk approval.
 export const MobilePairing = z.object({
   id: z.string(),
   uri: z.string(),
   expiresAt: z.number(),
-  request: z.object({ name: z.string(), platform: MobilePlatform, code: z.string() }).nullable()
+  request: z.object({
+    name: z.string(),
+    platform: MobilePlatform,
+    code: z.string(),
+    verified: z.boolean().default(false)
+  }).nullable()
 })
 export type MobilePairing = z.infer<typeof MobilePairing>
 
 export const MobileGatewayState = z.enum(['off', 'starting', 'running', 'failed'])
 export type MobileGatewayState = z.infer<typeof MobileGatewayState>
 
-// helico's own bridge on the user's server (docs/MOBILE.md): this computer keeps a connection open
-// to it, and phones reach the computer through it with what the gateway already encrypts.
-export const MobileBridgeState = z.enum(['off', 'connecting', 'connected', 'failed'])
-export type MobileBridgeState = z.infer<typeof MobileBridgeState>
-export const MobileBridge = z.object({
-  // host:port, as the user gave it.
-  address: z.string(),
-  state: MobileBridgeState,
-  error: z.string().nullable()
-})
-export type MobileBridge = z.infer<typeof MobileBridge>
-
-// Relaying through the user's own server over WireGuard (docs/MOBILE.md): core runs wireproxy, a
-// WireGuard client without a network interface, and phones reach this computer at `address`.
-export const MobileRelayState = z.enum(['off', 'downloading', 'waiting', 'connected', 'failed'])
-export type MobileRelayState = z.infer<typeof MobileRelayState>
-export const MobileRelay = z.object({
-  server: z.string(),
-  // The server's WireGuard port, UDP.
-  port: z.number().int(),
-  address: z.string(),
-  state: MobileRelayState,
-  // Why it failed: unsupported-platform, download-failed, or the program's own words.
-  error: z.string().nullable(),
-  // When this computer last completed a handshake with the server.
-  handshakeAt: z.number().nullable(),
-  // The server's bandwidth in Mbit/s, which the tunnel is shaped just under; null for none.
-  bandwidth: z.number().nullable().optional()
-})
-export type MobileRelay = z.infer<typeof MobileRelay>
+const RemoteServiceState = z.enum(['off', 'connecting', 'connected', 'failed'])
 
 export const MobileStatus = z.object({
   enabled: z.boolean(),
-  port: z.number().int(),
   state: MobileGatewayState,
   error: z.string().nullable(),
-  // Where a phone can reach this computer: private addresses, then Tailscale's name if any, then
-  // the user's own.
-  addresses: z.array(z.string()),
   pairing: MobilePairing.nullable(),
   devices: z.array(MobileDevice),
-  // An ntfy-style address the gateway posts short notices to; null for none.
   pushUrl: z.string().nullable(),
-  // Addresses the user added, which a tunnel or their own server forwards to the port. Absent
-  // from a core that predates them.
-  extraHosts: z.array(z.string()).optional(),
-  // The relay through the user's own server; null when not set up, absent from an older core.
-  relay: MobileRelay.nullable().optional(),
-  // The bridge, likewise.
-  bridge: MobileBridge.nullable().optional()
+  feishu: z.object({
+    url: z.string(),
+    state: RemoteServiceState,
+    error: z.string().nullable(),
+    enrolled: z.boolean()
+  }).nullable()
 })
 export type MobileStatus = z.infer<typeof MobileStatus>
 
-export const MobilePort = z.number().int().min(1024).max(65535)
 export const MobilePushUrl = z.string().trim().url().max(500).refine((url) => /^https?:\/\//i.test(url), 'http or https only')
 
-// A host the phone joins with the computer's port: a name or an IPv4 address, or an IPv6 one with
-// at least two colons, so that `1.2.3.4:7820` or `host:7820` is not taken for one.
-const HOST_NAME = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i
-const IPV6 = /^[0-9a-f]*:[0-9a-f]*:[0-9a-f:.]*$/i
-export const MobileExtraHost = z.string().trim().refine((host) => HOST_NAME.test(host) || IPV6.test(host), 'a host name or an IP address, without a port')
-export const MOBILE_EXTRA_HOSTS_MAX = 8
-
-export const MOBILE_BRIDGE_DEFAULT_PORT = 7830
-// A bridge's host, with its port when not the default.
-export const MobileBridgeAddress = z.string().trim().refine((address) => {
-  const match = /^(.+?)(?::(\d{1,5}))?$/.exec(address)
-  const host = match?.[1] ?? ''
-  const port = match?.[2] === undefined ? MOBILE_BRIDGE_DEFAULT_PORT : Number(match[2])
-  return MobileExtraHost.safeParse(host).success && !host.includes(':') && port >= 1 && port <= 65535
-}, 'a host name or an IPv4 address, with :port if not 7830')
-
-export const MOBILE_RELAY_DEFAULT_PORT = 51820
-export const MobileRelayServer = z.object({
-  server: MobileExtraHost,
-  port: z.number().int().min(1).max(65535),
-  bandwidth: z.number().positive().max(100_000).nullable().optional()
-})
-// What only the desktop's setup shows, never sent with the status: both carry a private key.
-export const MobileRelaySetup = z.object({
-  // Pasted into a root shell on the server: installs WireGuard and the tunnel's two peers.
-  serverScript: z.string(),
-  // What the WireGuard app on the phone imports, as a QR code.
-  phoneConfig: z.string()
-})
-export type MobileRelaySetup = z.infer<typeof MobileRelaySetup>
+export function isMobileRelayURL(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'wss:' && !!url.hostname && !url.username && !url.password &&
+      !value.includes('?') && !value.includes('#') && /^\/v1\/phone\/[A-Za-z0-9_-]{22}$/.test(url.pathname)
+  } catch {
+    return false
+  }
+}
 
 // What the QR code carries. psk is the one-time pairing secret; key the computer's public key,
 // which the phone pins from then on. Binary fields are base64url.
@@ -138,8 +86,8 @@ export const MobilePairingCode = z.object({
   psk: z.string(),
   port: z.number().int(),
   hosts: z.array(z.string()).max(16),
-  // Full ws:// URLs through a bridge, tried beside the hosts. Absent from an older computer.
-  bridges: z.array(z.string()).max(4).optional()
+  // Port and hosts are retained for older App builds. Only WSS relay addresses are used.
+  bridges: z.array(z.string()).max(4).default([])
 })
 export type MobilePairingCode = z.infer<typeof MobilePairingCode>
 
@@ -178,7 +126,8 @@ export function decodePairingCode(text: string): MobilePairingCode | null {
 export const MobileHello = z.object({
   name: z.string().trim().min(1).max(100).catch('Phone'),
   platform: MobilePlatform,
-  app: z.string().max(50).catch('')
+  app: z.string().max(50).catch(''),
+  pairingCodeEntry: z.literal(true).optional()
 })
 export type MobileHello = z.infer<typeof MobileHello>
 
@@ -196,8 +145,18 @@ export function mobilePrologue(opening: MobileOpening): Uint8Array {
   return new TextEncoder().encode(`helico-mobile/${opening.v}/${opening.mode}/${opening.pairing ?? ''}`)
 }
 
+const PairingCodePrompt = z.object({
+  type: z.literal('pairing'),
+  state: z.enum(['enter-code', 'incorrect-code']),
+  attemptsLeft: z.number().int().min(1).max(3)
+})
+const PairingCodeVerified = z.object({ type: z.literal('pairing'), state: z.literal('verified') })
+export type MobilePairingProgress = z.infer<typeof PairingCodePrompt> | z.infer<typeof PairingCodeVerified>
+
 // The gateway's own messages inside the encrypted link, apart from JSON-RPC frames.
 export const MobileControl = z.union([
+  PairingCodePrompt,
+  PairingCodeVerified,
   z.object({ type: z.literal('pairing'), state: z.literal('confirming'), code: z.string() }),
   z.object({ type: z.literal('pairing'), state: z.literal('rejected'), reason: z.string() }),
   z.object({
@@ -208,9 +167,6 @@ export const MobileControl = z.union([
     serverVersion: z.string(),
     features: z.array(z.string()),
     home: z.object({ path: z.string(), windows: z.boolean() }).optional(),
-    // Where the computer can be reached now, for the phone to keep: its addresses change.
-    hosts: z.array(z.string()).max(16).optional(),
-    // The bridges the computer is reachable through now; a phone keeps no others.
     bridges: z.array(z.string()).max(4).optional()
   }),
   z.object({ type: z.literal('closing'), reason: z.enum(['revoked', 'shutdown', 'replaced', 'error']).catch('error') })

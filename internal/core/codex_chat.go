@@ -13,6 +13,8 @@ import (
 	"helico/internal/agents/claude"
 	"helico/internal/agents/codex"
 	"helico/internal/agents/jsonrpc"
+	"helico/internal/attachments"
+	"helico/internal/protocol"
 )
 
 func encodeJSON(value any) json.RawMessage {
@@ -85,52 +87,53 @@ type chatMessage struct {
 }
 
 type chatDriver struct {
-	defaultModel    *accounts.ModelBinding
-	agent           string
-	handoff         *chatRecord
-	resumeHistory   string
-	claude          *claudeChat
-	acp             *acpChat
-	zcode           *zcodeChat
-	pi              *piChat
-	locked          bool
-	offeredModes    []string
-	planning        bool
-	stageID         string
-	threadID        string
-	turnID          string
-	turnRef         string
-	lastTurn        string
-	codexLimit      *string
-	lastActive      int64
-	firstRecordAt   int64
-	codexMetering   codexTurnUsage
-	codexBackground codexBackground
-	assistant       string
-	turns           int
-	model           string
-	effort          string
-	permission      string
-	modelList       json.RawMessage
-	providerModels  []chatModel
-	knowledge       *knowledgeBase
-	configModel     string
-	optionChanges   map[string]string
-	queue           []chatQueued
-	queueVersion    int
-	steering        map[string]chatQueued
-	steers          int
-	requests        map[string]string
-	pending         map[string]chatApproval
-	dshPlanReplies  map[string]string
-	dshModeControl  bool
-	dshGrants       map[string]dshGrant
-	automatic       map[string]jsonrpc.Frame
-	cwd             string
-	references      []string
-	items           map[string]chatItem
-	order           []string
-	messages        []chatMessage
+	defaultModel      *accounts.ModelBinding
+	agent             string
+	handoff           *chatRecord
+	resumeHistory     string
+	claude            *claudeChat
+	acp               *acpChat
+	zcode             *zcodeChat
+	pi                *piChat
+	locked            bool
+	offeredModes      []string
+	planning          bool
+	stageID           string
+	threadID          string
+	turnID            string
+	turnRef           string
+	lastTurn          string
+	codexLimit        *string
+	codexReconnecting bool
+	lastActive        int64
+	firstRecordAt     int64
+	codexMetering     codexTurnUsage
+	codexBackground   codexBackground
+	assistant         string
+	turns             int
+	model             string
+	effort            string
+	permission        string
+	modelList         json.RawMessage
+	providerModels    []chatModel
+	knowledge         *knowledgeBase
+	configModel       string
+	optionChanges     map[string]string
+	queue             []chatQueued
+	queueVersion      int
+	steering          map[string]chatQueued
+	steers            int
+	requests          map[string]string
+	pending           map[string]chatApproval
+	dshPlanReplies    map[string]string
+	dshModeControl    bool
+	dshGrants         map[string]dshGrant
+	automatic         map[string]jsonrpc.Frame
+	cwd               string
+	references        []string
+	items             map[string]chatItem
+	order             []string
+	messages          []chatMessage
 }
 
 func newCodexChat(stageID string) *chatDriver {
@@ -265,6 +268,11 @@ func (c *chatDriver) finishTurn(event codex.Event, status string, failure *strin
 	}
 	result := []chatItem{}
 	for _, item := range c.page() {
+		if c.agent == "codex" && item["kind"] == "tool" && item["status"] == "running" && item["display"] != nil {
+			updated := maps.Clone(item)
+			updated["status"] = "interrupted"
+			result = append(result, c.put(item["id"].(string), at, updated))
+		}
 		if item["streaming"] == true {
 			updated := chatItem{"kind": item["kind"], "text": item["text"], "streaming": false}
 			result = append(result, c.put(item["id"].(string), at, updated))
@@ -311,6 +319,7 @@ func (c *chatDriver) finishTurn(event codex.Event, status string, failure *strin
 		result = append(result, c.put("limit:"+c.turnRef, at, chatItem{"kind": "usageLimit", "message": message, "resetsAt": nil}))
 	}
 	c.codexLimit = nil
+	c.codexReconnecting = false
 	c.turnRef, c.turnID, c.assistant = "", "", ""
 	c.lastTurn = status
 	if c.agent == "codex" && status == "completed" {
@@ -565,7 +574,11 @@ func (c *chatDriver) apply(record chatRecord) (items []chatItem) {
 	if record.Dir == "out" {
 		if frame.Method == "" && id != "" {
 			delete(c.automatic, id)
-			var answer struct{ Decision json.RawMessage }
+			var answer struct {
+				Decision json.RawMessage
+				Action   string
+				Meta     struct{ Persist string } `json:"_meta"`
+			}
 			if json.Unmarshal(frame.Result, &answer) == nil {
 				resolution := "denied"
 				switch jsonrpc.ID(answer.Decision) {
@@ -573,6 +586,12 @@ func (c *chatDriver) apply(record chatRecord) (items []chatItem) {
 					resolution = "allowed"
 				case "acceptForSession":
 					resolution = "allowedForSession"
+				}
+				if answer.Action == "accept" {
+					resolution = "allowed"
+					if answer.Meta.Persist == "session" {
+						resolution = "allowedForSession"
+					}
 				}
 				if item := c.resolveApproval(id, resolution, record.At); item != nil {
 					return []chatItem{item}
@@ -768,6 +787,16 @@ func (c *chatDriver) applyTurnMode(mode string, at int64) []chatItem {
 }
 
 func (c *chatDriver) applyEvent(frame jsonrpc.Frame, event codex.Event, at int64) chatItem {
+	if c.agent == "codex" && c.turnRef != "" &&
+		event.TurnID != "" && event.TurnID == c.turnID {
+		switch frame.Method {
+		case "error":
+			c.codexReconnecting = event.RetryingResponseStream()
+		case "item/started", "item/completed", "item/agentMessage/delta",
+			"item/reasoning/summaryTextDelta", "item/reasoning/textDelta":
+			c.codexReconnecting = false
+		}
+	}
 	switch frame.Method {
 	case "thread/started":
 		if c.threadID == "" {
@@ -793,6 +822,13 @@ func (c *chatDriver) applyEvent(frame jsonrpc.Frame, event codex.Event, at int64
 	case "item/commandExecution/requestApproval", "item/fileChange/requestApproval":
 		if len(frame.ID) != 0 {
 			return c.approval(frame, event, at)
+		}
+	case "mcpServer/elicitation/request":
+		if len(frame.ID) != 0 {
+			if event.IsToolApproval() {
+				return c.codexMCPApproval(frame.ID, event.MCPConfirmation, at)
+			}
+			c.automatic[jsonrpc.ID(frame.ID)] = jsonrpc.Frame{ID: frame.ID, Error: &jsonrpc.Error{Code: -32601, Message: "unsupported MCP elicitation form"}}
 		}
 	case "serverRequest/resolved":
 		id := jsonrpc.ID(event.RequestID)
@@ -828,6 +864,18 @@ func (c *chatDriver) providerItem(complete bool, event codex.Event, at int64) ch
 			}
 			return c.put("m:"+item.ID, at, chatItem{"kind": "assistant", "text": item.Text, "streaming": false})
 		}
+	case "mcpToolCall":
+		fields := codexMCPTool(item.Server, item.Tool, item.Arguments, item.Result.Content, codex.ToolStatus(complete, item.Status, nil))
+		if item.Error != nil {
+			fields["status"], fields["output"] = "failed", protocol.ClipText(item.Error.Message, 20_000)
+		}
+		if item.Server == "helico" && item.Tool == "browser_screenshot" {
+			var result struct{ Image chatImage }
+			if json.Unmarshal(item.Result.StructuredContent, &result) == nil && attachments.ID.MatchString(result.Image.ID) && result.Image.Width > 0 && result.Image.Height > 0 {
+				fields["images"] = []chatImage{result.Image}
+			}
+		}
+		return c.put("t:"+item.ID, at, fields)
 	case "commandExecution":
 		id := "t:" + item.ID
 		if item.ProcessID != "" {
@@ -925,11 +973,42 @@ func (c *chatDriver) approval(frame jsonrpc.Frame, event codex.Event, at int64) 
 		}
 		c.automatic[id] = jsonrpc.Frame{ID: frame.ID, Result: encodeJSON(map[string]string{"decision": "decline"})}
 	} else {
+		for key, decision := range decisions {
+			decisions[key] = encodeJSON(map[string]json.RawMessage{"decision": decision})
+		}
 		c.pending[id] = chatApproval{ID: frame.ID, Decisions: decisions}
 	}
 	return c.put("a:"+id, at, chatItem{
 		"kind": "approval", "requestId": id, "tool": tool, "title": title, "detail": detail,
 		"toolItemId": toolID, "decisions": offered, "reason": event.Reason, "resolution": resolution,
+	})
+}
+
+func (c *chatDriver) codexMCPApproval(rawID json.RawMessage, request codex.MCPConfirmation, at int64) chatItem {
+	id := jsonrpc.ID(rawID)
+	name := request.ServerName + "." + request.Meta.Tool
+	offered := []string{"allow", "deny"}
+	if slices.Contains(request.Meta.Persist, "session") {
+		offered = []string{"allow", "allowForSession", "deny"}
+	}
+	var resolution *string
+	if c.locked {
+		resolution = optionalText("denied")
+		c.automatic[id] = jsonrpc.Frame{ID: rawID, Result: encodeJSON(codex.MCPApprovalResponse("deny"))}
+	} else {
+		replies := make(map[string]json.RawMessage, len(offered))
+		for _, decision := range offered {
+			replies[decision] = encodeJSON(codex.MCPApprovalResponse(decision))
+		}
+		c.pending[id] = chatApproval{ID: rawID, Decisions: replies}
+	}
+	detail := request.Message
+	if len(request.Meta.Params) != 0 && string(request.Meta.Params) != "null" {
+		detail += "\n" + string(request.Meta.Params)
+	}
+	return c.put("a:"+id, at, chatItem{
+		"kind": "approval", "requestId": id, "tool": name, "title": name, "detail": protocol.ClipText(detail, 4000),
+		"toolItemId": nil, "decisions": offered, "resolution": resolution,
 	})
 }
 

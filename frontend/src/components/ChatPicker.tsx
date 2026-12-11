@@ -2,7 +2,7 @@ import { t } from '../i18n'
 import type { ChatModel } from '@helico/protocol'
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ContextMenu, type MenuPoint } from './ContextMenu'
-import { CheckIcon, ChevronDownIcon, SearchIcon, SlidersIcon } from './icons'
+import { BoltIcon, CheckIcon, ChevronDownIcon, SearchIcon, SlidersIcon } from './icons'
 import { ReasoningEffortSlider } from './ReasoningEffortSlider'
 import './model-picker.css'
 
@@ -34,7 +34,7 @@ function PickerShell({ label, spoken, tone, disabled, title, align, placement = 
   // large, and as wide as its form, for a labelled field in a dialog or editor.
   size?: PickerSize
   menuMinWidth?: number
-  appearance?: 'model'
+  appearance?: 'model' | 'effort'
   // A toolbar button showing only the value's icon, named by its tooltip.
   iconOnly?: boolean
   value: ReactNode
@@ -72,7 +72,7 @@ function PickerShell({ label, spoken, tone, disabled, title, align, placement = 
         {iconOnly ? value : <><span className="chat-picker-value">{value}</span><ChevronDownIcon /></>}
       </button>
       {at && (
-        <ContextMenu at={at} align={align} above={placement === 'above'} trigger={button.current} className={appearance === 'model' ? 'model-picker-menu' : undefined} width={size === 'field' && button.current ? Math.min(Math.max(menuMinWidth, button.current.getBoundingClientRect().width), document.documentElement.clientWidth - 16) : undefined} label={label} onClose={close}>
+        <ContextMenu at={at} align={align} above={placement === 'above'} trigger={button.current} className={appearance ? `${appearance}-picker-menu` : undefined} width={size === 'field' && button.current ? Math.min(Math.max(menuMinWidth, button.current.getBoundingClientRect().width), document.documentElement.clientWidth - 16) : undefined} label={label} onClose={close}>
           {children(close)}
         </ContextMenu>
       )}
@@ -280,7 +280,7 @@ function ModelChoices({ models, value, onSelect }: {
 // The model and how hard it thinks, as one button: "Opus 5.5 · 高". Its menu lists the models
 // first, then the picked one's effort slider pinned to its foot, so a long list cannot scroll
 // them away. Picking a model that has efforts keeps the menu open for them.
-export function ChatModelPicker({ models, model, effort, onModel, onEffort, disabled = false, title, align = 'end', placement, size }: {
+export function ChatModelPicker({ models, model, effort, onModel, onEffort, disabled = false, title, align = 'end', placement, size, separateEffort = false }: {
   models: readonly ModelOption[]
   model: string | null
   effort: string | null
@@ -291,6 +291,7 @@ export function ChatModelPicker({ models, model, effort, onModel, onEffort, disa
   align?: 'start' | 'end'
   placement?: 'above' | 'below'
   size?: PickerSize
+  separateEffort?: boolean
 }) {
   // A switch a running agent has yet to confirm: its efforts show, but wait for it.
   const [picked, setPicked] = useState<string | null>(null)
@@ -333,30 +334,38 @@ export function ChatModelPicker({ models, model, effort, onModel, onEffort, disa
   const efforts = shown?.efforts ?? []
   const currentModel = models.find((each) => each.value === model)
   const modelLabel = currentModel?.triggerLabel ?? currentModel?.label ?? t('ChatPicker.defaultModel')
-  const effortLabel = models.find((each) => each.value === model)?.efforts.find((each) => each.value === currentEffort)?.label ?? null
+  const effortLabel = currentModel?.efforts.find((each) => each.value === currentEffort)?.label ?? null
+  const effortTitle = t('ChatPicker.reasoningEffort_373')
+  const shownEffort = effortLabel ?? t('ChatPicker.defaultEffort')
   const forget = useCallback(() => setPicked(null), [])
-  return (
+  return <>
+    {separateEffort && efforts.length > 0 && (
+      <PickerShell label={effortTitle} spoken={`${effortTitle}：${shownEffort}`} title={`${effortTitle}：${shownEffort}`} disabled={disabled} align="start" placement={placement} appearance="effort"
+        value={<><span className="chat-picker-icon" aria-hidden="true"><BoltIcon /></span>{shownEffort}</>}>
+        {() => <ReasoningEffortSlider key={shown?.value} options={efforts} value={currentEffort} pending={false} onChange={chooseEffort} />}
+      </PickerShell>
+    )}
     <PickerShell
-      label={t('ChatPicker.modelAndReasoningEffort')}
-      spoken={t('ChatPicker.model', { modelLabel: modelLabel, value2: effortLabel ? t('ChatPicker.reasoningEffort', { effortLabel: effortLabel }) : '' })}
+      label={t(separateEffort ? 'AgentModelPicker.model' : 'ChatPicker.modelAndReasoningEffort')}
+      spoken={t('ChatPicker.model', { modelLabel, value2: !separateEffort && effortLabel ? t('ChatPicker.reasoningEffort', { effortLabel }) : '' })}
       disabled={disabled}
-      title={title ?? `${modelLabel}${effortLabel ? ` · ${effortLabel}` : ''}`}
+      title={title ?? `${modelLabel}${!separateEffort && effortLabel ? ` · ${effortLabel}` : ''}`}
       align={align}
       placement={placement}
       size={size}
       appearance="model"
       menuMinWidth={360}
-      value={<><span className="model-picker-name">{modelLabel}</span>{effortLabel && <span className="model-picker-effort"><SlidersIcon /><span>{effortLabel}</span></span>}</>}
+      value={<><span className="model-picker-name">{modelLabel}</span>{!separateEffort && effortLabel && <span className="model-picker-effort"><SlidersIcon /><span>{effortLabel}</span></span>}</>}
       onClose={forget}
     >
       {(close) => (
         <>
           <ModelChoices models={models} value={switching ?? model} onSelect={(option) => {
-            if (option.efforts.length === 0) close(true)
+            if (separateEffort || option.efforts.length === 0) close(true)
             else setPicked(option.value)
             if (option.value !== model) onModel(option.value)
           }} />
-          {efforts.length > 0 && (
+          {!separateEffort && efforts.length > 0 && (
             <div className="chat-picker-efforts">
               <ReasoningEffortSlider key={shown?.value} options={efforts} value={switching === null ? currentEffort : null} pending={switching !== null} onChange={chooseEffort} />
             </div>
@@ -364,5 +373,5 @@ export function ChatModelPicker({ models, model, effort, onModel, onEffort, disa
         </>
       )}
     </PickerShell>
-  )
+  </>
 }

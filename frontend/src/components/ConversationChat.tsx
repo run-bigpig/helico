@@ -796,13 +796,27 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
   // The browser's live view opens beside the conversation when the agent first uses it, once per
   // conversation; a call still running keeps old history from opening it on a revisit.
   const browserCall = useMemo(() => firstBrowserCall(items), [items, getLocale()])
-  const shownBrowser = useRef<string | null>(null)
+  const shownBrowser = useRef<{ conversationId: string; tabId?: string } | null>(null)
   const showBrowser = shown.showBrowser
   useEffect(() => {
-    if (!browserCall || shownBrowser.current === conversation.id || !shouldOpenBrowser()) return
-    shownBrowser.current = conversation.id
+    if (!rpc) return
+    return rpc.on('browser.agentActivity', ({ conversationId, tabId }) => {
+      if (conversationId !== id || !shouldOpenBrowser()) return
+      const previous = shownBrowser.current
+      if (previous?.conversationId === id) {
+        // Once the host identifies the first page, finish selecting it if the panel is still open.
+        const state = useCore.getState()
+        if (previous.tabId || (!state.browserPanelOpen && !state.panelWindows.includes('browser'))) return
+      }
+      shownBrowser.current = { conversationId: id, tabId }
+      showBrowser(tabId)
+    })
+  }, [rpc, id, showBrowser])
+  useEffect(() => {
+    if (!browserCall || shownBrowser.current?.conversationId === id || !shouldOpenBrowser()) return
+    shownBrowser.current = { conversationId: id }
     showBrowser()
-  }, [browserCall, conversation.id, showBrowser])
+  }, [browserCall, id, showBrowser])
 
   // The working line comes and goes with the turn, below the entries: pinned to the end, the list
   // follows it too, or the line (and the relay's dot that runs to it) sits just under the edge.
@@ -1011,7 +1025,7 @@ export function ConversationChat({ conversation, surface, onHandoff, variant = '
       </div>
       {working && flowMessage && variant !== 'compact' && <ChatTurnFlow key={`${id}:${flowMessage.id}`} layer={flowLayer} messageId={flowMessage.id} />}
       <ProjectRunNotice conversationId={conversation.id} />
-      <ChatDock compact={variant === 'compact'} conversation={conversation} state={state} pending={pending} tools={tools} finishedCalls={finishedCalls} onPrevious={previous} sent={sent} onJump={jump} waiting={<DelegationRequests conversation={conversation} />} />
+      <ChatDock compact={variant === 'compact'} conversation={conversation} state={state} stageAccount={conversation.sessionId ? stages.findLast((stage) => stage.sessionId === conversation.sessionId)?.account : null} pending={pending} tools={tools} finishedCalls={finishedCalls} onPrevious={previous} sent={sent} onJump={jump} waiting={<DelegationRequests conversation={conversation} />} />
       {variant !== 'compact' && <SelectionComment
         conversationId={id}
         container={list}

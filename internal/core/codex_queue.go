@@ -241,7 +241,11 @@ func (s *Server) pumpChatQueue(ctx context.Context, conn *daemon.Client, stage *
 		if err != nil {
 			return err
 		}
-		return s.sendReferencedTurn(ctx, conn, stage, conversation, entry.Text, entry.Ref, entry.References, ids...)
+		err = s.sendReferencedTurn(ctx, conn, stage, conversation, entry.Text, entry.Ref, entry.References, ids...)
+		if len(ids) != 0 && strings.HasPrefix(entry.Ref, discussionRefPrefix) && discussionMaterialFallback(err) && ctx.Err() == nil {
+			return s.sendReferencedTurn(ctx, conn, stage, conversation, entry.Text+discussionImageFallbackNote, entry.Ref, entry.References)
+		}
+		return err
 	}
 }
 

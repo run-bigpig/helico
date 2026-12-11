@@ -33,7 +33,7 @@ func discussionOtherMembers(d store.Discussion) []store.DiscussionMember {
 func discussionRoundAnswers(posts []store.DiscussionPost, round int) map[string]store.DiscussionPost {
 	answers := make(map[string]store.DiscussionPost)
 	for _, post := range posts {
-		if post.Round == round && post.MemberID != nil && derefText(post.Stage) != "final" {
+		if post.Round == round && post.MemberID != nil && post.Stage != nil && derefText(post.Stage) != "final" {
 			answers[*post.MemberID] = post
 		}
 	}
@@ -115,9 +115,15 @@ func (s *Server) finishReview(ctx context.Context, d store.Discussion, posts []s
 		}) {
 			verdict = "change"
 		}
+		reason := "revision-limit"
+		if derefText(d.Step) == "summary" {
+			reason = "manual"
+		} else if verdict == "pass" {
+			reason = "review-passed"
+		}
 		post, err := s.db.FinishDiscussionDraft(ctx, store.DiscussionPost{ID: uuid.NewString(), DiscussionID: d.ID, Round: d.Round,
 			Kind: "summary", MemberID: &d.ChairID, Text: draft.Text, State: "done", Stage: new("final"), Version: &version, Verdict: &verdict,
-			Mentions: json.RawMessage("[]")})
+			Mentions: json.RawMessage("[]")}, reason)
 		if err != nil {
 			return err
 		}
@@ -170,8 +176,15 @@ func (s *Server) advanceResearch(ctx context.Context, d store.Discussion, posts 
 			return post.Round == d.Round && derefText(post.Stage) == "final" && derefText(post.MemberID) == d.ChairID && post.State == "done"
 		})
 		if report {
-			d.Step = new("summary")
-			return false, s.setDiscussionState(ctx, d, "done", "")
+			reason := "report-complete"
+			if derefText(d.Step) == "summary" {
+				reason = "manual"
+			}
+			if err := s.db.FinishDiscussionReport(ctx, d.ID, reason); err != nil {
+				return false, err
+			}
+			_, err := s.announceDiscussion(ctx, d.ID)
+			return false, err
 		}
 		if retry {
 			return true, s.dispatchDiscussionFormat(ctx, d, d.Round, chair, posts)
@@ -263,11 +276,9 @@ func (s *Server) dispatchDiscussionFormat(ctx context.Context, d store.Discussio
 		case "split", "research", "draft":
 			visible = slices.DeleteFunc(visible, func(entry store.DiscussionPost) bool { return entry.Kind != "user" })
 		}
-		introduced := slices.ContainsFunc(history, func(entry store.DiscussionPost) bool {
-			return derefText(entry.MemberID) == member.ID && entry.State == "done"
-		})
-		text := discussionFormatTurnPrompt(d, member, post, visible, assignments[member.ID], !introduced)
-		batch = append(batch, discussionDispatch{member, post, text, visible})
+		first := !discussionHasResponded(member, history)
+		text := discussionFormatTurnPrompt(d, member, post, visible, assignments[member.ID], first)
+		batch = append(batch, discussionDispatch{member: member, post: post, text: text, visible: visible, images: discussionImages(d, first, visible)})
 	}
 	return s.dispatchDiscussionPosts(ctx, d, step, round, batch)
 }

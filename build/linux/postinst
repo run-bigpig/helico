@@ -21,6 +21,7 @@ if [ ! -d "$release" ]; then
   tar --extract --file="$archive" --directory="$stage/payload" --no-same-owner
   test -x "$stage/payload/helico"
   test -x "$stage/payload/helico-core"
+  test -x "$stage/payload/helico-gateway"
   test -x "$stage/payload/helico-image"
   mv -T "$stage/payload" "$release"
 fi

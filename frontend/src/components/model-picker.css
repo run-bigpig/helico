@@ -116,6 +116,12 @@
 }
 .model-picker-menu .chat-picker-efforts .chat-picker-heading { padding-bottom: 8px; }
 .model-picker-menu .chat-picker-heading > svg { width: 13px; height: 13px; }
+.menu.effort-picker-menu {
+  width: min(300px, calc(100vw - 16px));
+  min-width: 0;
+  padding: 10px;
+  border-radius: var(--radius-lg);
+}
 @media (prefers-reduced-motion: reduce) {
   .chat-picker[data-appearance='model'],
   .chat-picker[data-appearance='model'] > svg,

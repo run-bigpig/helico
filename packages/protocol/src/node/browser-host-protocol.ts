@@ -36,6 +36,7 @@ export const browserHostMethods = {
   'tabs.list': { params: z.object({}), result: z.object({ tabs: z.array(HostTab) }) },
   // Without a conversation, the tab is the user's own. A viewport holds the tab at that size.
   'tabs.open': { params: z.object({ conversationId: z.string().uuid().optional(), url: BrowserUrl.optional(), viewport: BrowserViewport.nullable().optional() }), result: NavigationResult },
+  'tabs.activate': { params: TabRef.extend({ conversationId: z.string().uuid() }), result: HostTab },
   'tabs.close': { params: TabRef, result: Ok },
   'tabs.closeAll': { params: z.object({ conversationId: z.string().uuid() }), result: Ok },
   'tabs.share': { params: TabRef.extend({ conversationId: z.string().uuid().nullable() }), result: HostTab },

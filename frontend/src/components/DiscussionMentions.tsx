@@ -49,6 +49,7 @@ export function useDiscussionMentionMenu({ text, setText, members, input }: {
   inputProps: InputProps
   onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => boolean
   track: (element: HTMLTextAreaElement) => void
+  insert: () => void
 } {
   const listId = useId()
   const [caret, setCaret] = useState(0)
@@ -62,6 +63,16 @@ export function useDiscussionMentionMenu({ text, setText, members, input }: {
   useEffect(() => setHighlight(0), [query])
 
   const track = (element: HTMLTextAreaElement) => setCaret(element.selectionStart)
+  const insert = () => {
+    const next = mentionQuery(text, text.length) ? text : `${text}${text && !/\s$/.test(text) ? ' ' : ''}@`
+    setText(next)
+    setClosedAt(null)
+    setCaret(next.length)
+    requestAnimationFrame(() => {
+      input.current?.focus()
+      input.current?.setSelectionRange(next.length, next.length)
+    })
+  }
   const pick = (choice: Choice) => {
     if (!found) return
     const inserted = `@${choice === EVERYONE ? t('discussions.everyone').toLowerCase() : choice.name} `
@@ -119,5 +130,5 @@ export function useDiscussionMentionMenu({ text, setText, members, input }: {
     'aria-activedescendant': open ? optionId(active) : undefined,
     onSelect: (event) => track(event.currentTarget)
   }
-  return { menu, inputProps, onKeyDown, track }
+  return { menu, inputProps, onKeyDown, track, insert }
 }

@@ -3,8 +3,6 @@ package core
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -18,7 +16,6 @@ import (
 )
 
 const maxGitChangeOutput = 16 << 20
-const maxGitPatchChars = 256 << 10
 
 type changedFile struct {
 	Path      string  `json:"path"`
@@ -71,7 +68,7 @@ func (s *Server) taskChangesCall(ctx context.Context, id, method string, raw map
 	return s.gitInspection(ctx, "task:"+task.ID+":"+strconv.FormatInt(task.UpdatedAt, 10), func(ctx context.Context) (any, error) {
 		repos := make([]taskRepoChanges, 0, len(task.Repos))
 		for _, repo := range task.Repos {
-			changes, _, err := inspectTaskRepo(ctx, repo, false)
+			changes, err := inspectTaskRepo(ctx, repo)
 			if err != nil {
 				return nil, err
 			}
@@ -91,12 +88,27 @@ func (s *Server) gitInspection(ctx context.Context, key string, read func(contex
 	}
 }
 
-func inspectTaskRepo(ctx context.Context, repo protocol.TaskRepo, diffOnly bool) (taskRepoChanges, string, error) {
+func inspectTaskRepo(ctx context.Context, repo protocol.TaskRepo) (taskRepoChanges, error) {
 	changes := taskRepoChanges{Path: repo.Path, Branch: repo.Branch, Commits: []changeCommit{}, Files: []changedFile{}}
 	if repo.WorktreePath == nil {
-		return changes, "", nil
+		return changes, nil
 	}
 	root := *repo.WorktreePath
+	base := taskDiffBase(ctx, repo, root)
+	if base == "" {
+		return changes, ctx.Err()
+	}
+	changes.Base = optionalText(base[:7])
+	commits, err := gitCommitsSince(ctx, root, base)
+	if err != nil {
+		return changes, err
+	}
+	changes.Commits = commits
+	changes.Files, err = gitChangedFiles(ctx, root, base)
+	return changes, err
+}
+
+func taskDiffBase(ctx context.Context, repo protocol.TaskRepo, root string) string {
 	var recorded struct{ Commit string }
 	_ = json.Unmarshal(repo.Start, &recorded)
 	start := recorded.Commit
@@ -109,28 +121,17 @@ func inspectTaskRepo(ctx context.Context, repo protocol.TaskRepo, diffOnly bool)
 	}
 	if start == "" {
 		start = git.Commit(ctx, repo.Path, "HEAD")
+	} else if !gitFullSHA.MatchString(start) {
+		start = git.Commit(ctx, root, start)
 	}
-	var base string
-	if start != "" {
-		commit := git.Commit(ctx, root, start)
-		if commit != "" {
-			base = git.Read(ctx, root, "merge-base", commit, "HEAD")
-		}
+	if start == "" {
+		return ""
 	}
+	base := git.Read(ctx, root, "merge-base", start, "HEAD")
 	if len(base) < 7 {
-		return changes, "", ctx.Err()
+		return ""
 	}
-	changes.Base = optionalText(base[:7])
-	if !diffOnly {
-		commits, err := gitCommitsSince(ctx, root, base)
-		if err != nil {
-			return changes, base, err
-		}
-		changes.Commits = commits
-	}
-	files, err := gitChangedFiles(ctx, root, base)
-	changes.Files = files
-	return changes, base, err
+	return base
 }
 
 func gitCommitsSince(ctx context.Context, root, base string) ([]changeCommit, error) {
@@ -191,6 +192,9 @@ func parseGitChangedFiles(changes string) []changedFile {
 		}
 		files = append(files, file)
 	}
+	if len(paths) <= 1 {
+		return files
+	}
 	counts := gitLineCounts(paths)
 	for index := range files {
 		lines := counts[files[index].Path]
@@ -224,29 +228,16 @@ func gitLineCounts(fields []string) map[string][2]*int {
 }
 
 func diffTaskFile(ctx context.Context, repo protocol.TaskRepo, file string) (fileDiff, error) {
-	changes, base, err := inspectTaskRepo(ctx, repo, true)
-	if err != nil {
-		return fileDiff{}, err
-	}
-	if repo.WorktreePath != nil && base != "" {
+	if repo.WorktreePath != nil {
 		root := *repo.WorktreePath
-		if change, ok := findChangedFile(root, changes.Files, file); ok {
-			return gitFileDiff(ctx, root, base, change)
+		if base := taskDiffBase(ctx, repo, root); base != "" {
+			return readGitFileDiff(ctx, root, base, "", file)
+		}
+		if err := ctx.Err(); err != nil {
+			return fileDiff{}, err
 		}
 	}
 	return fileDiff{}, protocol.Reject("file-not-changed", file+" is not among the task's changes")
-}
-
-func findChangedFile(root string, files []changedFile, name string) (changedFile, bool) {
-	if filepath.IsAbs(name) {
-		name = pathRelativeToCheckout(root, name)
-	}
-	for _, change := range files {
-		if change.Path == name {
-			return change, true
-		}
-	}
-	return changedFile{}, false
 }
 
 func pathRelativeToCheckout(root, file string) string {
@@ -271,40 +262,4 @@ func pathRelativeToCheckout(root, file string) string {
 			return ""
 		}
 	}
-}
-
-func gitFileDiff(ctx context.Context, root, base string, file changedFile) (fileDiff, error) {
-	args := []string{"diff", "--no-ext-diff", "--no-textconv", "--no-color"}
-	untracked := file.Kind == "untracked"
-	if untracked {
-		args = append(args, "--no-index", "--", "/dev/null")
-	} else {
-		args = append(args, "-M", base, "--")
-		if file.OldPath != nil {
-			args = append(args, *file.OldPath)
-		}
-	}
-	patch, err := git.ReadOutput(ctx, root, maxGitChangeOutput, append(args, file.Path)...)
-	switch status, exited := errors.AsType[*exec.ExitError](err); {
-	case err == nil || errors.Is(err, git.ErrOutputLimit):
-	case untracked && patch != "" && exited && status.ExitCode() == 1:
-		// git diff --no-index reports differences with exit code 1.
-	default:
-		return fileDiff{}, err
-	}
-	return limitGitPatch(patch), nil
-}
-
-func limitGitPatch(patch string) fileDiff {
-	chars := 0
-	for offset, value := range patch {
-		chars++
-		if value > '\uFFFF' {
-			chars++
-		}
-		if chars > maxGitPatchChars {
-			return fileDiff{Diff: patch[:offset], Truncated: true}
-		}
-	}
-	return fileDiff{Diff: patch}
 }

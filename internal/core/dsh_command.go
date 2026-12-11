@@ -62,7 +62,7 @@ func (s *Server) authorizeDSHJobControl(ctx context.Context, c *client) error {
 }
 
 func dshCommandsReadOnly(conversation store.Conversation, stage *chatSession) bool {
-	return conversation.PlanOnly || conversation.WorkspaceReadOnly || conversation.DiscussionID != nil ||
+	return conversation.PlanOnly || conversation.WorkspaceReadOnly || discussionModeRestrictsTools(conversation) ||
 		!stage.chat.dshModeControl || stage.chat.permission == "plan" || stage.chat.permission == "readOnly"
 }
 

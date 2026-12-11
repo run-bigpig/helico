@@ -167,7 +167,10 @@ export function describeBrowserPage(tab: Pick<BrowserTab, 'id' | 'url' | 'title'
 
 const PAGE_HEAD = /^(?:(.*) — )?(\S+)\n标签页 ([0-9a-f-]{36})(?:\n|$)/
 export function parseBrowserPage(text: string): Pick<BrowserTab, 'id' | 'url' | 'title'> | null {
-  const match = PAGE_HEAD.exec(text)
+  const page = text.replace(/^(?:\[图片\]\r?\n)?(?:截图已保存。\r?\n|当前标签页：)?/, '')
+  const fields = /^标签页：([0-9a-f-]{36})\r?\n标题：([^\n]*)\r?\n网址：(\S+)(?:\s|$)/.exec(page)
+  if (fields?.[1] && fields[3]) return { id: fields[1], title: fields[2]?.trimEnd() ?? '', url: fields[3] }
+  const match = PAGE_HEAD.exec(page)
   return match ? { title: match[1] ?? '', url: match[2] ?? '', id: match[3] ?? '' } : null
 }
 

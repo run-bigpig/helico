@@ -25,20 +25,20 @@ export function useWritingCommit(target: GitTarget): boolean {
 
 // The message the target's agent writes for its changes, on the model the user picked for small jobs
 // or else its cheapest; null once perform has shown why not.
-export async function writeCommitMessage(target: GitTarget): Promise<string | null> {
+export async function writeCommitMessage(target: GitTarget, stagedOnly = false): Promise<string | null> {
   const agent = agentOf(useCore.getState(), target)
   const model = agent ? usePreferences.getState().quickModels[agent] : undefined
-  const written = await perform((rpc) => rpc.call('git.commitMessage', { ...target, ...(model ? { model } : {}) }))
+  const written = await perform((rpc) => rpc.call('git.commitMessage', { ...target, ...(model ? { model } : {}), ...(stagedOnly ? { stagedOnly } : {}) }))
   return written?.message ?? null
 }
 
 // A commit the user left the message of to the agent: written, then committed with it as is.
-export async function commitWithWrittenMessage<T>(target: GitTarget, commit: (message: string) => Promise<T | null>): Promise<{ message: string; result: T } | null> {
+export async function commitWithWrittenMessage<T>(target: GitTarget, commit: (message: string) => Promise<T | null>, stagedOnly = false): Promise<{ message: string; result: T } | null> {
   const key = keyOf(target)
   if (useWriting.getState()[key]) return null
   useWriting.setState({ [key]: true })
   try {
-    const message = await writeCommitMessage(target)
+    const message = await writeCommitMessage(target, stagedOnly)
     const result = message === null ? null : await commit(message)
     return message !== null && result !== null ? { message, result } : null
   } finally {

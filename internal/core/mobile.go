@@ -8,14 +8,11 @@ import (
 	"fmt"
 	"log"
 	"net"
-	"net/netip"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
-	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 	"unicode/utf16"
@@ -32,34 +29,31 @@ import (
 var gatewayRestartDelays = []time.Duration{time.Second, 5 * time.Second, 30 * time.Second, time.Minute}
 
 type mobileService struct {
-	server    *Server
-	binary    string
-	coreURL   string
-	token     string
-	name      string
-	available bool
+	server *Server
+	binary string
+	name   string
 
-	mu          sync.Mutex
-	settings    store.MobileSettings
-	state       string
-	failure     *string
-	key         noise.DHKey
-	hosts       []string
-	child       *gateway.Child
-	restart     *time.Timer
-	attempts    int
-	pairing     *mobilePairing
-	online      map[string]int
-	seen        map[string]mobileConversationState
-	pushed      map[mobilePushKey]time.Time
-	bridge      *gateway.BridgeConfig
-	bridgeState string
-	bridgeError *string
-	relay       *gateway.RelayConfig
-	relayID     string
-	relayState  string
-	relayError  *string
-	handshakeAt *int64
+	mu                   sync.Mutex
+	endpoint             *http.Server
+	settings             store.MobileSettings
+	state                string
+	failure              *string
+	key                  noise.DHKey
+	child                *gateway.Child
+	restart              *time.Timer
+	attempts             int
+	pairing              *mobilePairing
+	online               map[string]int
+	seen                 map[string]mobileConversationState
+	pushed               map[mobilePushKey]time.Time
+	tasks                map[string]protocol.TaskStatus
+	alerts               []gateway.FeishuNotification
+	remote               *gateway.RemoteConfig
+	remoteState          string
+	remoteError          *string
+	remoteEnrolled       bool
+	remoteRemoving       bool
+	feishuRecipientCount int
 }
 
 type mobilePairing struct {
@@ -74,49 +68,147 @@ type mobilePairingRequest struct {
 	Name      string `json:"name"`
 	Platform  string `json:"platform"`
 	Code      string `json:"code"`
+	Verified  bool   `json:"verified"`
 	publicKey string
 }
 
 type mobileStatusDevice struct {
 	store.MobileDevice
-	Online bool `json:"online"`
+	Online bool   `json:"online"`
+	Source string `json:"source,omitempty"`
 }
 
 type mobileStatus struct {
 	store.MobileSettings
-	State     string               `json:"state"`
-	Error     *string              `json:"error"`
-	Addresses []string             `json:"addresses"`
-	Pairing   *mobilePairing       `json:"pairing"`
-	Devices   []mobileStatusDevice `json:"devices"`
-	Bridge    *mobileBridgeStatus  `json:"bridge"`
-	Relay     *mobileRelayStatus   `json:"relay"`
+	State   string               `json:"state"`
+	Error   *string              `json:"error"`
+	Pairing *mobilePairing       `json:"pairing"`
+	Devices []mobileStatusDevice `json:"devices"`
+	Feishu  *mobileRemoteStatus  `json:"feishu"`
 }
 
 func (s *Server) StartMobile(endpoint protocol.CoreEndpoint, binary string) error {
-	// Phone connectivity is intentionally unavailable in the current Helico desktop
-	// release. Keep the legacy implementation isolated so no gateway process can be
-	// started accidentally by a caller that still knows this historical hook.
-	return protocol.Reject("mobile-unavailable", "phone connectivity is deferred")
+	if endpoint.Token == "" || endpoint.Token != s.token || binary == "" {
+		return protocol.Reject("mobile-unavailable", "the remote access companion is unavailable")
+	}
+	info, err := os.Stat(binary)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || !filepath.IsAbs(binary) {
+		return protocol.Reject("mobile-unavailable", "the remote access companion path is invalid")
+	}
+	settings, err := s.db.MobileSettings(s.ctx)
+	if err != nil {
+		return err
+	}
+	settings.Enabled = settings.Enabled && settings.RemoteAccessOptIn
+	name, _ := os.Hostname()
+	if name == "" {
+		name = "Helico"
+	}
+	service := &mobileService{server: s, binary: binary, name: name, settings: settings, state: "off",
+		remoteState: "off",
+		online:      make(map[string]int), seen: make(map[string]mobileConversationState), pushed: make(map[mobilePushKey]time.Time),
+		tasks: make(map[string]protocol.TaskStatus)}
+	if tasks, err := s.db.Tasks(s.ctx, ""); err == nil {
+		for _, task := range tasks {
+			service.tasks[task.ID] = task.Status
+		}
+	}
+	service.loadRemoteConfig()
+	service.settings.Enabled = service.settings.Enabled && service.remote != nil
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	if !s.mobile.CompareAndSwap(nil, service) {
+		return protocol.Reject("mobile-unavailable", "remote access is already configured")
+	}
+	if service.settings.Enabled {
+		service.launchLocked()
+	}
+	return nil
+}
+
+func (service *mobileService) startEndpointLocked() (*http.Server, string, error) {
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return nil, "", err
+	}
+	token := base64.RawURLEncoding.EncodeToString(randBytes(32))
+	server := &http.Server{ReadHeaderTimeout: 5 * time.Second}
+	server.Handler = http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		host, _, _ := net.SplitHostPort(request.RemoteAddr)
+		if host != "127.0.0.1" || request.URL.Path != "/remote-gateway" || !validRPCToken(request, token) {
+			http.Error(writer, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+		service.server.serveRPC(writer, request, service, server)
+	})
+	go func() { _ = server.Serve(listener) }()
+	return server, "ws://" + listener.Addr().String() + "/remote-gateway?token=" + token, nil
+}
+
+func randBytes(size int) []byte {
+	data := make([]byte, size)
+	_, _ = rand.Read(data)
+	return data
+}
+
+func (service *mobileService) stopEndpointLocked() {
+	if service.endpoint != nil {
+		_ = service.endpoint.Close()
+		service.endpoint = nil
+	}
+	service.cancelSessionsLocked(func(*mobileIdentity) bool { return true })
+}
+
+func (service *mobileService) cancelSessionsLocked(match func(*mobileIdentity) bool) {
+	service.server.clientsMu.Lock()
+	defer service.server.clientsMu.Unlock()
+	for client := range service.server.clients {
+		if !client.gateway {
+			continue
+		}
+		if match(client.mobileID.Load()) {
+			client.cancel()
+		}
+	}
+}
+
+func (service *mobileService) invalidateMobileDeviceLocked(id string) {
+	service.server.clientsMu.Lock()
+	defer service.server.clientsMu.Unlock()
+	for client := range service.server.clients {
+		if identity := client.mobileID.Load(); identity != nil && identity.DeviceID == id {
+			client.mobileBlocked.Store(true)
+			time.AfterFunc(time.Second, client.cancel)
+		}
+	}
 }
 
 func (service *mobileService) statusLocked() (mobileStatus, error) {
 	devices, err := service.server.db.MobileDevices(service.server.ctx)
 	status := mobileStatus{MobileSettings: service.settings, State: service.state, Error: service.failure,
-		Addresses: service.addressesLocked(), Devices: make([]mobileStatusDevice, 0, len(devices))}
+		Devices: make([]mobileStatusDevice, 0, len(devices))}
 	if current := service.pairing; current != nil {
 		pairing := *current
 		status.Pairing = &pairing
 	}
-	if service.bridge != nil {
-		status.Bridge = &mobileBridgeStatus{Address: service.bridge.Address, State: service.bridgeState, Error: service.bridgeError}
-	}
-	if config := service.relay; config != nil {
-		status.Relay = &mobileRelayStatus{Server: config.Server, Port: config.Port, Address: gateway.RelayAddress,
-			State: service.relayState, Error: service.relayError, HandshakeAt: service.handshakeAt, Bandwidth: config.Bandwidth}
+	if service.remote != nil {
+		status.Feishu = &mobileRemoteStatus{URL: service.remote.URL, State: service.remoteState, Error: service.remoteError, Enrolled: service.remoteEnrolled}
+		if service.remoteRemoving {
+			status.Feishu.Error = new("removing")
+		}
 	}
 	for _, device := range devices {
-		status.Devices = append(status.Devices, mobileStatusDevice{MobileDevice: device, Online: service.online[device.ID] > 0})
+		if service.remoteRemoving && device.FeishuAccountKey != "" {
+			continue
+		}
+		row := mobileStatusDevice{MobileDevice: device, Online: service.online[device.ID] > 0}
+		if device.FeishuAccountKey != "" {
+			row.Source = "feishu"
+		}
+		status.Devices = append(status.Devices, row)
 	}
 	return status, err
 }
@@ -133,6 +225,7 @@ func (service *mobileService) sendLocked(command gateway.Command) {
 	if service.child != nil {
 		if err := service.child.Send(command); err != nil && service.server.ctx.Err() == nil {
 			log.Printf("phone gateway IPC: %v", err)
+			service.stopEndpointLocked()
 		}
 	}
 }
@@ -144,9 +237,21 @@ func (service *mobileService) devicesLocked() ([]gateway.Device, error) {
 	}
 	rules := make([]gateway.Device, 0, len(devices))
 	for _, device := range devices {
-		rules = append(rules, gateway.Device{ID: device.ID, PublicKey: device.PublicKey, Access: device.Access})
+		if service.remoteRemoving && device.FeishuAccountKey != "" {
+			continue
+		}
+		rules = append(rules, gateway.Device{ID: device.ID, PublicKey: device.PublicKey, Access: device.Access, FeishuAccountKey: device.FeishuAccountKey})
 	}
 	return rules, nil
+}
+
+func (service *mobileService) refreshMobileDevicesLocked() {
+	devices, err := service.devicesLocked()
+	if err != nil {
+		log.Printf("Read remote access devices: %v", err)
+		return
+	}
+	service.sendLocked(gateway.Command{Type: "devices", Devices: devices})
 }
 
 func (service *mobileService) loadKeyLocked() error {
@@ -162,11 +267,16 @@ func (service *mobileService) loadKeyLocked() error {
 		PrivateKey string `json:"privateKey"`
 	}
 	data, err := os.ReadFile(name)
-	if err == nil && json.Unmarshal(data, &saved) == nil {
-		if key, err := gateway.PrivateKey(saved.PrivateKey); err == nil {
-			service.key = key
-			return nil
+	if err == nil {
+		if json.Unmarshal(data, &saved) != nil {
+			return fmt.Errorf("the remote access identity file is invalid")
 		}
+		key, err := gateway.PrivateKey(saved.PrivateKey)
+		if err != nil {
+			return fmt.Errorf("the remote access identity key is invalid")
+		}
+		service.key = key
+		return nil
 	}
 	if err != nil && !os.IsNotExist(err) {
 		return err
@@ -184,7 +294,7 @@ func (service *mobileService) loadKeyLocked() error {
 }
 
 func (service *mobileService) launchLocked() {
-	if service.child != nil || !service.settings.Enabled || service.server.ctx.Err() != nil {
+	if service.child != nil || service.remote == nil || !service.settings.Enabled || service.server.ctx.Err() != nil {
 		return
 	}
 	if err := service.startChildLocked(); err != nil {
@@ -202,26 +312,31 @@ func (service *mobileService) startChildLocked() error {
 	if err != nil {
 		return err
 	}
-	child, err := gateway.Launch(service.binary, os.Stderr)
+	endpoint, coreURL, err := service.startEndpointLocked()
 	if err != nil {
 		return err
 	}
-	config := gateway.Config{Port: service.settings.Port, PrivateKey: base64.RawURLEncoding.EncodeToString(service.key.Private),
-		CoreURL: service.coreURL, ComputerName: service.name, DataDir: filepath.Join(service.server.dataHome, "mobile")}
-	for _, command := range []gateway.Command{
-		{Type: "start", Config: &config}, {Type: "devices", Devices: devices}, {Type: "hosts", Hosts: service.addressesLocked()},
-		{Type: "bridge", Bridge: service.bridge},
-	} {
+	service.endpoint = endpoint
+	child, err := gateway.Launch(service.binary, os.Stderr)
+	if err != nil {
+		service.stopEndpointLocked()
+		return err
+	}
+	config := gateway.Config{PrivateKey: base64.RawURLEncoding.EncodeToString(service.key.Private),
+		CoreURL: coreURL, ComputerName: service.name}
+	commands := []gateway.Command{
+		{Type: "start", Config: &config}, {Type: "devices", Devices: devices}, {Type: "feishu", Remote: service.remote},
+	}
+	for _, command := range commands {
 		if err := child.Send(command); err != nil {
+			service.stopEndpointLocked()
 			child.Close()
 			return err
 		}
 	}
 	service.child = child
 	service.state, service.failure = "starting", nil
-	if service.bridge != nil {
-		service.bridgeState, service.bridgeError = "connecting", nil
-	}
+	service.remoteState, service.remoteError = "connecting", nil
 	go service.watchChild(child)
 	return nil
 }
@@ -231,31 +346,14 @@ func (service *mobileService) watchChild(child *gateway.Child) {
 		service.mu.Lock()
 		if service.child == child {
 			switch event.Type {
-			case "listening":
+			case "started":
 				service.state, service.failure, service.attempts = "running", nil, 0
-				service.refreshRelayLocked()
-			case "failed":
-				message := event.Message
-				if event.Reason == "port-in-use" {
-					message = event.Reason
-				}
-				service.state, service.failure = "failed", &message
 			case "paired":
 				service.pairedLocked(event)
-			case "bridge":
-				if service.bridge != nil && service.bridge.Address == event.Address {
-					service.bridgeState, service.bridgeError = event.State, nil
-					if event.Message != "" {
-						service.bridgeError = &event.Message
-					}
-				}
-			case "relay":
-				if service.relay != nil && event.RelayID == service.relayID {
-					service.relayState, service.relayError, service.handshakeAt = event.State, nil, event.HandshakeAt
-					if event.Message != "" {
-						service.relayError = &event.Message
-					}
-				}
+			case "pairingVerified", "pairingFailed":
+				service.pairingProgressLocked(event)
+			case "feishu", "feishuBindings":
+				service.remoteEventLocked(event)
 			}
 			_, _ = service.changedLocked()
 		}
@@ -267,12 +365,11 @@ func (service *mobileService) watchChild(child *gateway.Child) {
 		return
 	}
 	service.child = nil
-	service.relayState, service.relayError, service.handshakeAt = "off", nil, nil
+	service.stopEndpointLocked()
+	service.remoteState, service.remoteError = "off", nil
 	service.closePairingLocked("shutdown")
-	if service.failure == nil || *service.failure != "port-in-use" {
-		service.state = "starting"
-		service.retryLocked()
-	}
+	service.state = "starting"
+	service.retryLocked()
 	_, _ = service.changedLocked()
 }
 
@@ -301,13 +398,16 @@ func (service *mobileService) stopLocked() {
 		service.restart = nil
 	}
 	service.closePairingLocked("shutdown")
+	service.stopEndpointLocked()
 	if service.child != nil {
 		service.child.Close()
 		service.child = nil
 	}
 	service.state, service.failure, service.attempts = "off", nil, 0
-	service.bridgeState, service.bridgeError = "off", nil
-	service.relayState, service.relayError, service.handshakeAt = "off", nil, nil
+	service.remoteState, service.remoteError = "off", nil
+	if !service.settings.Enabled {
+		service.alerts = nil
+	}
 }
 
 func (service *mobileService) closePairingLocked(reason string) {
@@ -346,24 +446,31 @@ func (service *mobileService) pairedLocked(event gateway.Event) {
 	pairing.timer = service.pairingTimer(pairing, 2*time.Minute, "timeout")
 }
 
+func (service *mobileService) pairingProgressLocked(event gateway.Event) {
+	pairing := service.pairing
+	if pairing == nil || pairing.ID != event.PairingID || pairing.Request == nil || pairing.Request.publicKey != event.PublicKey {
+		return
+	}
+	if event.Type == "pairingVerified" {
+		pairing.Request.Verified = true
+	} else {
+		service.closePairingLocked("cancelled")
+	}
+}
+
 func (service *mobileService) beginPairingLocked() (mobilePairing, error) {
-	if service.state != "running" || service.child == nil {
-		return mobilePairing{}, protocol.Reject("mobile-not-running", "turn on phone access first")
+	if service.state != "running" || service.child == nil || service.remoteState != "connected" || service.remoteRemoving {
+		return mobilePairing{}, protocol.Reject("mobile-not-running", "connect the HTTPS service before pairing a phone")
 	}
 	service.closePairingLocked("replaced")
-	service.hosts = localMobileHosts()
-	if name := gateway.TailscaleName(service.server.ctx); name != "" && !slices.Contains(service.hosts, name) {
-		service.hosts = append(service.hosts, name)
-	}
-	hosts := service.addressesLocked()
-	service.sendLocked(gateway.Command{Type: "hosts", Hosts: hosts})
 	var random [32]byte
 	_, _ = rand.Read(random[:])
 	psk := base64.RawURLEncoding.EncodeToString(random[:])
 	id := uuid.NewString()
 	code, err := json.Marshal(map[string]any{"v": gateway.MobileVersion, "name": service.name,
 		"key": base64.RawURLEncoding.EncodeToString(service.key.Public), "pairing": id, "psk": psk,
-		"port": service.settings.Port, "hosts": hosts, "bridges": service.bridge.PhoneURLs()})
+		// Older App builds still require these fields. An empty host list prevents a direct connection.
+		"port": 7820, "hosts": []string{}, "bridges": service.remote.PhoneURLs()})
 	if err != nil {
 		return mobilePairing{}, err
 	}
@@ -376,18 +483,6 @@ func (service *mobileService) beginPairingLocked() (mobilePairing, error) {
 	return *pairing, err
 }
 
-func (service *mobileService) findTailscaleHost() {
-	if name := gateway.TailscaleName(service.server.ctx); name != "" {
-		service.mu.Lock()
-		defer service.mu.Unlock()
-		if !slices.Contains(service.hosts, name) {
-			service.hosts = append(service.hosts, name)
-			service.sendLocked(gateway.Command{Type: "hosts", Hosts: service.addressesLocked()})
-			_, _ = service.changedLocked()
-		}
-	}
-}
-
 func (service *mobileService) confirmLocked(id string, access *string) error {
 	pairing := service.pairing
 	if pairing == nil || pairing.ID != id || pairing.Request == nil {
@@ -398,6 +493,9 @@ func (service *mobileService) confirmLocked(id string, access *string) error {
 		return nil
 	}
 	request := pairing.Request
+	if !request.Verified {
+		return protocol.Reject("mobile-pairing-code-required", "enter the code on the client before approving")
+	}
 	key, err := base64.RawURLEncoding.DecodeString(request.publicKey)
 	if err != nil || len(key) != 32 {
 		return fmt.Errorf("invalid phone key in pairing %s", id)
@@ -407,77 +505,13 @@ func (service *mobileService) confirmLocked(id string, access *string) error {
 	if err := service.server.db.SaveMobileDevice(service.server.ctx, device); err != nil {
 		return err
 	}
-	devices, err := service.devicesLocked()
-	if err != nil {
-		return err
-	}
-	service.sendLocked(gateway.Command{Type: "devices", Devices: devices})
-	service.sendLocked(gateway.Command{Type: "answer", PairingID: id, Answer: &gateway.PairingAnswer{DeviceID: device.ID, Access: *access}})
+	answer := gateway.Command{Type: "answer", PairingID: id, Answer: &gateway.PairingAnswer{DeviceID: device.ID, Access: *access}}
+	service.refreshMobileDevicesLocked()
+	service.sendLocked(answer)
 	pairing.timer.Stop()
 	service.pairing = nil
 	service.sendLocked(gateway.Command{Type: "pairing"})
 	return nil
-}
-
-func (service *mobileService) addressesLocked() []string {
-	added := service.settings.ExtraHosts
-	if service.relay != nil && !slices.Contains(added, gateway.RelayAddress) {
-		added = append([]string{gateway.RelayAddress}, added...)
-	}
-	addresses := make([]string, 0, 16)
-	for _, host := range service.hosts {
-		if len(addresses) >= 16-len(added) {
-			break
-		}
-		if !slices.Contains(added, host) {
-			addresses = append(addresses, host)
-		}
-	}
-	return append(addresses, added...)
-}
-
-func localMobileHosts() []string {
-	interfaces, _ := net.Interfaces()
-	var ranked [3][]string
-	for _, iface := range interfaces {
-		if iface.Flags&net.FlagLoopback != 0 {
-			continue
-		}
-		addresses, _ := iface.Addrs()
-		for _, address := range addresses {
-			ip, err := netip.ParsePrefix(address.String())
-			if err != nil || !ip.Addr().Is4() || ip.Addr().IsLinkLocalUnicast() || !gateway.IsPrivateAddress(ip.Addr()) {
-				continue
-			}
-			host := ip.Addr().String()
-			name := strings.ToLower(iface.Name)
-			rank := 1
-			if strings.HasPrefix(host, "100.") {
-				rank = 2
-			} else if strings.HasPrefix(name, "en") || strings.HasPrefix(name, "et") || strings.HasPrefix(name, "wl") || strings.HasPrefix(name, "wi") {
-				rank = 0
-			}
-			ranked[rank] = append(ranked[rank], host)
-		}
-	}
-	hosts := []string{}
-	for _, group := range ranked {
-		for _, host := range group {
-			if !slices.Contains(hosts, host) {
-				hosts = append(hosts, host)
-			}
-		}
-	}
-	return hosts
-}
-
-var mobileHostname = regexp.MustCompile(`(?i)^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$`)
-
-func mobileHostValid(host string) bool {
-	if address, err := netip.ParseAddr(host); err == nil {
-		return address.Zone() == ""
-	}
-	return len(host) <= 253 && mobileHostname.MatchString(host)
 }
 
 func mobilePushURLValid(raw string) bool {
@@ -494,6 +528,10 @@ func mobilePushURLValid(raw string) bool {
 func (service *mobileService) updateOnline(ctx context.Context, id string, delta int) {
 	service.mu.Lock()
 	defer service.mu.Unlock()
+	service.updateOnlineLocked(ctx, id, delta)
+}
+
+func (service *mobileService) updateOnlineLocked(ctx context.Context, id string, delta int) {
 	service.online[id] += delta
 	if service.online[id] <= 0 {
 		delete(service.online, id)

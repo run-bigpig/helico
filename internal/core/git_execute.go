@@ -18,6 +18,7 @@ type gitAction struct {
 	Kind, Ref, Name, SHA, File, Message string
 	Remote, From, Method, Upstream      *string
 	Checkout, Push, Amend, Force        *bool
+	StagedOnly                          *bool
 }
 
 type gitResult struct {
@@ -66,12 +67,12 @@ func parseGitAction(raw json.RawMessage) (gitAction, error) {
 	case "track":
 		fields = []string{"ref", "upstream"}
 	case "commit":
-		fields = []string{"message", "push", "amend"}
+		fields = []string{"message", "push", "amend", "stagedOnly"}
 	case "cherryPick", "revert":
 		fields = []string{"sha"}
 	case "rebase":
 		fields = []string{"ref", "from"}
-	case "resolve":
+	case "resolve", "stage", "unstage":
 		fields = []string{"file"}
 	case "pull", "continue", "abort":
 	default:
@@ -84,7 +85,7 @@ func parseGitAction(raw json.RawMessage) (gitAction, error) {
 	selected := map[string]json.RawMessage{"kind": supplied["kind"]}
 	for _, field := range fields {
 		value, ok := supplied[field]
-		optional := slices.Contains([]string{"remote", "method", "from", "force", "amend"}, field) ||
+		optional := slices.Contains([]string{"remote", "method", "from", "force", "amend", "stagedOnly"}, field) ||
 			field == "name" && discriminator.Kind == "push"
 		if !ok && optional {
 			continue
@@ -110,7 +111,7 @@ func parseGitAction(raw json.RawMessage) (gitAction, error) {
 	}
 	action.Message = strings.TrimSpace(action.Message)
 	if action.Kind == "commit" && (action.Message == "" || textLength(action.Message) > 10000) ||
-		action.Kind == "resolve" && action.File == "" ||
+		slices.Contains([]string{"resolve", "stage", "unstage"}, action.Kind) && action.File == "" ||
 		action.Method != nil && *action.Method != "merge" && *action.Method != "rebase" {
 		return gitAction{}, invalid("invalid Git action")
 	}
@@ -339,6 +340,8 @@ func (s *Server) performGitAction(ctx context.Context, dir, key string, status g
 		return updateGitBranch(ctx, dir, status, action)
 	case "commit":
 		return commitGitChanges(ctx, dir, status, action)
+	case "stage", "unstage":
+		return done, changeGitIndex(ctx, status, action)
 	case "merge":
 		if _, err := resolveGitCommit(ctx, dir, action.Ref); err != nil {
 			return gitResult{}, err
@@ -361,6 +364,31 @@ func (s *Server) performGitAction(ctx context.Context, dir, key string, status g
 		return settleGitOperation(ctx, dir, status, action.Kind)
 	}
 	return gitResult{}, invalid("unknown Git action")
+}
+
+func changeGitIndex(ctx context.Context, status gitStatus, action gitAction) error {
+	staging := action.Kind == "stage"
+	for _, entry := range status.Files {
+		if entry.Path != action.File || slices.Contains(status.Conflicts, entry.Path) {
+			continue
+		}
+		code := entry.Index
+		args := []string{"--literal-pathspecs", "reset", "-q", "HEAD", "--"}
+		if staging {
+			code = entry.Tree
+			args = []string{"--literal-pathspecs", "add", "-A", "--"}
+		} else if status.Head == nil {
+			args = []string{"--literal-pathspecs", "rm", "--cached", "-f", "--"}
+		}
+		if code == "." {
+			break
+		}
+		if code == "R" && entry.OldPath != "" {
+			args = append(args, entry.OldPath)
+		}
+		return writeGitAction(ctx, status.Directory, append(args, entry.Path)...)
+	}
+	return protocol.Reject("file-not-changed", "文件不在当前更改列表中。")
 }
 
 func (s *Server) changeGitBranch(ctx context.Context, dir, key string, status gitStatus, action gitAction) (gitResult, error) {
@@ -438,8 +466,10 @@ func commitGitChanges(ctx context.Context, dir string, status gitStatus, action 
 	if !isTrue(action.Amend) && status.Changes == 0 {
 		return gitResult{}, protocol.Reject("git-no-changes", "git-no-changes")
 	}
-	if _, err := writeRepositoryGit(ctx, dir, "git-commit-failed", "add", "-A"); err != nil {
-		return gitResult{}, err
+	if !isTrue(action.StagedOnly) {
+		if _, err := writeRepositoryGit(ctx, dir, "git-commit-failed", "add", "-A"); err != nil {
+			return gitResult{}, err
+		}
 	}
 	args := []string{"commit", "-m", action.Message}
 	if isTrue(action.Amend) {

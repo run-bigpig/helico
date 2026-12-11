@@ -167,8 +167,12 @@ func (s *Server) prepareChatLaunch(ctx context.Context, launch *store.ChatLaunch
 	var err error
 	agentOptions := options
 	locked := launch.ChannelInstructions != ""
-	if !locked {
-		agentOptions.skills = s.stageSkillBundle(ctx, *launch)
+	personal := !locked && (len(launch.Channel) == 0 || string(launch.Channel) == "null")
+	if personal {
+		// Pi prepares its bundle once its CLI version and MCP tools are known.
+		if supportsManagedSkills(launch.Agent) && launch.Agent != "pi" {
+			agentOptions.skills = s.stageSkillBundle(ctx, *launch, browserSkillAvailable())
+		}
 		agentOptions.knowledge = s.stageKnowledgeBase(*launch)
 	}
 	if resume != nil && slices.Contains([]string{"codebuddy", "kimi", "zcode", "codearts"}, launch.Agent) {
@@ -269,6 +273,9 @@ func (s *Server) prepareChatLaunch(ctx context.Context, launch *store.ChatLaunch
 		}
 	}
 	env["HELICO_OWNER"] = "conversation:" + launch.ConversationID
+	if personal && !supportsManagedSkills(launch.Agent) && browserSkillAvailable() {
+		s.installLocalBrowserSkill(launch.Agent, env)
+	}
 	s.prepareImageCLI(*launch, env)
 
 	plan.method = spawn

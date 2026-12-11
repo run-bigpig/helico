@@ -36,7 +36,7 @@ func (s *Server) lockPiToolStage(ctx context.Context, c *client) (store.Conversa
 }
 
 func piToolMode(conversation store.Conversation, stage *chatSession) string {
-	if conversation.PlanOnly || conversation.WorkspaceReadOnly || conversation.DiscussionID != nil {
+	if conversation.PlanOnly || conversation.WorkspaceReadOnly || discussionModeRestrictsTools(conversation) {
 		return "readOnly"
 	}
 	return stage.chat.permission

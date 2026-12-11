@@ -40,12 +40,11 @@ func (s *Server) conversationChangesCall(ctx context.Context, method string, par
 		if !slices.Contains(projects, input.Project) {
 			return nil, protocol.Reject("repo-not-found", input.Project+" is not one of the conversation's projects")
 		}
-		changes, root, head, err := inspectConversationFolder(ctx, input.Project, "")
-		if err != nil {
-			return nil, err
+		if root := git.Root(ctx, input.Project); root != "" {
+			return readGitFileDiff(ctx, root, git.Commit(ctx, root, "HEAD"), "", input.File)
 		}
-		if change, ok := findChangedFile(root, changes.Files, input.File); ok {
-			return gitFileDiff(ctx, root, head, change)
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
 		return nil, protocol.Reject("file-not-changed", input.File+" has no uncommitted change")
 	}
@@ -55,7 +54,7 @@ func (s *Server) conversationChangesCall(ctx context.Context, method string, par
 	return s.gitInspection(ctx, key, func(ctx context.Context) (any, error) {
 		result := make([]folderChanges, 0, len(projects))
 		for _, project := range projects {
-			changes, _, _, err := inspectConversationFolder(ctx, project, starts[project])
+			changes, err := inspectConversationFolder(ctx, project, starts[project])
 			if err != nil {
 				return nil, err
 			}
@@ -65,11 +64,11 @@ func (s *Server) conversationChangesCall(ctx context.Context, method string, par
 	})
 }
 
-func inspectConversationFolder(ctx context.Context, folder, start string) (folderChanges, string, string, error) {
+func inspectConversationFolder(ctx context.Context, folder, start string) (folderChanges, error) {
 	result := folderChanges{Path: folder, Files: []changedFile{}}
 	root := git.Root(ctx, folder)
 	if root == "" {
-		return result, "", "", ctx.Err()
+		return result, ctx.Err()
 	}
 	head := git.Commit(ctx, root, "HEAD")
 	if len(head) >= 7 {
@@ -83,7 +82,7 @@ func inspectConversationFolder(ctx context.Context, folder, start string) (folde
 			if base != "" {
 				commits, err := gitCommitsSince(ctx, root, base)
 				if err != nil {
-					return result, root, head, err
+					return result, err
 				}
 				result.Commits = commits
 			}
@@ -91,5 +90,5 @@ func inspectConversationFolder(ctx context.Context, folder, start string) (folde
 	}
 	files, err := gitChangedFiles(ctx, root, head)
 	result.Files = files
-	return result, root, head, err
+	return result, err
 }

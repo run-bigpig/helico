@@ -58,7 +58,7 @@ function taskSurface(task: Task, dependencies: readonly Task[], planOnly: boolea
       const folders = task.repos.flatMap((repo) => repo.worktreePath ? [repo.worktreePath] : [])
       return conversation ? insideProjects(path, conversation.workspacePath, folders) : false
     },
-    showBrowser: () => showBrowserPanel(task.conversationId),
+    showBrowser: (tabId) => showBrowserPanel(task.conversationId, tabId),
     changes: task.repos.some((repo) => repo.worktreePath !== null) ? { kind: 'task', id: task.id } : null,
     changesHint: t('TaskChat.uncommittedTaskWorktreeChangesClickToViewIn'),
     prepareSend: async (stopped) => {
@@ -184,7 +184,7 @@ export function TaskChat({ taskId }: { taskId: string }) {
       {memberChatId && <div className="squad-member-nav"><button type="button" className="button ghost" onClick={() => setMemberChatId(null)}>{t('TaskChat.backToLeader')}</button><span>{memberConversation?.title ?? t('TaskChat.loadingMemberConversation')}</span></div>}
       <div className="terminal-body">
         {memberChatId ? (
-          memberConversation ? <ConversationChat conversation={memberConversation} surface={{ ...surface, sourceUpdates: undefined, showBrowser: () => showBrowserPanel(memberConversation.id), prepareSend: async () => false, sendBlocker: t('TaskChat.theLeaderCoordinatesMemberAssignmentsReturnToThe'), handoffPlan: undefined, savePlan: null, handoff: null }} /> : <p className="muted">{t('TaskChat.loadingMemberConversation')}</p>
+          memberConversation ? <ConversationChat conversation={memberConversation} surface={{ ...surface, sourceUpdates: undefined, showBrowser: (tabId) => showBrowserPanel(memberConversation.id, tabId), prepareSend: async () => false, sendBlocker: t('TaskChat.theLeaderCoordinatesMemberAssignmentsReturnToThe'), handoffPlan: undefined, savePlan: null, handoff: null }} /> : <p className="muted">{t('TaskChat.loadingMemberConversation')}</p>
         ) : conversation ? (
           <ConversationChat conversation={conversation} surface={surface} />
         ) : starting ? (

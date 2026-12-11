@@ -7,8 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 	"helico/internal/protocol"
+	"github.com/run-bigpig/helico-plugins/sdk/plugin"
 )
 
 type BrowserSession func(context.Context, protocol.PluginBrowserCall) (protocol.PluginBrowserResult, error)

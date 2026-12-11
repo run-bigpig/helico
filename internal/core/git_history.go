@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"regexp"
 	"slices"
 	"strconv"
@@ -81,6 +80,8 @@ func (s *Server) gitHistoryCall(ctx context.Context, method string, raw json.Raw
 		return readGitHistory(ctx, dir, input.Ref, input.Offset, input.Query, input.Tips)
 	case "git.compare":
 		return compareGitCommits(ctx, dir, input.Ref, input.Direct)
+	case "git.workingDiff":
+		return readGitWorkingDiff(ctx, dir, input.File, input.Staged)
 	case "git.detail", "git.containing":
 		sha, err := resolveGitCommit(ctx, dir, input.SHA)
 		if err != nil {
@@ -102,7 +103,12 @@ func (s *Server) gitHistoryCall(ctx context.Context, method string, raw json.Raw
 		if err != nil {
 			return nil, err
 		}
-		return readGitCommittedDiff(ctx, dir, base, sha, input.File)
+		// The file list reports repository-relative paths, including for projects
+		// opened from a subdirectory. Bare repositories already use the tree root.
+		if root := git.CheckoutDirectory(ctx, dir); root != "" {
+			dir = root
+		}
+		return readGitFileDiff(ctx, dir, base, sha, input.File)
 	}
 	return nil, invalid("unknown Git history method")
 }
@@ -265,32 +271,12 @@ func gitCommittedDiffArgs(base, sha string) []string {
 }
 
 func readGitFilesBetween(ctx context.Context, dir, base, sha string) ([]changedFile, error) {
-	args := append(gitCommittedDiffArgs(base, sha), "--no-ext-diff", "--no-textconv", "-M", "--raw", "--numstat", "-z", "--")
+	args := append(gitCommittedDiffArgs(base, sha), "--no-relative", "--no-ext-diff", "--no-textconv", "-M", "--raw", "--numstat", "-z", "--")
 	output, err := git.ReadOutput(ctx, dir, 2*maxGitChangeOutput, args...)
 	if err != nil {
 		return nil, err
 	}
 	return parseGitChangedFiles(output), nil
-}
-
-func readGitCommittedDiff(ctx context.Context, dir, base, sha, file string) (fileDiff, error) {
-	files, err := readGitFilesBetween(ctx, dir, base, sha)
-	if err != nil {
-		return fileDiff{}, err
-	}
-	index := slices.IndexFunc(files, func(changed changedFile) bool { return changed.Path == file })
-	if index < 0 {
-		return fileDiff{}, protocol.Reject("file-not-changed", "文件不在这次比较的改动中。")
-	}
-	args := append(gitCommittedDiffArgs(base, sha), "--no-ext-diff", "--no-textconv", "--no-color", "-M", "-p", "--")
-	if old := files[index].OldPath; old != nil {
-		args = append(args, *old)
-	}
-	patch, err := git.ReadOutput(ctx, dir, maxGitChangeOutput, append(args, file)...)
-	if err != nil && !errors.Is(err, git.ErrOutputLimit) {
-		return fileDiff{}, err
-	}
-	return limitGitPatch(patch), nil
 }
 
 func compareGitCommits(ctx context.Context, dir, ref string, direct bool) (gitCommitComparison, error) {

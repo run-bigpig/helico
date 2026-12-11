@@ -1,3 +1,4 @@
+import { useGitChanges } from '../git-changes'
 import { AgentCalls } from './AgentCalls'
 import { useAgentCalls, useAgentCallsSupported } from '../agent-calls'
 import { t, tr } from '../i18n'
@@ -11,7 +12,7 @@ import { pathShortener, type PlanItem } from '../chat-state'
 import { clearInspectorFile, setInspectorOpen, setTaskInspectorTab, showInspectorFile, showTaskPlan, useCore } from '../core-store'
 import { ProjectGroups, ProjectRow, useProjectHeads } from './BranchStatus'
 import { ChatPlanView } from './ChatPlan'
-import { ChangedFiles, CommitList, FileDiffView, GIT_TABS, InspectorPanel, useFocusCount, type InspectorTab } from './Inspector'
+import { ChangedFiles, CommitList, FileDiffView, GIT_TABS, InspectorPanel, type InspectorTab } from './Inspector'
 import { TodoPanel } from './TodoPanel'
 import { PullRequestPanel } from './PullRequestPanel'
 import { usePullRequests } from '../pull-requests'
@@ -21,28 +22,6 @@ import { WireLogView } from './WireLogView'
 import { DiffCommentConversation } from './DiffComments'
 import { useSourceUpdateSummary } from '../source-updates'
 import { SourceUpdatesPanel } from './SourceUpdatesPanel'
-
-// Read again whenever the task changes (every agent turn and exit), the window regains focus,
-// or the user refreshes. An older core without the method has nothing to show.
-function useTaskChanges(taskId: string, updatedAt: number, refreshCount: number): RepoChanges[] | null {
-  const gitRevision = useCore((state) => state.gitRevision)
-  const rpc = useCore((state) => state.rpc)
-  const focusCount = useFocusCount()
-  const [changes, setChanges] = useState<{ taskId: string; changes: RepoChanges[] } | null>(null)
-  useEffect(() => {
-    if (!rpc) return
-    let current = true
-    void rpc.call('tasks.changes', { id: taskId })
-      .catch(() => [])
-      .then((found) => {
-        if (current) setChanges({ taskId, changes: found })
-      })
-    return () => {
-      current = false
-    }
-  }, [rpc, taskId, updatedAt, focusCount, refreshCount, gitRevision])
-  return changes?.taskId === taskId ? changes.changes : null
-}
 
 function ChangeList({ changes, onOpen }: { changes: RepoChanges[] | null; onOpen: (repo: string, file: string) => void }) {
   if (changes === null) return <p className="inspector-empty muted">{t('ConversationInspector.loadingChanges')}</p>
@@ -104,7 +83,7 @@ export function TaskInspector({ task, widthRatio, onWidthRatioChange, plans = []
 
   const selected = useCore((state) => state.inspectorFile?.kind === 'task' && state.inspectorFile.id === task.id ? state.inspectorFile : null)
   const selectedFolder = task.repos.find((repo) => repo.path === selected?.project)?.worktreePath
-  const changes = useTaskChanges(task.id, task.updatedAt, refreshCount)
+  const changes = useGitChanges('task', task.id, task.updatedAt, { refresh: refreshCount })
   const heads = useProjectHeads({ kind: 'task', id: task.id }, task.updatedAt, refreshCount)
   const fileCount = changes?.reduce((sum, repo) => sum + repo.files.length, 0) ?? 0
   return (

@@ -1,6 +1,9 @@
 packages:
   - frontend
   - packages/protocol
+  - packages/chat-content
+  - packages/remote-client
+  - packages/mobile-wails/frontend
 
 
 catalog:

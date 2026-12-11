@@ -35,22 +35,26 @@ type BuiltinOptions struct {
 
 func RunBuiltin(ctx context.Context, options BuiltinOptions) error {
 	var conversation struct {
-		TaskID               *string         `json:"taskId"`
-		DiscussionID         *string         `json:"discussionId"`
-		ParentConversationID *string         `json:"parentConversationId"`
-		WorkspaceReadOnly    bool            `json:"workspaceReadOnly"`
-		PlanOnly             bool            `json:"planOnly"`
-		SquadRunID           *string         `json:"squadRunId"`
-		RoutineID            *string         `json:"routineId"`
-		HelperOf             *string         `json:"helperOf"`
-		ArchivedAt           *int64          `json:"archivedAt"`
-		Channel              json.RawMessage `json:"channel"`
+		TaskID               *string `json:"taskId"`
+		DiscussionID         *string `json:"discussionId"`
+		ParentConversationID *string `json:"parentConversationId"`
+		ChatOptions          struct {
+			PermissionMode string `json:"permissionMode"`
+		} `json:"chatOptions"`
+		WorkspaceReadOnly bool            `json:"workspaceReadOnly"`
+		PlanOnly          bool            `json:"planOnly"`
+		SquadRunID        *string         `json:"squadRunId"`
+		RoutineID         *string         `json:"routineId"`
+		HelperOf          *string         `json:"helperOf"`
+		ArchivedAt        *int64          `json:"archivedAt"`
+		Channel           json.RawMessage `json:"channel"`
 	}
 	if options.Conversation != "" {
 		if err := builtinCoreCall(ctx, options.Home, "conversations.get", map[string]string{"id": options.Conversation}, &conversation); err != nil {
 			return err
 		}
-		options.PlanOnly = options.PlanOnly || conversation.PlanOnly || conversation.WorkspaceReadOnly || conversation.DiscussionID != nil
+		options.PlanOnly = options.PlanOnly || conversation.PlanOnly || conversation.WorkspaceReadOnly ||
+			conversation.DiscussionID != nil && (conversation.ChatOptions.PermissionMode == "plan" || conversation.ChatOptions.PermissionMode == "readOnly")
 		options.NoTodos = options.NoTodos || conversation.DiscussionID != nil || conversation.ParentConversationID != nil || conversation.SquadRunID != nil
 	}
 	server := sdk.NewServer(&sdk.Implementation{Name: "helico", Version: "0.0.0"}, &sdk.ServerOptions{Capabilities: &sdk.ServerCapabilities{}})

@@ -5,8 +5,11 @@ import { DiffCode } from './DiffCode'
 
 // A unified diff, one line per row, coloured by what each line does; split, side by side, the old
 // file's numbers on the left and the new file's on the right.
-export function DiffLines({ patch, path, split = false }: { patch: string; path: string; split?: boolean }) {
-  const rows = useDiffHighlight(patch, path)
+export function DiffLines({ patch, path, split = false, hideFileHeaders = false }: { patch: string; path: string; split?: boolean; hideFileHeaders?: boolean }) {
+  const highlighted = useDiffHighlight(patch, path)
+  const rows = hideFileHeaders
+    ? highlighted.filter((row) => row.hunk !== null || !/^(diff --git |index |--- |\+\+\+ )/.test(row.text))
+    : highlighted
   if (split) {
     return (
       <div className="diff-view diff-view-split">

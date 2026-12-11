@@ -22,7 +22,7 @@ func (s *Server) setAgentDefaultModel(ctx context.Context, raw json.RawMessage) 
 		return accounts.View{}, invalid("invalid agent model binding")
 	}
 	if input.Binding != nil {
-		if err := s.validateModelBinding(ctx, input.Agent, *input.Binding); err != nil {
+		if err := s.validateModelBinding(ctx, input.Agent, *input.Binding, nil); err != nil {
 			return accounts.View{}, err
 		}
 	}
@@ -44,7 +44,7 @@ func (s *Server) setAgentDefaultModel(ctx context.Context, raw json.RawMessage) 
 	return s.publishAccountsLocked(), nil
 }
 
-func (s *Server) validateModelBinding(ctx context.Context, agent string, binding accounts.ModelBinding) error {
+func (s *Server) validateModelBinding(ctx context.Context, agent string, binding accounts.ModelBinding, account *string) error {
 	if binding.Model == "" || textLength(binding.Model) > 200 || binding.Effort != nil && (*binding.Effort == "" || textLength(*binding.Effort) > 200) {
 		return invalid("invalid model or effort")
 	}
@@ -55,7 +55,11 @@ func (s *Server) validateModelBinding(ctx context.Context, agent string, binding
 		}
 		return provider.validateOptions(agent, &binding.Model, binding.Effort)
 	}
-	catalog, err := s.chatCatalogCall(ctx, encodeJSON(map[string]string{"agent": agent}))
+	params := map[string]string{"agent": agent}
+	if account != nil {
+		params["account"] = *account
+	}
+	catalog, err := s.chatCatalogCall(ctx, encodeJSON(params))
 	if err != nil {
 		return err
 	}

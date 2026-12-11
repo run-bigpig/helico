@@ -25,16 +25,28 @@ func (s *Server) taskChanged(task protocol.Task) {
 	s.wakeSchedules()
 	s.queuePullRequestDiscovery(task)
 	s.broadcast("tasks.changed", protocol.TaskChanged{Task: task})
+	if mobile := s.mobile.Load(); mobile != nil {
+		mobile.observeMobileTask(task)
+	}
 }
 
 func (s *Server) taskDeleted(id string) {
 	s.wakeSchedules()
 	s.broadcast("tasks.deleted", protocol.TaskDeleted{ID: id})
+	if mobile := s.mobile.Load(); mobile != nil {
+		mobile.mu.Lock()
+		delete(mobile.tasks, id)
+		mobile.mu.Unlock()
+	}
 }
 
 func (s *Server) conversationChanged(conversation store.Conversation) {
 	s.wakeSchedules()
-	s.broadcast("conversations.changed", map[string]any{"conversation": conversation})
+	s.broadcast("conversations.changed", mobileConversationChanged{Conversation: conversation})
+}
+
+type mobileConversationChanged struct {
+	Conversation store.Conversation `json:"conversation"`
 }
 
 func (s *Server) conversationDeleted(id string) {

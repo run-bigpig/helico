@@ -2,11 +2,18 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
+	"github.com/google/uuid"
+
+	"helico/internal/gateway"
+	"helico/internal/protocol"
 	"helico/internal/store"
 )
 
@@ -66,6 +73,7 @@ func (service *mobileService) conversationChanged(ctx context.Context, conversat
 	defer service.mu.Unlock()
 	before, seen := service.seen[conversation.ID]
 	service.seen[conversation.ID] = state
+	service.observeMobileConversationLocked(conversation, before, state)
 	if !seen || service.settings.PushURL == nil || conversation.HelperOf != nil || conversation.RoutineID != nil {
 		return
 	}
@@ -92,6 +100,63 @@ func (service *mobileService) conversationChanged(ctx context.Context, conversat
 	if alert != "" {
 		service.pushLocked(mobilePushKey{conversation.ID, alert, state.requestID})
 	}
+}
+
+func (service *mobileService) observeMobileConversationLocked(conversation store.Conversation, before, now mobileConversationState) {
+	if service.remote == nil || !service.settings.Enabled || !mobileVisibleConversation(conversation) {
+		return
+	}
+	var event gateway.FeishuNotification
+	var unique string
+	switch {
+	case (now.waiting || now.asking) && now.requestID != "" && now.requestID != before.requestID:
+		if !utf8.ValidString(now.requestID) || utf8.RuneCountInString(now.requestID) > 200 || strings.IndexFunc(now.requestID, unicode.IsControl) != -1 {
+			return
+		}
+		event.Kind, event.RequestID = "approval_required", now.requestID
+		if conversation.Chat.Request.Kind == "question" {
+			event.Kind = "answer_required"
+		}
+		unique = derefText(conversation.SessionID) + ":" + now.requestID
+	case now.crashed && !before.crashed:
+		event.Kind = "execution_failed"
+		event.OccurredAt = time.UnixMilli(conversation.LastExit.At)
+		unique = fmt.Sprint(conversation.LastExit.At)
+	default:
+		return
+	}
+	event.ConversationID = conversation.ID
+	service.queueFeishuAlertLocked(event, unique)
+}
+
+func (service *mobileService) observeMobileTask(task protocol.Task) {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	before := service.tasks[task.ID]
+	service.tasks[task.ID] = task.Status
+	if task.Status == protocol.Done && before != protocol.Done && mobileVisibleTask(task) {
+		service.queueFeishuAlertLocked(gateway.FeishuNotification{
+			Kind: "task_completed", TaskID: task.ID, OccurredAt: time.UnixMilli(task.UpdatedAt),
+		}, fmt.Sprint(task.UpdatedAt))
+	}
+}
+
+func (service *mobileService) queueFeishuAlertLocked(event gateway.FeishuNotification, unique string) {
+	if service.remote == nil || !service.settings.Enabled || service.remoteRemoving {
+		return
+	}
+	event.ID = uuid.NewSHA1(uuid.NameSpaceOID, []byte(event.Kind+":"+event.TaskID+":"+event.ConversationID+":"+unique)).String()
+	if event.OccurredAt.IsZero() {
+		event.OccurredAt = time.Now()
+	}
+	if service.remoteState == "connected" && service.child != nil {
+		service.sendLocked(gateway.Command{Type: "feishuNotify", FeishuNotification: &event})
+		return
+	}
+	if len(service.alerts) == 64 {
+		service.alerts = service.alerts[1:]
+	}
+	service.alerts = append(service.alerts, event)
 }
 
 var mobilePushBodies = map[string]string{
